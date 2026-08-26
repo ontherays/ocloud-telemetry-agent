@@ -25,13 +25,15 @@ class Config:
         # Rendered config the gNB actually ran. Archived per run: two joule
         # deployments differed by 10 W and only the config explained it.
         self.gnb_config_path = os.environ.get(
-            "GNB_CONFIG_PATH", "/mnt/debugging-logs/gnb-config.yml")
+            "GNB_CONFIG_PATH", "/mnt/gnb-runtime/gnb-config.yml")
         self.enable_perf = _b("ENABLE_PERF", True)
         self.perf_window = _f("PERF_WINDOW", 1.0)
         self.enable_threads = _b("ENABLE_THREADS", True)
         self.enable_cpufreq = _b("ENABLE_CPUFREQ", True)
         self.enable_numa = _b("ENABLE_NUMA", True)
         self.enable_uncore = _b("ENABLE_UNCORE", True)
+        self.enable_health = _b("ENABLE_HEALTH", True)
+        self.health_interval = _f("HEALTH_INTERVAL", 120.0)
         self.uncore_window = _f("UNCORE_WINDOW", 1.0)
         self.uncore_probe = _b("UNCORE_PROBE", False)  # UPI/AVX512, off by default
         # PCI addrs whose NUMA node to track (fronthaul VF).

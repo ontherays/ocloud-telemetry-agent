@@ -30,6 +30,22 @@ one environment variable:
 |---|---|---|
 | `GNB_COMM` | `gnb` | `nr-softmodem` |
 
+## Node health (operator convenience, not measurement)
+
+A slow (120s) heartbeat so the r-App can show green/red without SSHing into the
+node. Polled, never pushed -- the agent exposes it, the r-App consumes it:
+
+```bash
+python3 -m agent.main health          # one-shot: PTP / iptables / route / VF
+curl localhost:5010/health            # when serving; r-App polls this
+```
+
+Watches (thresholds from the joule PTP guide): PTP master_offset <100ns +
+gmPresent + grandmaster identity, ptp4l/phc2sys alive, PHC<->REALTIME offset,
+iptables ruleset change vs first-run baseline (nft backend), ip route change,
+enp202s0f0 link + VF3 (spoof/link-state/trust/tx-drops). Cost ~40ms / 120s.
+Needs root for pmc + iptables; degrades to "unavailable" otherwise.
+
 ## What it captures
 
 | Source | Metric | Serves |
@@ -42,7 +58,7 @@ one environment variable:
 | Redfish (off-node) | whole-box watts | EC_node,platform |
 | `msr/aperf,mperf` | **delivered** frequency (not requested) | throttle-proofs energy |
 | `cstate_core/*-residency` | hardware C-states | cross-check for stale sysfs |
-| `uncore_imc_*` | memory bandwidth, per-socket | NUMA / bottleneck analysis |
+| `perf --per-node` | memory bandwidth, per-socket | NUMA / bottleneck analysis |
 | NUMA sysfs | placement, FH-VF alignment | correctness (500us deadlines) |
 
 ## Quickstart — the A/B protocol
@@ -56,6 +72,18 @@ sudo python3 -m agent.once --label A-idle-no-gnb --window 30   # x3
 # deploy the gNB, then within minutes:
 sudo python3 -m agent.once --label B-gnb-idle --window 30      # x3
 ```
+
+Auto-detecting capture (the framework decides the state, not you):
+
+```bash
+sudo ./tools/run_campaign.sh          # detect current state, capture once
+sudo ./tools/run_campaign.sh --watch  # re-detect + capture each cycle
+```
+
+It classifies A (no gNB) / B (gNB, no UE) / B-ue (gNB + UE, no traffic) /
+C (iperf running). It NEVER generates traffic — iperf is driven by the r-App;
+the script only detects it and labels the run. A pod Running while the gNB
+process is absent (the O1-timeout restart loop) is reported, not labelled.
 
 Or as a DaemonSet:
 
@@ -78,7 +106,7 @@ REDFISH_PASSWORD=... python3 tools/redfish_probe.py \
 
 ```
 agent/collectors/   cpuidle, procstat, rapl, threads, perf, redfish,
-                    topology, cpufreq, numa, uncore
+                    topology, cpufreq, numa, uncore, health
 agent/core/         sampler (measured windows), run (manifest)
 agent/sinks/        filesink (authoritative CSV)
 agent/api/          REST — the r-App drives this
