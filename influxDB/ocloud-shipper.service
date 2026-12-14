@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 EnvironmentFile=/etc/ocloud-shipper.env
 WorkingDirectory=/root/ocloud-influx-shipper
-ExecStart=/usr/bin/python3 /root/ocloud-influx-shipper/influx-ship.py watch
+ExecStart=/usr/bin/python3 /root/ocloud-influx-shipper/influx_ship.py watch
 Restart=on-failure
 RestartSec=10
 
