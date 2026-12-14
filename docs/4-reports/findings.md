@@ -1,5 +1,7 @@
 # O-Cloud Energy Measurement — Findings
 
+> This report holds the energy campaign results (findings F1 to F16, July 2026). Platform facts, method rules and standards findings are in [findings-ledger.md](findings-ledger.md).
+
 **Note on this report.** Section 1 describes how the data was collected and why
 the capture method changed part-way through the campaign. Sections 2–4 present
 the verified dataset and its analysis. **Section 5 corrects an earlier finding

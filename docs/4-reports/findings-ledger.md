@@ -1,5 +1,7 @@
 # Findings ledger
 
+> This ledger holds platform facts (F), method rules (M), early results (R), standards findings (S) and health notes (H). The energy campaign results are in [findings.md](findings.md). Both files use F numbers: they are separate lists.
+
 Measured on **joule** (StarlingX 24.09, kernel 6.6.0-1-rt-amd64, dual-socket
 Xeon) unless noted. Each row is evidence, not inference.
 

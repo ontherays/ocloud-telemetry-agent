@@ -1,0 +1,44 @@
+# Documentation index
+
+**Purpose:** one line per document, and the rules for all documents.
+**Status:** current on 2026-12-14.
+
+## 1. Documents
+
+| File | Content |
+|---|---|
+| [tracker.md](tracker.md) | Round status, bugs (TB), open checks |
+| **1-overview** | |
+| [PROJECT-STATE.md](1-overview/PROJECT-STATE.md) | What exists and works now, and what is unknown |
+| [architecture.md](1-overview/architecture.md) | Current and target architecture |
+| [design.md](1-overview/design.md) | All design decisions (TD) |
+| [workflows.md](1-overview/workflows.md) | Sequence diagrams |
+| [plan.md](1-overview/plan.md) | Rounds R0 to R6, split work, OSC contribution |
+| [deployment-plan.md](1-overview/deployment-plan.md) | Target deployment on StarlingX |
+| [standards.md](1-overview/standards.md) | Specifications, conformance, related work |
+| [osc-contribution.md](1-overview/osc-contribution.md) | OSC planning document of 2026-09-04 |
+| **2-interfaces** | |
+| [metrics-catalog.md](2-interfaces/metrics-catalog.md) | Every metric that the agent writes |
+| [agent-rest-api.md](2-interfaces/agent-rest-api.md) | REST routes of the agent |
+| **3-operations** | |
+| [run-a-measurement.md](3-operations/run-a-measurement.md) | Capture a ladder or a single run |
+| [deploy-daemonset.md](3-operations/deploy-daemonset.md) | Current DaemonSet on joule, and all settings |
+| [influx-shipper.md](3-operations/influx-shipper.md) | Shipper on galileo |
+| [lab-parameters.md](3-operations/lab-parameters.md) | All lab addresses, ports, names and paths |
+| **4-reports** | |
+| [findings.md](4-reports/findings.md) | Energy campaign results, F1 to F16 |
+| [findings-ledger.md](4-reports/findings-ledger.md) | Platform facts, method rules, standards findings |
+
+The comparison with the sideloader is in the repository root: [ocloud-telemetry-agent-vs-sideloader.md](../ocloud-telemetry-agent-vs-sideloader.md). It is pinned to an older commit and is not a source for these documents.
+
+## 2. Rules
+
+1. Write ASD-STE100 plain English. Use short sentences and no em dashes.
+2. Put the purpose and the status at the top of each document.
+3. Write a fact in one place only. Link to it from other documents.
+4. Put lab addresses only in `lab-parameters.md`.
+5. Never write a secret. Use a placeholder such as `<influx-token>`.
+6. If a document and the code disagree, the code is right. Correct the document and add a tracker row.
+7. Write "unknown" for an unknown value, and add an open check to the tracker.
+8. Write a new decision in `design.md` with the next TD number.
+9. Do not change numbers, labels or claims in `4-reports`.
