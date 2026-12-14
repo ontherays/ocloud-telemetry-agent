@@ -29,7 +29,7 @@ Addresses are in [lab-parameters.md](lab-parameters.md). The bucket is `infra-te
 | Mark | The file `.shipped` in the mirror folder holds the time, the number of points and the size and time of each CSV file. |
 | Runs of the older shipper | Their mark holds only a time. Their points have a resolution of 1 s. The shipper leaves them out, because a second shipment would double them. |
 | Several nodes | Each node has its own mirror folder and its tag `node`. A failure of one node does not stop the others. |
-| Archives | `*.tar.gz` files are not pulled. The agent compresses a run 30 days after its end: see [run-a-measurement.md](run-a-measurement.md), section 11. |
+| Archives | `*.tar.gz` files are not pulled. If compression is on, the agent compresses a run 30 days after its end: see [run-a-measurement.md](run-a-measurement.md), section 11. |
 
 ## 3. Installation
 

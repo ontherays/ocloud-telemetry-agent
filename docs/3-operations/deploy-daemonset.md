@@ -264,7 +264,7 @@ The VF index, the PTP domain and the path of the gNB configuration are unknown. 
 
 Use these steps when the DaemonSet already runs. A trial on port 5011 is not necessary. The update ends an active run and clears the 6 h in memory, so do not start it during a test run.
 
-**Before the first version with run retention:** one minute after its start, the agent compresses every run that ended more than 30 days ago. On joule this includes the runs of July and August 2026. Read the rules in [run-a-measurement.md](run-a-measurement.md), section 11. To keep the folders, set `RUNS_COMPRESS_AFTER_DAYS=0` in `deploy/base/nodes.yaml` before step 1.
+Compression is off on both nodes at the start (TD61). Before you set `RUNS_COMPRESS_AFTER_DAYS=30`, do the check of the mirror in [tracker.md](../tracker.md), section 3. One minute after the next start, the agent then compresses every closed run that ended more than 30 days ago. The shipper does not copy archives. The rules are in [run-a-measurement.md](run-a-measurement.md), section 11.
 
 1. On the KVM, build and push the image and write the manifest: section 2, step 1, without the token commands. Then copy the manifest:
 
@@ -305,7 +305,7 @@ Use these steps when the DaemonSet already runs. A trial on port 5011 is not nec
 
    ```bash
    curl -s -m 10 http://<joule-address>:5010/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["run_retention"])'
-   # {'enabled': True, 'max_mb': 2048.0, 'compress_after_days': 30.0, 'actions': [...], 'last_pass_utc': '<time>', ...}
+   # {'enabled': True, 'max_mb': 2048.0, 'compress_after_days': 0.0, 'actions': [], 'last_pass_utc': '<time>', ...}
    ```
 
 If `AUTH_REQUIRED` is true on the node, add the token header as in section 2, step 3.
@@ -348,7 +348,7 @@ Order of the sources: process environment, then the file `<NODE_CONFIG_DIR>/<NOD
 | `PMU_SHARED_COMMS` | `gnb,odu,ocuup,ocucp` | gNB processes that allow perf and uncore |
 | `MIN_SAMPLES` | 3 | Minimum samples of a complete run |
 | `RUNS_MAX_MB` | 2048 | Size limit of the run folder in MB. 0 turns it off. |
-| `RUNS_COMPRESS_AFTER_DAYS` | 30 | Days from the end of a run to its compression. 0 turns it off. |
+| `RUNS_COMPRESS_AFTER_DAYS` | 30. The ConfigMap sets 0. | Days from the end of a run to its compression. 0 turns it off. |
 | `GNB_CONFIG_PATH` | `/mnt/debugging-logs/gnb-config.yml` | Configuration file to archive |
 | `ENABLE_PERF`, `ENABLE_UNCORE` | false | `serve`: a run can ask for them. `once`: they run. |
 | `PERF_WINDOW`, `UNCORE_WINDOW` | 1 | Seconds for each PMU window |

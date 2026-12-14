@@ -16,8 +16,9 @@ data:
     PTP_DOMAIN=24
     CLOCK_SOURCE=PTP
     # safety net for /var: size limit in MB, age in days. 0 = off
+    # 30 days after the check of the mirror on galileo (docs/tracker.md, section 3)
     RUNS_MAX_MB=2048
-    RUNS_COMPRESS_AFTER_DAYS=30
+    RUNS_COMPRESS_AFTER_DAYS=0
     # a run can ask for detailed measurements
     ENABLE_PERF=true
     ENABLE_UNCORE=true
@@ -33,7 +34,7 @@ data:
     PTP_DOMAIN=
     CLOCK_SOURCE=PTP
     RUNS_MAX_MB=2048
-    RUNS_COMPRESS_AFTER_DAYS=30
+    RUNS_COMPRESS_AFTER_DAYS=0
     ENABLE_PERF=true
     ENABLE_UNCORE=true
     # off until the VF index and the PTP domain are known

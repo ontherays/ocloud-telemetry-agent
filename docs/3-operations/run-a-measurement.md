@@ -292,7 +292,7 @@ The agent service protects the file system of the run folder (TD61). It checks t
 | A closed run becomes `<run_id>.tar.gz` this number of days after its end | 30 | `RUNS_COMPRESS_AFTER_DAYS` |
 | If all runs together use more than this number of MB, the oldest archives are deleted first, then the oldest closed runs | 2048 | `RUNS_MAX_MB` |
 
-The value 0 turns a rule off. These runs and files are never touched:
+The value 0 turns a rule off. On joule and kepler, compression is off at the start (TD61). These runs and files are never touched:
 
 - an active run, and every run without `summary.json`;
 - for the size rule, a run that ended less than 7 days ago;
