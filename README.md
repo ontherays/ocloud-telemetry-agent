@@ -70,4 +70,4 @@ Each run makes one folder with `manifest.json`, `summary.json`, `health.json` an
 
 ## Licence
 
-Apache License 2.0: see [LICENSE](LICENSE).
+Apache License 2.0, copyright NTUST: see [LICENSE](LICENSE) and [NOTICE](NOTICE).

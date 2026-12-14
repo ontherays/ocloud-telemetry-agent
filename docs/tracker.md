@@ -9,7 +9,7 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 
 | Round | Status | Branch | Merged commit | Notes |
 |---|---|---|---|---|
-| R0 | in review | `split-role-support`, then `docs-structure-and-plan` | - | Ravi merges both, in this order |
+| R0 | merged, follow-up in review | `split-role-support`, `docs-structure-and-plan`, follow-up `port-lab-doc-updates` | `6dfbd35` | The follow-up moved in the lab document work of 2026-11-19 and added `NOTICE`. |
 | R1 | not started | - | - | - |
 | R2 | not started | - | - | Needs TD11 and the checks for kepler and StarlingX |
 | R3 | not started | - | - | Needs TD10 |
@@ -83,7 +83,6 @@ Ravi runs these checks later. No check was made in R0.
 | Publication | Did the August conference energy numbers use mean watts or summed joules (TB1)? | Read the analysis that made the numbers |
 | Findings | OCUDU idle CPU use differs: near 0 % in findings F6, and 14.6 to 14.8 % in August | Compare the run configurations and the calculation |
 | Split | Does the role model work on a deployed split gNB? | Run the gates in [plan.md](1-overview/plan.md), section 4.3 |
-| Licence | Does NTUST approve Apache-2.0 for this repository (TD15)? | Ask the institution |
 | Repository | decide whether the sideloader comparison stays (bmwlab commit 8817b80 deletes it) | Ravi decides |
 | Repository | Does anything outside the repository use the old folder name `sripts`? | Search the clone on joule, the cron entries and the shipper folder on galileo |
 

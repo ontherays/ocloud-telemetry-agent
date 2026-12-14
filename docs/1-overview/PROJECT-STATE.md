@@ -1,7 +1,7 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-14, after round R0 (in review). Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-14, after round R0 (merged) and its follow-up (in review). Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. No lab host was contacted in R0.
 
@@ -13,13 +13,12 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It writes
 
 | Item | Value | |
 |---|---|---|
-| `main` | `8788e4d`, unchanged by R0 | V |
-| Branch `split-role-support` | From `main`. Two commits: role support with completeness check, and the run viewer. | V |
-| Branch `docs-structure-and-plan` | From `split-role-support`. Licence, gitignore, rename of `sripts` to `scripts`, docs structure. | V |
-| `origin/main` | Same commit as `main` | V |
-| `bmwlab/main` | One commit more than `main`: `8817b80`, which removes the sideloader comparison | V |
+| `main` | `6dfbd35`, with all R0 work | V |
+| `origin/main` | Same commit as `main` before this follow-up | V |
+| `bmwlab/main` | `fa9e35c`. It has 5 commits that `main` lacks: `8817b80` removes the sideloader comparison, and 4 commits of 2026-11-19 change the old guides and add `LICENSE` and `NOTICE`. | V |
+| Branch `port-lab-doc-updates` | From `main`. It holds the guide improvements of the lab copy, and `NOTICE`. In review. | V |
 | Agent version | 0.1.0 (`pyproject.toml:3`) | V |
-| Licence | Apache-2.0 text, copyright holder not filled in | V |
+| Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes. `tools/test_classify.sh`: 7 pass. | V |
 
 ## 3. Components
@@ -81,13 +80,13 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | CPU layout, fronthaul interface and PTP settings of kepler | tracker, section 3 |
 | Unit and file names of the shipper on galileo | tracker, section 3 |
 | O2ims specification version for the adapter | TD10 in [design.md](design.md) |
-| Copyright holder | TD15 in [design.md](design.md) |
 
 ## 8. Change log
 
 | Date (UTC) | Change |
 |---|---|
 | 2026-12-14 | First version. R0: split work committed, docs restructured, decisions and tracker recorded. |
+| 2026-12-14 | R0 follow-up: the lab guide improvements of 2026-11-19 moved into the operations documents. `NOTICE` added. |
 
 ## 9. References
 

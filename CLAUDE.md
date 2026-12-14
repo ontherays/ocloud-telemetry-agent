@@ -5,7 +5,8 @@ Read these files before any task: `docs/README.md`, `docs/1-overview/PROJECT-STA
 ## Branches and commits
 
 - Work on a branch. Never commit to `main`.
-- Never merge, push, fetch or pull. Ravi merges and pushes.
+- You can run `git fetch origin` and `git fetch bmwlab` at the start of a round.
+- Never merge, push or pull. Ravi merges and pushes.
 - Ravi is the only author. Add no trailers of any kind.
 - The subject is one plain lowercase sentence with no prefix.
 - Never rewrite an existing commit.

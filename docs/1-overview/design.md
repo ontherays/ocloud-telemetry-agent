@@ -31,7 +31,7 @@
 | TD12 | The InfluxDB shipper on galileo stays until the Prometheus path works (R2). Then it is retired. | Proposed | 2026-12-14 | It is the only path to dashboards today. | - |
 | TD13 | Threshold alarms through StarlingX FM wait until the O2ims alarm feed is fixed. | Deferred | 2026-12-14 | The feed has been silent since 2026-11-12. | - |
 | TD14 | Tracking rule: a bug found outside the current task gets a tracker row. It is fixed only in a planned round, on its own branch. | Agreed | 2026-12-14 | It keeps each task small and each fix reviewable. | - |
-| TD15 | The licence is Apache-2.0. The NOTICE file and the copyright holder are open: Ravi decides. | Proposed | 2026-12-14 | OSC and the related repositories use Apache-2.0. The OSC document of 2026-09-04 says that NTUST sign-off was still missing ([osc-contribution.md](osc-contribution.md), section 13.2). | - |
+| TD15 | The licence is Apache-2.0. The copyright holder is National Taiwan University of Science and Technology (NTUST). The `NOTICE` file names the holder. | Agreed | 2026-12-14 | OSC and the related repositories use Apache-2.0. The lab copy already had this `NOTICE` (2026-11-19). | None recorded |
 
 ## 3. Historic decisions that the code implements
 

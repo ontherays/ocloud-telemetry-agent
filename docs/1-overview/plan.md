@@ -1,7 +1,7 @@
 # Plan
 
 **Purpose:** the rounds of work, with their goal, done criteria and dependencies.
-**Status:** current on 2026-12-14. R0 is in review. The live status of each round is in [tracker.md](../tracker.md), section 1.
+**Status:** current on 2026-12-14. R0 is merged. The live status of each round is in [tracker.md](../tracker.md), section 1.
 
 ## 1. Round overview
 
@@ -102,7 +102,7 @@ The planning document is [osc-contribution.md](osc-contribution.md). It lists ei
 
 | Topic | Position on 2026-12-14 |
 |---|---|
-| Licence | Apache-2.0 proposed (TD15). The NOTICE file and the copyright holder are open. |
+| Licence | Apache-2.0, copyright holder NTUST, `NOTICE` added (TD15). |
 | U3, performance service | The document proposes an extension of `pti-o2`. TD8 replaces this with our own adapter. The document needs an update before it goes to OSC. |
 | U4, role-aware collector | Ready for review after R1. |
 | U1 and U2, dictionary and conformance statement | Ready for review after TB14 is fixed and TD10 is decided. |
