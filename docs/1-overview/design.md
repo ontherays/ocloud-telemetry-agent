@@ -12,6 +12,7 @@
 | Proposed | A recommendation. Ravi has not decided. |
 | Open | Not decided, or an older design idea that the code does not implement. |
 | Deferred | Decided not to do now. |
+| Replaced by TD\<n\> | A later decision covers it. |
 
 ## 2. Decisions of the planning chat
 
@@ -89,10 +90,13 @@ The contract is in [telemetry-contract.md](../2-interfaces/telemetry-contract.md
 | TD51 | The first delivery has light types only. The detailed types (perf, uncore) need a choice for each run (R1b). They are never available for OAI. | Agreed | 2026-12-14 | OAI O1 holds the PMU (ETHOS D12). | None recorded |
 | TD52 | The Telemetry session builds the agent and the contract. The Main session builds the ETHOS part. The Console session builds the console part. The last two start after their current configuration management (CM) step. | Agreed | 2026-12-14 | Each repository has one session that commits to it. | None recorded |
 | TD53 | The user interface shows groups. The contract uses measurement IDs. | Agreed | 2026-12-14 | Groups are easy to choose. IDs are exact and stable. | None recorded |
-| TD54 | The agent answers a window query: the energy between two times, without a start or a stop call. | Proposed | 2026-12-14 | ETHOS then gets the energy of the exact traffic window. This corrects ETHOS GAP-22 by design. It uses the same idea as TD5 and TD6. | The mean of a whole capture, as today |
-| TD55 | kepler gets the same deployment form as joule for now: a systemd service on port 5010. Both nodes move to the StarlingX application in R2 (TD4). Each install or update of the service is a host change. Ravi runs it, with an OK each time. The Telemetry session only prepares the commands. | Proposed | 2026-12-14 | ETHOS then reaches both nodes in the same way. | The DaemonSet, or a wait for R2 |
-| TD56 | One condition vocabulary for the labels, the scripts and ETHOS: `A_no_gnb`, `B_gnb_noUE`, `C_ue_noTraffic`, `D_iperf`, and `S1_cu_only` for a split. Stack, deployment and rate are separate fields. This settles TB4. | Proposed | 2026-12-14 | ETHOS already uses the first four names, so its archive does not change. | The names of `run_campaign.sh`: there, C means iperf |
-| TD57 | The agent REST API needs a bearer token on every route except `/healthz`. The token is in a file that only root can read. | Proposed | 2026-12-14 | A POST starts a write as root on the node (TB11). | No authentication |
+| TD54 | The agent answers a window query: the energy between two times, without a start or a stop call. It keeps 6 h in memory. The coverage limit is 0.95. `/healthz` returns the agent time. ETHOS measures the clock offset before each query and shifts the window. ETHOS flags the window if the offset is more than 0.5 s in either direction. | Agreed | 2026-12-14 | ETHOS then gets the energy of the exact traffic window. This corrects ETHOS GAP-22 by design. It uses the same idea as TD5 and TD6. | The mean of a whole capture, as today |
+| TD55 | kepler gets the same deployment form as joule for now: a systemd service on port 5010. | Replaced by TD58 | 2026-12-14 | TD58 covers both nodes. | - |
+| TD56 | One condition vocabulary for the labels, the scripts and ETHOS: `A_no_gnb`, `B_gnb_noUE`, `C_ue_noTraffic`, `D_iperf`, and `S1_cu_only` for a split. Stack, deployment and rate are separate fields. This settles TB4. | Agreed | 2026-12-14 | ETHOS already uses the first four names, so its archive does not change. | The names of `run_campaign.sh`: there, C means iperf |
+| TD57 | The agent REST API needs a bearer token on every route except `/healthz`. The token is in a file that only root can read, or in a Kubernetes Secret. The temporary switch `AUTH_REQUIRED` is true by default. Ravi sets it to false on a node only until ETHOS sends the token. Plain HTTP is allowed only in the closed lab network. | Agreed | 2026-12-14 | A POST starts a write as root on the node (TB11). | No authentication |
+| TD58 | joule and kepler run the agent as one DaemonSet with `hostNetwork` on port 5010. The label `ocloud-telemetry=enabled` selects the nodes. The controller manages it. Fallback: a versioned host release with a systemd unit. | Proposed | 2026-12-14 | One object serves both nodes, and ETHOS reaches both in the same way. | See [agent-module-design.md](agent-module-design.md), section 10 |
+| TD59 | The in-run baseline on a held gNB is `C_ue_noTraffic` only in version 1. `B_gnb_noUE` through airplane mode can come later. | Agreed | 2026-12-14 | The UE is attached on a held gNB. | - |
+| TD60 | The `/metrics` endpoint stays in R2. | Agreed | 2026-12-14 | `/window` covers the need of ETHOS. | `/metrics` in R1b |
 
 ## 6. References
 

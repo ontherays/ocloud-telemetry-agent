@@ -10,9 +10,10 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | Round | Status | Branch | Merged commit | Notes |
 |---|---|---|---|---|
 | R0 | merged | `split-role-support`, `docs-structure-and-plan`, follow-up `port-lab-doc-updates` | `9edb53d` | The follow-up moved in the lab document work of 2026-11-19 and added `NOTICE`. |
-| R1a | in review | `telemetry-contract-v1` | - | Documents only: contract, condition vocabulary, live state |
-| R1b | not started | - | - | Needs TD54, TD56 and TD57 |
-| kepler onboarding | not started | - | - | Needs R1b, TD55 and the checks for kepler. Ravi installs it. |
+| R1a | merged | `telemetry-contract-v1` | `fb6f44c` | Documents only: contract, condition vocabulary, live state |
+| R1b, branch 1 | design in review | `window-query-and-catalog` | - | RAPL thread, window query, catalog, measurements for each run. Includes TB1 and TB2. Needs TD58. |
+| R1b, branch 2 | not started | - | - | The smaller fixes |
+| kepler onboarding | not started | - | - | Needs R1b, TD58 and the checks for kepler. Ravi installs it. |
 | ETHOS part | not started | - | - | Main session, in the ETHOS repository |
 | Console part | not started | - | - | Console session, in the console repository |
 | R2 | not started | - | - | Needs TD11 and the checks for StarlingX |
@@ -32,7 +33,7 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | TB1 | review | Sampler: perf and uncore run after the energy window, inside the same loop. The sum of `joules` is not the energy of the run. The perf, IPC and memory bandwidth windows do not overlap the RAPL window. | `agent/core/sampler.py:74-85`, `agent/collectors/uncore.py:169-203` | high | planned R1b | R1b | - |
 | TB2 | review | Threads: the collector is dropped for the life of the agent if no gNB runs at agent start. Confirmed on the agent of joule (Ravi, 2026-12-14): threads is skipped. | `agent/main.py:77-90`, `agent/collectors/threads.py:51-52` | high | planned R1b | R1b | - |
 | TB3 | review | Redfish: the number of power supplies is stored as watts. | `agent/collectors/redfish.py:94-100`, used at `:105-110` | high | planned R1b | R1b | - |
-| TB4 | review | Labels: two schemes. C means "UE, no traffic" in one script and "iperf" in the other. InfluxDB keeps only the first letter. TD56 (Proposed) settles the names: [telemetry-contract.md](2-interfaces/telemetry-contract.md), section 5. | `scripts/capture.sh:58-63`, `tools/run_campaign.sh:12-17`, `influxDB/influx.py:102-106` | medium | planned R1b | R1b | - |
+| TB4 | review | Labels: two schemes. C means "UE, no traffic" in one script and "iperf" in the other. InfluxDB keeps only the first letter. TD56 settles the names: [telemetry-contract.md](2-interfaces/telemetry-contract.md), section 5. | `scripts/capture.sh:58-63`, `tools/run_campaign.sh:12-17`, `influxDB/influx.py:102-106` | medium | planned R1b | R1b | - |
 | TB5 | review | Shipper: the unit and the launcher run `influx-ship.py`. The repository file is `influx.py`. | `influxDB/ocloud-ship.service:10`, `influxDB/ship_influx.sh:15` | medium | planned R2 | R2 | - |
 | TB6 | review | Shipper: timestamps have 1 s resolution, so samples can overwrite each other. String fields are not escaped. | `influxDB/influx.py:59-68`, `:80` | medium | planned R2 | R2 | - |
 | TB7 | review | The default of `GNB_CONFIG_PATH` differs between the code and the DaemonSet. A run then logs "NOT reproducible". | `agent/config.py:38-39`, `deploy/daemonset.yaml:45-46` | low | planned R1b | R1b | - |
@@ -71,6 +72,8 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | TB40 | R1a, 2026-12-14 | The agent that runs on joule has perf and uncore on (Ravi, 2026-12-14). Every capture now has the gap of TB1. ETHOS refuses an OAI capture with 409. | `agent/config.py:40-48`, `agent/main.py:92-107` | high | planned R1b | R1b | - |
 | TB41 | R1a, 2026-12-14 | The R0 documents described the DaemonSet as the deployment in use on joule. The agent in use is a systemd service. | `docs/3-operations/deploy-daemonset.md`, `docs/1-overview/architecture.md` | medium | fixed | R1a | branch `telemetry-contract-v1` |
 | TB42 | R1a, 2026-12-14 | `run_campaign.sh` uses the label `B-gnb-idle` when it cannot read the UE count. A run with an attached UE can then look like a run without a UE. `C-iperf` also does not prove an attached UE. | `tools/run_campaign.sh:133-146` | medium | planned R1b | R1b | - |
+| TB43 | R1b, 2026-12-14 | Remove the switch `AUTH_REQUIRED` after ETHOS sends the token (TD57). | planned setting, not in the code yet | medium | open | after the ETHOS part | - |
+| TB44 | R1b, 2026-12-14 | The agent runs perf as a test when it starts, before any request. It does this also when OAI uses the PMU. | `agent/collectors/perf.py:38-41`, `agent/collectors/uncore.py:143-151` | medium | planned R1b | R1b | - |
 
 ## 3. Open checks
 
@@ -78,10 +81,9 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 
 | Topic | Question | How to check |
 |---|---|---|
-| joule | Unit file of the agent service: code folder, environment, user, start after a reboot. Which code version is installed? | Run the commands in [host-service.md](3-operations/host-service.md), section 2, and read the version in the code folder |
+| joule | Which files of the running code differ from this repository? Does the service start after a reboot? | In the code folder, list the SHA-256 of each file in `agent/` and compare it with commit `fa9e35c`. Read `UnitFileState` as in [host-service.md](3-operations/host-service.md), section 2. |
 | joule | Which check makes the health verdict `false`? | Read `issues` in the answer of `GET /health` |
-| joule, kepler, ETHOS host | Clock source: PTP or NTP? Difference between the node clock and the ETHOS clock? | Read the time service of each host. Compare `ts` of `/healthz` with the clock of the ETHOS host. |
-| kepler | Fronthaul parent port, VF index, PTP socket and domain | Read the PCI parent of the VF in sysfs, and the PTP service settings |
+| kepler | VF index, PTP domain | Read the VF list of the parent port, and the PTP service settings |
 | StarlingX | Version of `oran-o2` | Show the application on the active controller |
 | StarlingX | CPU assignment of joule and kepler | List the host CPUs and their functions on the active controller |
 | StarlingX | Which taints do the nodes have (a radio taint is planned)? | Describe the nodes |

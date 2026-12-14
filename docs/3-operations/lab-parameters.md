@@ -53,15 +53,18 @@ The agent objects are not deployed: the namespace `ocloud-telemetry` holds no re
 | RAPL domains | `package-0`, `package-1`, and `dram` for each | `intel-rapl:0` package-0, `intel-rapl:0:0` dram, `intel-rapl:1` package-1, `intel-rapl:1:0` dram |
 | `perf_event_paranoid` | 2 | 2 |
 | OCUDU DPDK cores | odd CPUs 3 to 31 | odd CPUs 3 to 31 |
-| Fronthaul parent port and VF index | `enp202s0f0`, VF 3 | unknown |
+| Fronthaul parent port and VF index | `enp202s0f0`, VF 3 | `enp202s0f1` (`0000:ca:00.1`), VF index unknown |
 | Fronthaul VF, PCI address | `0000:ca:01.3` | `0000:ca:11.2`. It has no network name, probably because a DPDK driver holds it (assumed). |
 | NUMA node of the VF | 1 | 1 |
 | Network names | not listed here | `eno12399`, `eno12409`, `eno12419`, `eno12429`, `eno8303`, `eno8403`, `enp202s0f0`, `enp202s0f1`, `enp202s17`, `enp202s17f1`, `enp205s0f0`, `enp205s0f1` |
-| PTP socket | `/var/run/ptp4l-ptp-fh` | unknown |
+| PTP instance and clock service | `ptp-fh`, `phc2sys@phc-fh` sets the system clock | same as joule |
+| PTP socket | `/var/run/ptp4l-ptp-fh` | `/var/run/ptp4l-ptp-fh` (assumed from the instance name) |
+| Python | 3.9.2 | 3.9.2 |
+| perf, pmc, ip | `/usr/bin/perf`, `/usr/sbin/pmc`, `/usr/bin/ip` | same as joule |
 | PTP domain | 24 | unknown |
 | Kernel | 6.6.0-1-rt-amd64 | unknown |
 
-The kepler values without "unknown" come from Ravi (2026-12-14), except the DPDK cores and the PCI address, which older documents also hold. The joule values for RAPL, `perf_event_paranoid` and the VF node come from [findings-ledger.md](../4-reports/findings-ledger.md) (F3, F6, F10, F13).
+The kepler values without "unknown" come from Ravi (2026-12-14), except the DPDK cores and the PCI address, which older documents also hold. The joule values for the clock service, Python and the tools also come from Ravi (2026-12-14). The joule values for RAPL, `perf_event_paranoid` and the VF node come from [findings-ledger.md](../4-reports/findings-ledger.md) (F3, F6, F10, F13).
 
 ## 5. Paths
 

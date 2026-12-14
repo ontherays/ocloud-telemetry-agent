@@ -19,8 +19,14 @@ ETHOS uses this service: see its decision D10 in `DESIGN_DECISIONS.md:160-168` (
 | Skipped collectors | threads: no gNB process ran when the agent started (TB2) | Ravi, 2026-12-14 |
 | Health verdict | `false`. The cause is unknown (open check). | Ravi, 2026-12-14 |
 | Newest run folders | 2026-08-27, label `A-ocudu-no-gnb` | Ravi, 2026-12-14 |
-| Unit file content, code folder, installed code version | unknown (open check). The unit file is not in this repository. | - |
-| Run folder | `/mnt/debugging-logs/runs`, the default of the code. The setting of the unit is unknown. | `agent/config.py:22` |
+| Unit file | `/etc/systemd/system/ocloud-telemetry-agent.service`. It is not in this repository. | Ravi, 2026-12-14 |
+| User, restart rule | root, `Restart=on-failure` | Ravi, 2026-12-14 |
+| Code folder | `/var/home/sysadmin/ocloud-telemetry-agent`, without git | Ravi, 2026-12-14 |
+| Python | 3.9.2 | Ravi, 2026-12-14 |
+| Running since | 2026-11-11 06:23:10 UTC | Ravi, 2026-12-14 |
+| Code version | It matches no commit of this repository (fingerprint of `agent/*.py`). It is older than the split support, because its text "no process matching" is not in the newer code. | Comparison with all commits, 2026-12-14 |
+| Settings | `NODE_NAME=joule`, `GNB_COMM=gnb,nr-softmodem`, `API_HOST=0.0.0.0`, `API_PORT=5010`, `WATCH_PCI=0000:ca:01.3`. perf, uncore, numa, cpufreq and health are on. | Ravi, 2026-12-14 |
+| Run folder and gNB configuration | `/mnt/debugging-logs/runs` and `/mnt/debugging-logs/gnb-config.yml` | Ravi, 2026-12-14 |
 | Start after a reboot | unknown (open check) | - |
 
 perf and uncore are on, so every capture has the gap of TB1. ETHOS refuses an OAI capture in this state (TB40).
@@ -90,4 +96,4 @@ A restart ends the active run and clears the data in memory. Do not restart duri
 ## 5. References
 
 - `agent/main.py`, `agent/config.py`, `agent/api/rest.py`.
-- Decisions TD4, TD49 and TD55 in [design.md](../1-overview/design.md). Bugs: [tracker.md](../tracker.md).
+- Decisions TD4, TD49 and TD58 in [design.md](../1-overview/design.md). Bugs: [tracker.md](../tracker.md). Planned replacement: [agent-module-design.md](../1-overview/agent-module-design.md).

@@ -74,7 +74,7 @@ system host-label-assign <host> <label>=enabled
 # planned, not yet run: output unknown
 ```
 
-The label name is open. The DaemonSet uses this label in `nodeSelector`, in place of the fixed host name joule (`deploy/daemonset.yaml:19-20`). The chart must tolerate the planned radio taint. The current manifest tolerates every taint (`deploy/daemonset.yaml:21-22`).
+The proposed label is `ocloud-telemetry=enabled` (TD58). The DaemonSet uses this label in `nodeSelector`, in place of the fixed host name joule (`deploy/daemonset.yaml:19-20`). The chart must tolerate the planned radio taint. The current manifest tolerates every taint (`deploy/daemonset.yaml:21-22`).
 
 ## 3. Namespace, pod security and capabilities
 
@@ -105,9 +105,9 @@ A ConfigMap holds one entry per node. Secrets (Redfish credentials, REST credent
 | Key | joule (from the code) | kepler |
 |---|---|---|
 | `WATCH_PCI` | `0000:ca:01.3` | `0000:ca:11.2` |
-| `FH_IFACE` | `enp202s0f0` | unknown |
+| `FH_IFACE` | `enp202s0f0` | `enp202s0f1` |
 | `FH_VF` | `3` | unknown |
-| `PTP_SOCK` | `/var/run/ptp4l-ptp-fh` | unknown |
+| `PTP_SOCK` | `/var/run/ptp4l-ptp-fh` | same (assumed) |
 | `PTP_DOMAIN` | `24` | unknown |
 | Redfish BMC | not set: joule has no route to its BMC | unknown |
 | Isolated CPUs | odd CPUs 3 to 31, read from sysfs at start | odd CPUs 3 to 31, read from sysfs at start |

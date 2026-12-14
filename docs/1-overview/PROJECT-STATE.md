@@ -1,7 +1,7 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-14, after round R0 (merged) and the contract round R1a (in review). Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-14, after round R0 (merged) and the contract round R1a (merged). The design of R1b is in review. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
@@ -13,9 +13,9 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `9edb53d`, with all R0 work | V |
-| `bmwlab/main` | `ab218ea`, a merge of `main` into the lab branch. It still removes the sideloader comparison. | V |
-| Branch `telemetry-contract-v1` | From `main`. It holds the R1a documents. In review. | V |
+| `main`, `origin/main` | `fb6f44c`, with all R1a work | V |
+| `bmwlab/main` | `5c5976a`, a merge of `main` into the lab branch. It still removes the sideloader comparison. | V |
+| Branch `window-query-and-catalog` | From `main`. It holds the R1b decisions and the module design. In review. | V |
 | Agent version | 0.1.0 (`pyproject.toml:3`) | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes. `tools/test_classify.sh`: 7 pass. | V |
@@ -80,9 +80,8 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 
 | Unknown | Tracked in |
 |---|---|
-| Unit file, code folder and code version of the agent service | tracker, section 3 |
-| Fronthaul parent port, VF index and PTP settings of kepler | tracker, section 3 |
-| Clock source of the nodes and of the ETHOS host | tracker, section 3 |
+| Exact difference between the code on joule and this repository | tracker, section 3 |
+| VF index and PTP domain of kepler | tracker, section 3 |
 | Unit and file names of the shipper on galileo | tracker, section 3 |
 | O2ims specification version for the adapter | TD10 in [design.md](design.md) |
 
@@ -93,6 +92,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-14 | First version. R0: split work committed, docs restructured, decisions and tracker recorded. |
 | 2026-12-14 | R0 follow-up: the lab guide improvements of 2026-11-19 moved into the operations documents. `NOTICE` added. |
 | 2026-12-14 | R1a: telemetry contract version 1, condition vocabulary and measurement IDs written. Live state of joule, galileo, StarlingX and kepler recorded. |
+| 2026-12-14 | R1b: TD54, TD56, TD57, TD59 and TD60 agreed. Module design written. Settings of the agent service on joule recorded. |
 
 ## 9. References
 

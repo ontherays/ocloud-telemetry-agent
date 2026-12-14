@@ -1,7 +1,7 @@
 # Plan
 
 **Purpose:** the rounds of work, with their goal, done criteria and dependencies.
-**Status:** current on 2026-12-14. R0 is merged. R1a is in review. The live status of each round is in [tracker.md](../tracker.md), section 1.
+**Status:** current on 2026-12-14. R0 and R1a are merged. The design of R1b is in review. The live status of each round is in [tracker.md](../tracker.md), section 1.
 
 ## 1. Round overview
 
@@ -9,7 +9,7 @@
 flowchart LR
   R0["R0 docs and tracker"] --> R1a["R1a telemetry contract"]
   R1a --> R1b["R1b agent code"]
-  R1b --> KO["kepler onboarding (systemd form)"]
+  R1b --> KO["kepler onboarding"]
   R1b --> EP["ETHOS part (Main session)"]
   EP --> CP["Console part (Console session)"]
   R1b --> R2["R2 StarlingX app and Prometheus"]
@@ -27,11 +27,11 @@ flowchart LR
 |---|---|---|---|---|
 | R0 | this repository | Save the split work. Set up the docs structure, the decisions, the plan and the tracker. | `split-role-support`, `docs-structure-and-plan` | - |
 | R1a | this repository | Write the telemetry contract, the condition vocabulary and the measurement IDs. Correct the live state. Documents only. | `telemetry-contract-v1` | R0 merged |
-| R1b | this repository | Build the agent part of the contract: see section 4. | `energy-window-fixes`, `window-query-and-catalog`, `node-config-and-auth` | R1a merged, TD54, TD56 and TD57 decided |
-| kepler onboarding | this repository, Ravi on the host | Install the agent on kepler as a systemd service (TD55). | `kepler-host-service` | R1b, TD55, the open checks for kepler |
+| R1b | this repository | Build the agent part of the contract: see section 4 and [agent-module-design.md](agent-module-design.md). Two branches: the first has the contract items, TB1 and TB2. The second has the smaller fixes. | `window-query-and-catalog`, then a branch for the fixes | R1a merged, TD58 decided |
+| kepler onboarding | this repository, Ravi on the host | Install the agent on kepler in the form of TD58. | `kepler-onboarding` | R1b, TD58, the open checks for kepler |
 | ETHOS part | ETHOS (Main session) | Build the ETHOS part of the contract: see section 5. | chosen by the Main session | R1b runs on joule, the current CM step of ETHOS is finished |
 | Console part | console (Console session) | Build the console part of the contract: see section 5. | chosen by the Console session | ETHOS part, the current CM step of the console is finished |
-| R2 | this repository | Package the agent as a StarlingX application. Add the `/metrics` endpoint. Run Prometheus in the O-Cloud. Move joule and kepler from the systemd service to the application. Decide on the shipper (TD12). | `metrics-endpoint`, `starlingx-app-package` | R1b, kepler onboarding, TD11, the open checks for StarlingX |
+| R2 | this repository | Package the agent as a StarlingX application. Add the `/metrics` endpoint. Run Prometheus in the O-Cloud. Move joule and kepler to the application. Decide on the shipper (TD12). | `metrics-endpoint`, `starlingx-app-package` | R1b, kepler onboarding, TD11, the open checks for StarlingX |
 | R3 | this repository | Build the `o2ims-perf` adapter. | `o2ims-perf-adapter` | R2, TD10 settled from the specification text |
 | R4 | `o2-focom-nfo` | Add the FOCOM performance client and its northbound route. Add a pointer line to this repository in its PROJECT-STATE. | `focom-performance-client` | R3 |
 | R5 | ETHOS | Change the telemetry backend from the agent REST API to the FOCOM report. The console and the plan block do not change. | `energy-fields-from-focom` | R4, ETHOS part |
@@ -47,7 +47,7 @@ flowchart LR
 | kepler onboarding | `/healthz` and `/catalog` on kepler answer from the ETHOS host. The node configuration has no joule value. |
 | ETHOS part | A plan with the block fills the power fields and both KPI fields. A plan without the block has the same fingerprint and the same job steps as before. |
 | Console part | The user can choose groups from the ETHOS catalog. The results page shows the fields of section 8 of the contract. |
-| R2 | The application installs, updates and is removed from the active controller. The agent runs on joule and kepler on platform cores. The systemd service is removed from both nodes. `/metrics` shows cumulative joules per socket and domain. Prometheus keeps the data after a restart. TD12 is decided. |
+| R2 | The application installs, updates and is removed from the active controller. The agent runs on joule and kepler on platform cores. The old form of TD58 is removed from both nodes. `/metrics` shows cumulative joules per socket and domain. Prometheus keeps the data after a restart. TD12 is decided. |
 | R3 | The conformance table in [standards.md](standards.md) is correct for the chosen version. A report for a window equals the Prometheus `increase()` for the same window. The four checks in section 7 are done. |
 | R4 | FOCOM returns a report for a window and a resource. Its failure cases are tested. |
 | R5 | An ETHOS run record holds the same fields as before, with the new backend value. The report ID in `o2_telemetry_ref` leads back to the report. |
@@ -68,7 +68,7 @@ flowchart LR
 | Shipper waits for the end of a run | - | TB38 |
 | Configuration for each node (joule and kepler) | - | [deployment-plan.md](deployment-plan.md), section 5 |
 
-The other tracker rows with planned round R1b are smaller fixes. Ravi can move them to a later branch.
+The other tracker rows with planned round R1b are smaller fixes. They go to the second branch.
 
 ## 5. Work in the other repositories
 

@@ -46,7 +46,7 @@ The block has the name `telemetry`. It is an optional part of two ETHOS requests
 |---|---|---|
 | `A_no_gnb` | Yes, before the deploy | No: the gNB runs |
 | `B_gnb_noUE` | Yes, after the deploy and before the attach | No: the UE is attached |
-| `C_ue_noTraffic` | Yes, after the attach and before the first traffic | Yes |
+| `C_ue_noTraffic` | Yes, after the attach and before the first traffic | Yes (TD59) |
 
 Rules:
 
@@ -112,7 +112,7 @@ The console keeps no list of its own (TD50).
 
 ## 5. Condition vocabulary
 
-This list is the only one for labels, scripts, ETHOS and windows (TD56, proposed). It keeps the four names that ETHOS uses today (`archive/provenance.py:112-118`), so no archived ETHOS run changes.
+This list is the only one for labels, scripts, ETHOS and windows (TD56). It keeps the four names that ETHOS uses today (`archive/provenance.py:112-118`), so no archived ETHOS run changes.
 
 | ID | Meaning | Running processes | UE state | Traffic |
 |---|---|---|---|---|
@@ -162,7 +162,7 @@ An archive that covers more than one condition uses the label `multi-<job_id>`. 
 
 ## 6. Agent API version 1
 
-**Planned for R1b, not built.**
+**Planned for R1b, not built.** The module design is in [agent-module-design.md](../1-overview/agent-module-design.md).
 
 ### 6.1 Continuous sampling
 
@@ -170,7 +170,7 @@ The agent samples RAPL and the role CPU at all times, with or without an archive
 
 Detailed collectors run on their own schedule. They do not stop the energy samples (TB1).
 
-Proposed retention: 6 hours. A restart of the agent clears the memory.
+Retention: 6 hours (TD54). A restart of the agent clears the memory.
 
 ### 6.2 Window query
 
@@ -210,8 +210,10 @@ A window needs no start and no stop call. Only an ID with `window_query` in the 
 
 | Quality flag | Meaning |
 |---|---|
-| `low_coverage` | `coverage` is below 0.95 (proposed) |
-| `agent_restarted` | The agent started inside the window |
+| `low_coverage` | `coverage` is below 0.95 (TD54) |
+| `low_role_coverage` | The coverage of the role CPU is below 0.95 |
+| `short_window` | The window is too short for a good edge calculation |
+| `clock_step` | The clock of the node changed inside the window |
 | `role_changed` | A role process started or stopped inside the window |
 | `role_missing` | A required role was not found |
 | `detailed_active` | A detailed collector ran in the window |
@@ -247,7 +249,7 @@ The agent never returns 0 for a value that it did not measure. It leaves the row
 | 409, run active | Another archive is active. The agent has one archive at a time. |
 | 409, PMU in use | The request names a detailed ID and the stack uses the PMU. The agent finds the processes from its configuration, not from `config_id` (TD23). |
 
-`POST /experiment/stop` returns at once with `run_id`. It does not wait for the last sample. The agent then writes `summary.json`. A stop without an active archive returns 409.
+`POST /experiment/stop` ends the run at once. It returns the content of `summary.json`, with `run_id`, as today. It does not wait for a running perf command. A stop without an active archive returns 409.
 
 `GET /experiment/status` lists in `collectors` only the collectors that sample now. ETHOS reads this list to find an active PMU collector (`execution/agent_client.py:336-341`). An idle agent then no longer blocks an OAI capture.
 
@@ -261,13 +263,13 @@ The agent never returns 0 for a value that it did not measure. It leaves the row
 | Output | No party prints, logs or returns the token |
 | Change | Ravi creates and replaces the token on both hosts |
 
-The agent must have a switch that accepts requests without a token until ETHOS sends one. The default after the change is "required". The transport is HTTP without TLS, so the token protects only a closed lab network (open point).
+The switch `AUTH_REQUIRED` is true by default. Ravi sets it to false on a node only until ETHOS sends the token (TD57, TB43). The transport is HTTP without TLS, so it is allowed only in the closed lab network.
 
 ### 6.5 Time
 
-All times are Unix seconds in UTC. The agent states its clock source (`PTP`, `NTP` or `unknown`) in `GET /catalog` and in the manifest. An older measurement on joule shows that PTP sets the system clock ([findings-ledger.md](../4-reports/findings-ledger.md), F7). The source today on joule and kepler is an open check.
+All times are Unix seconds in UTC. The agent states its clock source (`PTP`, `NTP` or `unknown`) in `GET /catalog` and in the manifest. PTP sets the clock of joule and kepler. The ETHOS host uses NTP (Ravi, 2026-12-14).
 
-ETHOS sets the window times with its own clock. It compares its clock with `ts` of `/healthz` at the start of each job, and stores the difference. If the difference is above 1 s (proposed), ETHOS adds the flag `clock_offset`.
+ETHOS measures the window times with its own clock. Before each window query it reads `ts` of `/healthz` and calculates the clock offset. It shifts the window by the offset and stores the offset. If the offset is more than 0.5 s in either direction, ETHOS adds the flag `clock_offset` (TD54).
 
 ## 7. ETHOS flow
 
@@ -297,12 +299,14 @@ sequenceDiagram
         ET->>ET: verify the state, mark the baseline window
     end
     opt in_run baseline
+        ET->>AG: GET /healthz for the clock offset
         ET->>AG: GET /window for the baseline window
         AG-->>ET: energy and coverage
     end
     loop each traffic point
         ET->>TB: run the traffic
         ET->>ET: t_traffic_start, t_traffic_end, traffic confirmed
+        ET->>AG: GET /healthz for the clock offset
         ET->>AG: GET /window for the traffic window
         AG-->>ET: energy, roles and coverage
         ET->>ET: write the run record
@@ -384,7 +388,7 @@ Detailed IDs stay on the agent REST API (TD6).
 - Redfish platform power: joule has no route to its BMC. The ID is reserved.
 - Prometheus and the `/metrics` endpoint.
 - The `o2ims-perf` adapter and the FOCOM client.
-- kepler, until it is onboarded (TD55).
+- kepler, until it is onboarded (TD58).
 - `S1_cu_only` in ETHOS.
 - A chart of live values in the console.
 
@@ -392,15 +396,13 @@ Detailed IDs stay on the agent REST API (TD6).
 
 | # | Point | Tracked in |
 |---|---|---|
-| 1 | Window query, retention of 6 hours, coverage limit of 0.95 | TD54 (Proposed) |
-| 2 | Condition vocabulary | TD56 (Proposed), TB4 |
-| 3 | Token method and HTTP without TLS | TD57 (Proposed), TB11 |
-| 4 | Clock source of joule, kepler and the ETHOS host | Tracker, section 3 |
-| 5 | Deployment ID: the agent finds it, or ETHOS sends it | TD9 (Proposed) |
-| 6 | PMU owner in a mixed configuration of OAI and OCUDU functions. Until it is measured, one OAI function blocks all detailed IDs. | Tracker, section 3 |
-| 7 | Settling time after the deploy or the attach before a baseline window opens | Tracker, section 3 |
-| 8 | `t_traffic_start` is set before ETHOS starts the iperf server (`execution/iperf_runner.py:1182-1210`). The traffic window then has some seconds without traffic. | Tracker, section 4 |
-| 9 | The ETHOS KPI reads InfluxDB before the run record (`o1/correlate.py:594-621`). It can replace the window value with the mean of the whole archive. | Tracker, section 4 |
+| 1 | Form of the agent on joule and kepler | TD58 (Proposed) |
+| 2 | Remove the switch `AUTH_REQUIRED` after ETHOS sends the token | TB43 |
+| 3 | Deployment ID: the agent finds it, or ETHOS sends it | TD9 (Proposed) |
+| 4 | PMU owner in a mixed configuration of OAI and OCUDU functions. Until it is measured, one OAI function blocks all detailed IDs. | Tracker, section 3 |
+| 5 | Settling time after the deploy or the attach before a baseline window opens | Tracker, section 3 |
+| 6 | `t_traffic_start` is set before ETHOS starts the iperf server (`execution/iperf_runner.py:1182-1210`). The traffic window then has some seconds without traffic. | Tracker, section 4 |
+| 7 | The ETHOS KPI reads InfluxDB before the run record (`o1/correlate.py:594-621`). It can replace the window value with the mean of the whole archive. | Tracker, section 4 |
 
 ## 12. References
 
