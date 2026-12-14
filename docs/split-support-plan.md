@@ -55,9 +55,9 @@ hard it is to fix. **[U]** = listed by you; **[N]** = found independently.
 |---|---|---|---|
 | 1 | **Split runs have no per-role attribution at all.** One flat comm list, one pid set, no role identity in any output row | `agent/config.py:22`, `agent/collectors/threads.py:27,38-50`, `agent/sinks/filesink.py:20` | **Critical** — F14 (pkg0 rise = CU-UP) is currently an *inference from placement*, not a measurement. Nothing in the dataset ties socket-0 watts to the CU-UP process |
 | 2 | **`find_pids()`: `exact or loose`, and the loose rule matches the wrong direction.** A single exact match discards every substring match; with no exact match, `t in c` matches any process whose comm *contains* the token | `threads.py:48,50` | **Critical, and it already fired.** All 52 split runs followed `gnb-adapter` (the O1 sidecar) instead of `odu`/`ocuup`. The loose rule also fails at the truncation case it was written for: a 16-char configured name truncates to 15 in `comm`, so `t in c` is false anyway |
-| 3 | **Labels are not unique per rung; condition A ignores `$3`** | `sripts/capture.sh:58-63` | **Critical** — this is the mislabelling. `A cu`, `A cudu`, `A cuduue` all emit `A-ocudu-no-gnb` (corroborated by the decode table at `finding.md:645-651`) |
+| 3 | **Labels are not unique per rung; condition A ignores `$3`** | `scripts/capture.sh:58-63` | **Critical** — this is the mislabelling. `A cu`, `A cudu`, `A cuduue` all emit `A-ocudu-no-gnb` (corroborated by the decode table at `finding.md:645-651`) |
 | 4 | **Run selection by newest-label glob, not by the run id the agent printed** | `capture.sh:111,113` (stdout discarded; `ls -dt *"$LABEL"*` picks newest) | **Critical** — with non-unique labels, one physical run can be reported under two rungs. This is the mechanism behind "same run id emitted twice" |
-| 5 | **No completeness check anywhere; a zero-sample run exits 0** | `agent/main.py:275-285` (always `return 0`), `agent/sinks/filesink.py:57-59` (empty rows → file never created), `capture.sh:123-130` (prints `n/a`, drops it from the mean), `sripts/analyze.sh:22` (`[ -f power.csv ] \|\| continue`) | **Critical — confirmed in the artefacts.** `20260827T121558Z-A-ocudu-no-gnb-391639` has a manifest but no CSVs and no `summary.json`; one further run captured only 3 samples. Replication silently degrades from n=3 and the report still prints a mean |
+| 5 | **No completeness check anywhere; a zero-sample run exits 0** | `agent/main.py:275-285` (always `return 0`), `agent/sinks/filesink.py:57-59` (empty rows → file never created), `capture.sh:123-130` (prints `n/a`, drops it from the mean), `scripts/analyze.sh:22` (`[ -f power.csv ] \|\| continue`) | **Critical — confirmed in the artefacts.** `20260827T121558Z-A-ocudu-no-gnb-391639` has a manifest but no CSVs and no `summary.json`; one further run captured only 3 samples. Replication silently degrades from n=3 and the report still prints a mean |
 | 6 | **`pkg0` is hard-coded as a control, in three places** | `capture.sh:138`, `analyze.sh:64-65`, `analysis/load.py:54` (`ab_delta(..., socket=1)`) | **High** — in split, socket 0 is a measurement target. The default analysis path answers only for the DU socket |
 | 7 | **[N] No agent self-placement control or accounting** | no `sched_setaffinity`/`taskset` anywhere; `capture.sh:111` runs the agent unpinned | **High in split** — the sampler's own CPU cost lands on whichever socket the scheduler picks. Under mono it cancelled in the A-baseline on socket 0; now socket 0 is the signal |
 | 8 | **[N] OAI archives the *wrong* config, and claims success** | `capture.sh:52-54` sets no `GNB_CONFIG_PATH` → default `/mnt/gnb-runtime/gnb-config.yml` (`config.py:27-28`, the OCUDU path) is copied and `gnb_config_archived: true` is written (`main.py:203,220`) | **High** — the manifest asserts provenance it does not have. Note the path typo in `finding.md:748` ("next steps" item 6) is already fixed: `config.py:28` uses the hyphen |
@@ -139,7 +139,7 @@ pid→dict map.
   (`run_campaign.sh:142`).
 * `tools/test_classify.sh:14,19,23` encodes the boolean assumption in the tests.
 
-**`sripts/capture.sh`**
+**`scripts/capture.sh`**
 
 * `capture.sh:45-55` — one `PROC` and one `OTHER_PROC` per stack.
 * `capture.sh:69-70` — `pgrep -x "$PROC" | head -1`: **`head -1` throws away the
@@ -358,7 +358,7 @@ Rates for `D`: **100M…1000M**, same ladder as the monolithic sweep, for both s
 reuses the metrics scraping that already exists at `run_campaign.sh:81-99`
 (`read_nof_ues()`, including its 120-second staleness guard at `:87` — a stale log
 from an old restart must never drive the gate). Promoted into a shared
-`sripts/lib_state.sh` so `capture.sh` and `run_campaign.sh` use one implementation:
+`scripts/lib_state.sh` so `capture.sh` and `run_campaign.sh` use one implementation:
 
 * `s2` requires `nof_ues == 0`; `s3` and `D` require `nof_ues > 0`. A mismatch aborts.
 * If the metrics source is unreachable, `nof_ues` is unknown: **abort by default**,
@@ -655,7 +655,7 @@ instead of hand-assembled.
 **Severity: Medium (#15)** — reporting-layer only; `power.csv` retains DRAM
 (`rapl.py:63-68`) and the raw dumps show it (`toolview/show.py:30`).
 
-**Fixes, all in `sripts/analyze.sh`:**
+**Fixes, all in `scripts/analyze.sh`:**
 
 * `:23` — the `*A-*|*B-*|*C-*|*D-*` filter would **silently exclude every `s0..s3`
   run**. Replace with a manifest-driven filter (`meta.rung` present) and fall back to
@@ -734,8 +734,8 @@ Ordered by how badly each distorts an energy result. Numbers refer to §0.
 | `agent/core/run.py:53-66,68-81` | `roles` + `load` + `run_group` blocks in the manifest; `completeness()` into `summary.json` |
 | `agent/main.py:48-49,141-144,203,214-222,275-285,302-318` | pass roles + socket map; write `roles` rows; archive `LOAD_LOG_PATH`; manifest blocks; **non-zero exit on incomplete run**; `--meta`; new `roles` subcommand |
 | `agent/core/sampler.py:74-85` | (Finding #10) move perf/uncore off the RAPL cadence |
-| `sripts/capture.sh:39-63,69-82,104-138` | `s0..s3` rungs + split `D`; role-set state checks via `agent.main roles`; unique labels; run id from stdout; duplicate guard; per-stack config path; deployment-aware report incl. DRAM and pkg0-as-measurement |
-| `sripts/analyze.sh:22-29,47-50,64-65` | manifest-driven grouping; DRAM + per-socket; replication and spread warnings; deployment-aware checks |
+| `scripts/capture.sh:39-63,69-82,104-138` | `s0..s3` rungs + split `D`; role-set state checks via `agent.main roles`; unique labels; run id from stdout; duplicate guard; per-stack config path; deployment-aware report incl. DRAM and pkg0-as-measurement |
+| `scripts/analyze.sh:22-29,47-50,64-65` | manifest-driven grouping; DRAM + per-socket; replication and spread warnings; deployment-aware checks |
 | `analysis/load.py:16,40-58` | `TABLES` += `roles` (+ the five other unread tables); `ab_delta` per-socket; new `socket_attribution()`, `achieved_mbps()`, `efficiency()` |
 | `influxDB/influx.py:102-106,118-182` | tags from `meta` not label-parsing; ship `roles.csv`; sub-second timestamps |
 | `tools/run_campaign.sh:55-62,112-148` | role-set classifier |
@@ -866,7 +866,7 @@ R6. Truncation: configured `nr-softmodem-extra` (17 chars) vs kernel comm
 | `agent/sinks/filesink.py:20-27,57-68` | `threads` gains `role`,`socket`; new `roles` table; `ensure()` writes headers up front |
 | `agent/core/run.py:68-124` | `completeness()` — structural, not statistical (an interval-derived expectation would fail every OCUDU run); records `samples_per_s` so the 6-vs-29 asymmetry is visible per run |
 | `agent/main.py` | `cpu_socket_map()`; roles wired into the collector; `roles` block in the manifest + `completeness`/`roles_complete`/`roles_missing`/`roles_restarted` in `summary.json`; `--meta`, `--require-complete`, `--require-roles`, `--min-samples`; new `roles` subcommand; **`log()` moved to stderr** |
-| `sripts/capture.sh:104-140` | run id parsed from the agent's stdout, duplicate-id guard, per-run `--meta`, `--require-complete`, empty-power refusal, dead `before=` removed |
+| `scripts/capture.sh:104-140` | run id parsed from the agent's stdout, duplicate-id guard, per-run `--meta`, `--require-complete`, empty-power refusal, dead `before=` removed |
 | `toolview/show_threads.sh:4` | stray `s` fixed |
 | `tests/test_correctness.py` | 8 new test groups, 45 new assertions, all fixtures measured |
 

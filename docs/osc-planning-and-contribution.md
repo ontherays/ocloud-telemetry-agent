@@ -223,7 +223,7 @@ Node throughout: **joule**, StarlingX RT worker, dual-socket Xeon,
 
 ### 4.1 Campaign A — July 2026, state-verified ladders (`finding.md`)
 
-Captured through `sripts/capture.sh`, which verifies the declared condition before
+Captured through `scripts/capture.sh`, which verifies the declared condition before
 capturing and aborts on mismatch. 3 runs per condition, 30 s windows. Values are
 **package-1 watts** (the DU socket); package-0 is reported as a control.
 
@@ -335,7 +335,7 @@ occupied). PMU counters are unavailable on OAI for the reason in §4.5.
 3,5,7,…,31` against the isolated DU cores; 3–6 zombie `perf` processes were
 observed, respawning after being killed. Consequently the agent's `perf` and
 `uncore` collectors hang during their availability check and must be disabled for
-every OAI capture (`sripts/capture.sh:53-54`).
+every OAI capture (`scripts/capture.sh:53-54`).
 
 This is a concrete, reproducible interoperability limitation: **PMU-based O-Cloud
 telemetry cannot coexist with OAI's perf-based O1 monitoring without contention.**
@@ -655,7 +655,7 @@ is the difference, never the absolute.
 Rates swept: 100M, 200M, …, 1000M. Direction: **downlink** for every measurement in
 this document; uplink is not yet captured (§11.6).
 
-**Enforcement [M]:** `sripts/capture.sh` verifies each of these before capturing
+**Enforcement [M]:** `scripts/capture.sh` verifies each of these before capturing
 and **aborts** on mismatch — the other stack running aborts (mixing stacks
 invalidates a ladder); A with a gNB process aborts; B/C/D with no gNB process
 aborts; B/C with local `iperf3` aborts; C and D require explicit operator
@@ -858,8 +858,8 @@ during. Decoupling perf/uncore onto their own cadence is Phase 3 (§14).
 
 ```bash
 # one rung, three runs, with state verification:
-sudo ./sripts/capture.sh ocudu B
-sudo ./sripts/capture.sh ocudu D 500M
+sudo ./scripts/capture.sh ocudu B
+sudo ./scripts/capture.sh ocudu D 500M
 
 # resolve declared roles without capturing (exit 1 if a required role is missing):
 python3 -m agent.main roles --json
@@ -984,7 +984,7 @@ Per the standing rule — where two sources disagree, both are reported.
 | C3 | **OCUDU idle occupancy disagrees between campaigns.** `finding.md` F6 reports OCUDU at "~0 % (cores park in C1)" at condition B; `TELEMETRY_ANALYSIS.md` §2.2 shows OCUDU-monolithic B with 13 active cores at 14.6–14.8 % mean, max 35.9 %. Different sessions and configurations. **Not resolved here** — resolving it requires reading both sessions' archived `gnb-config.yml`. | `finding.md` F6 vs `TELEMETRY_ANALYSIS.md` §2.2 |
 | C4 | **A "next step" in `finding.md` is already done.** Item 6 asks to fix a `GNB_CONFIG_PATH` typo (`/mnt/gnb_runtime` vs `/mnt/gnb-runtime`); `agent/config.py:39` already uses the hyphen. Stale doc, not a defect. | `finding.md` §8 item 6 vs `agent/config.py:39` |
 | C5 | **The two campaigns' absolute watts are not comparable and are sometimes quoted as if they were.** `finding.md` reports package-1 only; `TELEMETRY_ANALYSIS.md` reports `node_total` (pkg0+pkg1+dram0+dram1). The pkg0 relocation figures differ accordingly (+6.69 W vs +6.60 W) — consistent, but from different rails and different sessions. | §4.1 vs §4.2 |
-| C6 | **The docs describe a monolithic, single-`GNB_COMM` agent; the code is role-aware.** `README.md`, `docs/architecture.md` and `docs/BLUEPRINT.md` all present `GNB_COMM` as the sole RAN-specific input. `agent/config.py:31-34` adds `GNB_ROLES` and derives `deployment` from the role count. `capture.sh` has **not** caught up — it still exports `GNB_COMM` only, still uses `pgrep -x` with `head -1`, has no `s0..s3` rungs, and still prints *"pkg0 (control) should be ~64 W in every condition"*, which is actively misleading for split (measured: 71.26 W). | `README.md:29-31`, `docs/architecture.md` vs `agent/config.py:31-34`, `sripts/capture.sh:45-63,159` |
+| C6 | **The docs describe a monolithic, single-`GNB_COMM` agent; the code is role-aware.** `README.md`, `docs/architecture.md` and `docs/BLUEPRINT.md` all present `GNB_COMM` as the sole RAN-specific input. `agent/config.py:31-34` adds `GNB_ROLES` and derives `deployment` from the role count. `capture.sh` has **not** caught up — it still exports `GNB_COMM` only, still uses `pgrep -x` with `head -1`, has no `s0..s3` rungs, and still prints *"pkg0 (control) should be ~64 W in every condition"*, which is actively misleading for split (measured: 71.26 W). | `README.md:29-31`, `docs/architecture.md` vs `agent/config.py:31-34`, `scripts/capture.sh:45-63,159` |
 
 ---
 
@@ -1230,8 +1230,8 @@ modified, 3 untracked):**
 | `influxDB/readme.md`, `o2/README.md` | 203, 38 | Shipper topology; O2 skeleton + verify-first checklist | Current |
 | `agent/roles.py` | 398 | Role resolution — read in full | [I] |
 | `agent/config.py`, `collectors/threads.py`, `core/run.py`, `core/sampler.py`, `sinks/filesink.py`, `main.py` | 67 / 182 / 139 / 90 / 88 / 432 | Read; role wiring, completeness, midpoint window, schemas verified against the plan | [I] |
-| `sripts/capture.sh` | 158 | Read in full — **Phase 0 landed, split rungs absent** (C6) | [I] |
-| `sripts/analyze.sh`, `tools/run_campaign.sh`, `analysis/load.py`, `toolview/` | — | Reporting/classifier layer; still monolithic-shaped | [P] |
+| `scripts/capture.sh` | 158 | Read in full — **Phase 0 landed, split rungs absent** (C6) | [I] |
+| `scripts/analyze.sh`, `tools/run_campaign.sh`, `analysis/load.py`, `toolview/` | — | Reporting/classifier layer; still monolithic-shaped | [P] |
 | `tests/test_correctness.py` | 551 | **Executed 2026-09-04: 96 assertions, all pass** | [M] |
 | `pm-dictionary/ocloud-du-pm-dictionary.json` | — | Proposed PM Dictionary profile | [I] |
 | `deploy/`, `Dockerfile`, `pyproject.toml` | — | DaemonSet, RBAC, PSA namespace; zero collection dependencies | [I] |
