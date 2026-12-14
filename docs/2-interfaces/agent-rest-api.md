@@ -53,11 +53,25 @@ The result is cached for `HEALTH_INTERVAL` (120 s). Health never stops a run.
 ```bash
 curl -X POST localhost:5010/experiment/start -H 'Content-Type: application/json' \
      -d '{"label":"D-ocudu-iperf-test","meta":{"stack":"ocudu","condition":"D"}}'
-curl localhost:5010/experiment/status
-curl -X POST localhost:5010/experiment/stop
+# {"dir": "<run folder>", "gnb_config_archived": true, "run_id": "<run_id>"}
 ```
 
-The commands come from the older README. They were not run in this docs round.
+```bash
+curl localhost:5010/experiment/status
+# {"active": true, "run_id": "<run_id>", ...}
+```
+
+```bash
+curl -X POST localhost:5010/experiment/stop
+# {"run_id": "<run_id>", "n_samples": <n>, ...}
+```
+
+```bash
+curl localhost:5010/health
+# {"ok": true, "issues": [], ...}
+```
+
+The commands come from the older README. They were not run in this docs round. The expected output comes from the code.
 
 ## 6. References
 

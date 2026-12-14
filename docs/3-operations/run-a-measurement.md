@@ -1,7 +1,7 @@
 # Run a measurement
 
 **Purpose:** capture one energy ladder or one single run on joule, and read the result.
-**Status:** current on 2026-12-14. The commands come from the older guides, with paths corrected from the code. They were not run in this docs round.
+**Status:** current on 2026-12-14. The commands come from the older guides, with paths corrected from the code. They were not run in this docs round. Each block holds one command. A `# run from:` line gives the working folder. The lines after the command show the expected output. It comes from the code or from the normal output of the tool, not from a captured run.
 
 ## 1. Requirements
 
@@ -12,13 +12,26 @@
 Get the code and test it:
 
 ```bash
+# run from: ~
 git clone https://github.com/ontherays/ocloud-telemetry-agent.git
-cd ocloud-telemetry-agent
-python3 -m tests.test_correctness
-bash tools/test_classify.sh
+# Cloning into 'ocloud-telemetry-agent'...
 ```
 
-The first test ends with "all correctness tests passed". The second shows 7 PASS.
+```bash
+# run from: ~/ocloud-telemetry-agent
+python3 -m tests.test_correctness
+# ...
+# all correctness tests passed
+```
+
+```bash
+# run from: ~/ocloud-telemetry-agent
+bash tools/test_classify.sh
+# ...
+# pass=7 fail=0
+```
+
+The guides assume a clone in `~/ocloud-telemetry-agent`. Use your own path if it differs. A clone of the lab copy has the folder name `ravi-ocloud-telemetry-agent`.
 
 The capture scripts are not executable in the repository (TB34). Start them with `bash`, as below.
 
@@ -49,14 +62,74 @@ InfluxDB keeps only the first letter. Do not compare the letter C between the tw
 Deploy only one stack at a time. Start each condition with the matching state.
 
 ```bash
+# run from: ~/ocloud-telemetry-agent
+# no gNB runs
 sudo bash scripts/capture.sh ocudu A
-sudo bash scripts/capture.sh ocudu B
-sudo bash scripts/capture.sh ocudu C
-sudo bash scripts/capture.sh ocudu D 100M
-bash scripts/analyze.sh ocudu
+# [capture] stack=ocudu condition=A label=A-ocudu-no-gnb runs=3 window=30s
+# ...
+# MEAN of 3 runs   <package-1 W>   <package-0 W>
 ```
 
-Use `oai` in place of `ocudu` for OAI. `analyze.sh` also accepts a date, for example `20260724`.
+```bash
+# run from: ~/ocloud-telemetry-agent
+# gNB up, UE detached
+sudo bash scripts/capture.sh ocudu B
+# [capture] stack=ocudu condition=B label=B-ocudu-noUE runs=3 window=30s
+# ...
+# MEAN of 3 runs   <package-1 W>   <package-0 W>
+```
+
+```bash
+# run from: ~/ocloud-telemetry-agent
+# UE attached, no traffic
+sudo bash scripts/capture.sh ocudu C
+# [capture] stack=ocudu condition=C label=C-ocudu-ue-noTraffic runs=3 window=30s
+# ...
+# MEAN of 3 runs   <package-1 W>   <package-0 W>
+```
+
+Before condition D, start a long iperf on the core or UE host. This example runs for 150 s, with a rate that matches the label:
+
+```bash
+# on the core or UE host
+iperf3 -c <ue-address> -p 8889 -u -b 100M -t 150 -l 1200
+# <one line per second with the rate>
+```
+
+```bash
+# run from: ~/ocloud-telemetry-agent
+# traffic flows at the rate in the label
+sudo bash scripts/capture.sh ocudu D 100M
+# [capture] stack=ocudu condition=D label=D-ocudu-iperf-100M runs=3 window=30s
+# ...
+# MEAN of 3 runs   <package-1 W>   <package-0 W>
+```
+
+For the next rate, start iperf again at that rate and repeat condition D. Then read the whole ladder:
+
+```bash
+# run from: ~/ocloud-telemetry-agent
+bash scripts/analyze.sh ocudu
+# ...
+# LADDER SUMMARY (group means, sorted by energy)
+# ...
+```
+
+`analyze.sh` without an argument shows both stacks. It also accepts `oai` or a date, for example `20260724`.
+
+Check the mean after each condition before you continue. If it looks wrong, stop and find the cause.
+
+For the OAI ladder:
+
+1. Stop OCUDU completely and deploy OAI.
+2. Check that no OCUDU gNB runs:
+
+   ```bash
+   pgrep -x gnb
+   # (no output: no gNB process)
+   ```
+
+3. Repeat conditions A to D with `oai` in place of `ocudu`.
 
 The script does these steps:
 
@@ -73,8 +146,8 @@ You must check these points yourself:
 - **The OAI configuration.** The script archives the OCUDU file for OAI runs too (TB25). Save the OAI file once per ladder:
 
   ```bash
-  PID=$(pgrep -x nr-softmodem | head -1)
-  sudo cp /proc/$PID/root/tmp/du.conf ~/oai-du.conf.$(date -u +%Y%m%d-%H%M%S)
+  sudo cp /proc/$(pgrep -x nr-softmodem | head -1)/root/tmp/du.conf ~/oai-du.conf.$(date -u +%Y%m%d-%H%M%S)
+  # (no output on success)
   ```
 
 For OAI the script turns perf and uncore off, because OAI uses the PMU itself.
@@ -106,23 +179,40 @@ A role has a name and matchers. A semicolon separates roles. A comma separates m
 | `pid=` | Process ID |
 | `required=0` | The role is optional |
 
-```bash
-# OCUDU split
-export GNB_ROLES="du:comm=odu;cu-up:comm=ocuup;cu-cp:comm=ocucp,required=0"
-# OAI split
-export GNB_ROLES="du:comm=nr-softmodem,cmdline~/tmp/du.conf;cu-up:comm=nr-cuup;cu-cp:comm=nr-softmodem,cmdline~/tmp/cucp.conf,required=0"
+For an OCUDU split:
 
-sudo -E python3 -m agent.main roles
+```bash
+export GNB_ROLES="du:comm=odu;cu-up:comm=ocuup;cu-cp:comm=ocucp,required=0"
+# (no output on success)
 ```
 
-The last command lists each role with its processes. Its exit code is 1 if a required role is missing.
+For an OAI split:
+
+```bash
+export GNB_ROLES="du:comm=nr-softmodem,cmdline~/tmp/du.conf;cu-up:comm=nr-cuup;cu-cp:comm=nr-softmodem,cmdline~/tmp/cucp.conf,required=0"
+# (no output on success)
+```
+
+Check the roles in the same shell:
+
+```bash
+# run from: ~/ocloud-telemetry-agent
+sudo -E python3 -m agent.main roles
+# deployment: split
+#   <role>   OK        pids=<pids>   <matching rule>
+```
+
+This command lists each role with its processes. Its exit code is 1 if a required role is missing.
 
 ## 6. Single run
 
 With the `once` mode:
 
 ```bash
+# run from: ~/ocloud-telemetry-agent
 sudo -E python3 -m agent.once --label B-gnb-idle --window 30 --require-complete
+# { ... "run_id": "<run_id>" ... }
+# run dir: /mnt/debugging-logs/runs/<run_id>
 ```
 
 | Option | Meaning |
@@ -141,8 +231,19 @@ With the REST API: see [agent-rest-api.md](../2-interfaces/agent-rest-api.md).
 ## 7. Automatic detection
 
 ```bash
+# run from: ~/ocloud-telemetry-agent
 sudo bash tools/run_campaign.sh
+# [campaign] state: <label>
+# [campaign] why:   <reason>
+# [campaign] capturing 30s ...
+# <run summary>
+```
+
+```bash
+# run from: ~/ocloud-telemetry-agent
 sudo bash tools/run_campaign.sh --watch
+# [campaign] watch mode: re-detect + capture each cycle. Ctrl-C to stop.
+# ...
 ```
 
 The first command detects the state and makes one run. The second repeats until you press Ctrl-C. Stop it when the test ends. Without a gNB it makes an idle run about every 30 s and fills the InfluxDB bucket.
@@ -154,7 +255,9 @@ If the pod is Running but the gNB process is absent, the script reports this and
 Run the probe on a host that reaches the BMC. Use the run ID of the agent.
 
 ```bash
+# run from: ~/ocloud-telemetry-agent
 python3 tools/redfish_probe.py --url https://<bmc> --run-id <run_id> --window 30 --out redfish.csv
+# wrote <n> samples -> redfish.csv
 ```
 
 The probe asks for the password, or reads it from the variable `REDFISH_PASSWORD`.
@@ -162,7 +265,9 @@ The probe asks for the password, or reads it from the variable `REDFISH_PASSWORD
 ## 9. Health check
 
 ```bash
+# run from: ~/ocloud-telemetry-agent
 sudo python3 -m agent.main health
+# { "ts_utc": "<time>", "ok": true, "issues": [], ... }
 ```
 
 Exit code 1 means a fault. The checks are in [metrics-catalog.md](../2-interfaces/metrics-catalog.md), section 6.
@@ -172,7 +277,9 @@ Exit code 1 means a fault. The checks are in [metrics-catalog.md](../2-interface
 Each run has its own folder: see [lab-parameters.md](lab-parameters.md), section 5. The files are described in [metrics-catalog.md](../2-interfaces/metrics-catalog.md). The scripts in `toolview/` show the raw rows, for example:
 
 ```bash
+# run from: ~/ocloud-telemetry-agent
 bash toolview/after_capture.sh
+# <all tables of the newest run, in a pager: press q to quit>
 ```
 
 `tools/baseline.py` is a standalone script that reads cpuidle and RAPL once, without the agent.

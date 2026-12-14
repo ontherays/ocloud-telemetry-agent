@@ -1,7 +1,7 @@
 # Deployment plan
 
 **Purpose:** the target deployment of the agent, Prometheus and the adapter on StarlingX.
-**Status:** plan, 2026-12-14. Nothing here is built. Every command is **planned, not yet run**.
+**Status:** plan, 2026-12-14. Nothing here is built. Every command is **planned, not yet run**, so its expected output is unknown.
 
 The deployment in use today is in [deploy-daemonset.md](../3-operations/deploy-daemonset.md).
 
@@ -9,15 +9,59 @@ The deployment in use today is in [deploy-daemonset.md](../3-operations/deploy-d
 
 The agent becomes a StarlingX system application: a FluxCD Helm chart in an application package (TD4). An operator manages it from the active controller.
 
-| Step | Command (planned, not yet run) |
-|---|---|
-| Upload the package | `system application-upload <package>.tgz` |
-| Set the values for a node | `system helm-override-update <app> <chart> <namespace> --values <file>` |
-| Apply | `system application-apply <app>` |
-| Check | `system application-show <app>` |
-| Update | `system application-update <new-package>.tgz` |
-| Remove | `system application-remove <app>` |
-| Delete the package | `system application-delete <app>` |
+Run all commands on the active controller, from the folder that holds the package and the values file.
+
+Upload the package:
+
+```bash
+# run from: <package folder>
+system application-upload <package>.tgz
+# planned, not yet run: output unknown
+```
+
+Set the values for a node:
+
+```bash
+# run from: <package folder>
+system helm-override-update <app> <chart> <namespace> --values <file>
+# planned, not yet run: output unknown
+```
+
+Apply:
+
+```bash
+system application-apply <app>
+# planned, not yet run: output unknown
+```
+
+Check:
+
+```bash
+system application-show <app>
+# planned, not yet run: output unknown
+```
+
+Update:
+
+```bash
+# run from: <package folder>
+system application-update <new-package>.tgz
+# planned, not yet run: output unknown
+```
+
+Remove:
+
+```bash
+system application-remove <app>
+# planned, not yet run: output unknown
+```
+
+Delete the package:
+
+```bash
+system application-delete <app>
+# planned, not yet run: output unknown
+```
 
 Assumed: the syntax matches our StarlingX version. The command help on the controller settles it.
 
@@ -25,7 +69,10 @@ Assumed: the syntax matches our StarlingX version. The command help on the contr
 
 A host label enables the agent on a node. A node without the label gets no agent.
 
-`system host-label-assign <host> <label>=enabled` (planned, not yet run)
+```bash
+system host-label-assign <host> <label>=enabled
+# planned, not yet run: output unknown
+```
 
 The label name is open. The DaemonSet uses this label in `nodeSelector`, in place of the fixed host name joule (`deploy/daemonset.yaml:19-20`). The chart must tolerate the planned radio taint. The current manifest tolerates every taint (`deploy/daemonset.yaml:21-22`).
 

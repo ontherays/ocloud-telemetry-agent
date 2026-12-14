@@ -63,6 +63,7 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | TB36 | R0 | Report text is out of date: the retraction of the busy-poll claim is not valid for OAI, and next step 6 of the findings is done. The reports are frozen, so Ravi decides. | `docs/4-reports/findings-ledger.md`, `docs/4-reports/findings.md` | low | open | Ravi decides | - |
 | TB37 | R0 | Shipper: there is no exclude rule for `gnb-config.yml`, and any rsync error stops the shipping cycle. If that file is not readable, nothing is shipped (assumed). The older guides say that it is excluded. | `influxDB/influx.py:208-222` | medium | planned R2 | R2 | - |
 | TB38 | R0 | Shipper: a run is shipped and marked before it has ended, because `summary.json` is not checked. The later samples are then never shipped. An empty run is also marked as shipped. | `influxDB/influx.py:187-188`, `:225-240` | high | planned R2 | R2 | - |
+| TB39 | R0 follow-up, 2026-12-14 | The lab documents of 2026-11-19 disagreed with the code: the pod capabilities left out SYS_ADMIN, the capture scripts had their old place in the repository root, and the launcher was called `ship.sh`. | `deploy/daemonset.yaml:31-35`, `scripts/`, `influxDB/ship_influx.sh` | low | fixed | R0 follow-up | branch `port-lab-doc-updates` |
 
 ## 3. Open checks
 

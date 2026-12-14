@@ -57,6 +57,7 @@ Addresses of StarlingX, FOCOM and the NFO belong to the `o2-focom-nfo` repositor
 
 | Host | Item | Path |
 |---|---|---|
+| joule, galileo | Clone of this repository | `~/ocloud-telemetry-agent/` (a clone of the lab copy: `~/ravi-ocloud-telemetry-agent/`) |
 | joule | Run folders | `/mnt/debugging-logs/runs/<run_id>/` |
 | joule | OCUDU configuration, code default | `/mnt/gnb-runtime/gnb-config.yml` |
 | joule | OCUDU configuration, DaemonSet value | `/mnt/debugging-logs/gnb-config.yml` (TB7) |

@@ -1,7 +1,7 @@
 # InfluxDB shipper
 
 **Purpose:** install and operate the shipper on galileo that copies run files to InfluxDB.
-**Status:** in use. The facts come from `influxDB/` and the older guides. The installed files on galileo were not checked: see [tracker.md](../tracker.md), section 3.
+**Status:** in use. The facts come from `influxDB/` and the older guides. The commands were not run in this docs round. Each block holds one command. A `# run from:` line gives the working folder. The lines after the command show the expected output. It comes from the code or from the normal output of the tool, not from a captured run. The installed files on galileo were not checked: see [tracker.md](../tracker.md), section 3.
 
 TD12 proposes to retire the shipper after the Prometheus path works.
 
@@ -24,19 +24,32 @@ The unit and the launcher point to `/root/ocloud-influx-shipper/influx-ship.py`.
 
 ## 3. Installation
 
-1. Create an SSH key on galileo and copy it to joule.
+Run all commands on galileo as root, because the service uses the SSH key of root. The host needs Python 3.9 or later, rsync and a clone of this repository.
+
+1. Create an SSH key and copy it to joule.
 
    ```bash
    ssh-keygen -t ed25519 -f ~/.ssh/joule_key -N ''
+   # Generating public/private ed25519 key pair.
+   # ...
+   ```
+
+   ```bash
    ssh-copy-id -i ~/.ssh/joule_key.pub sysadmin@<joule-address>
+   # ...
+   # Number of key(s) added: 1
+   ```
+
+   ```bash
    ssh -o BatchMode=yes -i ~/.ssh/joule_key sysadmin@<joule-address> 'echo ok'
+   # ok
    ```
 
    The last command must not ask for a password.
 
 2. Create a token in InfluxDB with write access to the bucket (Load Data, then API Tokens).
 
-3. Create `/etc/ocloud-shipper.env` with this content. Set its mode to 600. This file is the only place for the token.
+3. Create `/etc/ocloud-shipper.env` with this content. This file is the only place for the token.
 
    ```
    INFLUX_URL=http://<smo-address>:30138
@@ -50,24 +63,113 @@ The unit and the launcher point to `/root/ocloud-influx-shipper/influx-ship.py`.
    NODE_NAME=joule
    ```
 
-4. Install the service.
+   Then limit the access to root:
 
    ```bash
-   sudo cp influxDB/ocloud-ship.service /etc/systemd/system/ocloud-shipper.service
+   sudo chmod 600 /etc/ocloud-shipper.env
+   # (no output on success)
+   ```
+
+4. Make the paths in the unit file match the installed files: see section 2.
+
+5. Install the service.
+
+   ```bash
+   # run from: ~/ocloud-telemetry-agent/influxDB
+   sudo cp ocloud-ship.service /etc/systemd/system/ocloud-shipper.service
+   # (no output on success)
+   ```
+
+   ```bash
    sudo systemctl daemon-reload
+   # (no output on success)
+   ```
+
+   ```bash
    sudo systemctl enable --now ocloud-shipper
+   # Created symlink <link> -> <unit file>.
+   ```
+
+   ```bash
+   sudo systemctl is-active ocloud-shipper
+   # active
    ```
 
 ## 4. Operation
 
-| Task | Command on galileo |
-|---|---|
-| Show the state | `sudo systemctl status ocloud-shipper` |
-| Follow the log | `journalctl -u ocloud-shipper -f` |
-| Restart after a change of the settings | `sudo systemctl restart ocloud-shipper` |
-| Stop or start | `sudo systemctl stop ocloud-shipper`, `sudo systemctl start ocloud-shipper` |
-| Ship once by hand | `bash ship_influx.sh once` |
-| Ship everything again | `bash ship_influx.sh reship` |
+Run all commands on galileo.
+
+Show the state:
+
+```bash
+sudo systemctl status ocloud-shipper
+# ocloud-shipper.service - O-Cloud telemetry InfluxDB shipper
+#      Loaded: loaded (<unit file>; enabled; ...)
+#      Active: active (running) since <date>; <time> ago
+# ...
+```
+
+Follow the log, and press Ctrl-C to stop:
+
+```bash
+journalctl -u ocloud-shipper -f
+# <date> <host> <unit>[<pid>]: [<time>] shipped <run_id> (<n> points) -> infra-telemetry
+```
+
+Show the last log lines:
+
+```bash
+journalctl -u ocloud-shipper -e
+# <date> <host> <unit>[<pid>]: <log line>
+```
+
+Restart after a change of the settings:
+
+```bash
+sudo systemctl restart ocloud-shipper
+# (no output on success)
+```
+
+Stop:
+
+```bash
+sudo systemctl stop ocloud-shipper
+# (no output on success)
+```
+
+Start:
+
+```bash
+sudo systemctl start ocloud-shipper
+# (no output on success)
+```
+
+Turn off the start after a reboot:
+
+```bash
+sudo systemctl disable ocloud-shipper
+# Removed <link>.
+```
+
+Ship new runs once by hand:
+
+```bash
+# run from: ~/ocloud-telemetry-agent/influxDB
+bash ship_influx.sh once
+# [ship.sh] URL=<url> org=<org> bucket=infra-telemetry mode=once
+# [<time>] shipped <run_id> (<n> points) -> infra-telemetry
+```
+
+Ship everything again from the mirror folder:
+
+```bash
+# run from: ~/ocloud-telemetry-agent/influxDB
+bash ship_influx.sh reship
+# [ship.sh] URL=<url> org=<org> bucket=infra-telemetry mode=reship
+# [<time>] shipped <run_id> (<n> points) -> infra-telemetry
+```
+
+The launcher also has the mode `watch`. Do not use it while the service runs, because the service already uses this mode.
 
 The service starts by itself after a reboot of galileo. It restarts after a failure.
 

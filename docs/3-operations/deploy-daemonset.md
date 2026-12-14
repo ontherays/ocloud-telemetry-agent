@@ -1,7 +1,7 @@
 # Deploy the agent as a DaemonSet
 
 **Purpose:** install, use and remove the agent on joule with Kustomize.
-**Status:** this is the current manifest in `deploy/`. Whether it runs on joule now is an open check in [tracker.md](../tracker.md). The commands come from the older README and were not run in this docs round.
+**Status:** this is the current manifest in `deploy/`. Whether it runs on joule now is an open check in [tracker.md](../tracker.md). The commands come from the older README and were not run in this docs round. Each block holds one command. A `# run from:` line gives the working folder. The lines after the command show the expected output. It comes from the code or from the normal output of the tool, not from a captured run.
 
 The target deployment is in [deployment-plan.md](../1-overview/deployment-plan.md).
 
@@ -30,6 +30,7 @@ Redfish is off in the manifest, because joule has no route to its BMC.
 
 ## 2. Before you start
 
+- Make sure that you have `kubectl` access to the cluster, with the right to create a namespace and a ClusterRole.
 - Make sure that nothing else uses port 5010 on joule (TB10).
 - Make sure that the image is in the registry. The name is in [lab-parameters.md](lab-parameters.md).
 - The API has no authentication (TB11). Use it only in the lab network.
@@ -40,19 +41,28 @@ Redfish is off in the manifest, because joule has no route to its BMC.
 1. Apply the manifests.
 
    ```bash
+   # run from: ~/ocloud-telemetry-agent
    kubectl apply -k deploy/
+   # namespace/ocloud-telemetry created
+   # ...
+   # daemonset.apps/ocloud-telemetry-agent created
    ```
 
 2. Check that the pod runs.
 
    ```bash
    kubectl -n ocloud-telemetry get pods -o wide
+   # NAME                           READY   STATUS    ...   NODE
+   # ocloud-telemetry-agent-<id>    1/1     Running   ...   joule
    ```
 
 3. Read the log. It lists the active and the skipped collectors.
 
    ```bash
    kubectl -n ocloud-telemetry logs daemonset/ocloud-telemetry-agent
+   # [<time>] collector <name> SKIPPED: <reason>
+   # [<time>] collectors active: <names>
+   # serving on 0.0.0.0:5010
    ```
 
 ## 4. Start and stop a run
@@ -88,7 +98,10 @@ Use the REST API: see [agent-rest-api.md](../2-interfaces/agent-rest-api.md), se
 ## 6. Remove
 
 ```bash
+# run from: ~/ocloud-telemetry-agent
 kubectl delete -k deploy/
+# namespace "ocloud-telemetry" deleted
+# ...
 ```
 
 This command also deletes the namespace. The run files stay on joule.

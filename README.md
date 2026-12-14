@@ -24,27 +24,32 @@ The agent runs on the server that runs the gNB. It measures the energy of each C
 
 Known bugs and open checks are in [docs/tracker.md](docs/tracker.md). The REST API has no authentication, so use it only in a lab network.
 
-## Quick start
+## Prerequisites
 
-One run of 30 s, as root on the gNB node (Python 3.9 or later, no packages needed):
+| Input | Needed |
+|---|---|
+| Hardware | A server with RAPL that runs the gNB, for example the StarlingX worker joule |
+| RAN under test | OCUDU or OAI |
+| Software | Python 3.9 or later. `perf` is optional. |
+| Access | Root on the node. For the DaemonSet also `kubectl` access and a namespace with pod security level `privileged`. |
+| Credentials | None for a measurement. The InfluxDB token stays outside this repository. |
 
-```bash
-sudo python3 -m agent.once --label B-gnb-idle --window 30
-```
+The pod needs host access and extra capabilities: see [deploy the DaemonSet](docs/3-operations/deploy-daemonset.md), section 1.
 
-As a DaemonSet:
+## Setup
 
-```bash
-kubectl apply -k deploy/
-```
+1. Install the agent and run the tests: see [run a measurement](docs/3-operations/run-a-measurement.md), section 1.
+2. Make one run of 30 s on the gNB node:
 
-Full steps: [run a measurement](docs/3-operations/run-a-measurement.md) and [deploy the DaemonSet](docs/3-operations/deploy-daemonset.md).
+   ```bash
+   # run from: ~/ocloud-telemetry-agent
+   sudo python3 -m agent.once --label B-gnb-idle --window 30
+   # { ... "run_id": "<run_id>" ... }
+   ```
 
-Test the code:
-
-```bash
-python3 -m tests.test_correctness
-```
+3. Measure a full energy ladder: see [run a measurement](docs/3-operations/run-a-measurement.md), section 3.
+4. To control the agent over REST, [deploy the DaemonSet](docs/3-operations/deploy-daemonset.md).
+5. To see the runs in InfluxDB, [set up the shipper](docs/3-operations/influx-shipper.md).
 
 ## Output
 
