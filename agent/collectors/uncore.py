@@ -31,6 +31,7 @@ import os
 import shutil
 import subprocess
 
+from .base import DETAILED, Collector, measurement
 
 FREQ_EVENTS = ["msr/aperf/", "msr/mperf/", "msr/tsc/"]
 CSTATE_EVENTS = ["cstate_core/c1-residency/", "cstate_core/c6-residency/"]
@@ -118,9 +119,18 @@ def _run_per_node(events, window):
     return out
 
 
-class UncoreCollector:
+class UncoreCollector(Collector):
     name = "uncore"
     optional = True
+    measurements = (
+        measurement("hw.delivered_freq", "ratio", "all CPUs", ["freq_delivered"],
+                    mode=DETAILED, dictionary_name="cpuFrequencyDelivered"),
+        measurement("hw.cstate", "count per window", "isolated CPUs", ["cstate_hw"],
+                    mode=DETAILED),
+        measurement("hw.membw", "MiB per window", "socket", ["membw_socket"],
+                    mode=DETAILED),
+    )
+    GROUPS = ("hw.delivered_freq", "hw.cstate", "hw.membw")
 
     def __init__(self, window=1.0, target_cpus=None, enable_probe=False):
         self.window = window
@@ -144,11 +154,14 @@ class UncoreCollector:
         if not _perf_ok():
             self._err = "perf(1) not in PATH"
             return False
-        probe = _run(["instructions"], 0.05)
-        if "__error__" in probe:
-            self._err = "perf denied: %s (need CAP_PERFMON or paranoid<=0)" % probe["__error__"]
-            return False
         return True
+
+    def probe(self):
+        """Read the PMU once. Returns the reason why it fails, or None."""
+        out = _run(["instructions"], 0.05)
+        if "__error__" in out:
+            return "perf denied: %s (need CAP_PERFMON or paranoid<=0)" % out["__error__"]
+        return None
 
     def unavailable_reason(self):
         return self._err
@@ -163,51 +176,64 @@ class UncoreCollector:
             "target_cpus": self.target_cpus,
         }
 
-    def snapshot(self):
-        return {}
+    def measure(self, window=None, groups=GROUPS, keep_going=lambda: True):
+        """One window per group, one after the other.
 
-    def measure(self, window=None):
+        keep_going is asked before each window, so a stop or a gNB that takes
+        the PMU ends the work early.
+        """
         w = window or self.window
         result = {"window_s": w}
-
-        # 1. delivered frequency (system-wide is fine; ratio is per-run)
-        freq = _run(FREQ_EVENTS, w)
-        a, m, t = freq.get("msr/aperf/"), freq.get("msr/mperf/"), freq.get("msr/tsc/")
-        result["freq"] = {"aperf": a, "mperf": m, "tsc": t,
-                          "delivered_ratio": round(a / m, 4) if a and m else None}
-
-        # 2. hardware C-states, on the isolated cores if we know them
-        cs = _run(CSTATE_EVENTS, w, cpus=self.target_cpus or None)
-        result["cstate"] = {
-            "c1_residency": cs.get("cstate_core/c1-residency/"),
-            "c6_residency": cs.get("cstate_core/c6-residency/"),
-        }
-
-        # 3. memory bandwidth per SOCKET, via perf's own IMC->node map.
-        #    (The sysfs cpumask names the reader CPU, not the socket -- all
-        #    IMCs report cpumask 0-1 -- so we must NOT map it ourselves.)
-        nodes = _run_per_node(
-            ["uncore_imc/cas_count_read/", "uncore_imc/cas_count_write/"], w)
-        per_socket = {}
-        if "__error__" not in nodes:
-            for node, ev in nodes.items():
-                rd = ev.get("uncore_imc/cas_count_read/")
-                wr = ev.get("uncore_imc/cas_count_write/")
-                per_socket[node] = {
-                    "read_mib": round(rd, 3) if rd is not None else None,
-                    "write_mib": round(wr, 3) if wr is not None else None,
-                    "total_mib": round((rd or 0) + (wr or 0), 3),
-                }
-        result["mem_bw"] = {"per_socket": per_socket}
-        if "__error__" in nodes:
-            result["mem_bw"]["error"] = nodes["__error__"]
-
-        # 4. probes (off by default)
+        steps = {"hw.delivered_freq": self._frequency, "hw.cstate": self._cstates,
+                 "hw.membw": self._memory_bandwidth}
+        todo = [steps[g] for g in self.GROUPS if g in groups]
         if self.enable_probe:
-            pr = _run(list(PROBE_EVENTS.values()), w)
-            result["probe"] = {k: pr.get(v) for k, v in PROBE_EVENTS.items()}
-
+            todo.append(self._probe_events)
+        for step in todo:
+            if not keep_going():
+                break
+            result.update(step(w))
         return result
 
-    def delta(self, s0, s1, dt):
-        return {}
+    @staticmethod
+    def _frequency(w):
+        # system-wide is fine; the ratio is per-run
+        freq = _run(FREQ_EVENTS, w)
+        a, m, t = freq.get("msr/aperf/"), freq.get("msr/mperf/"), freq.get("msr/tsc/")
+        return {"freq": {"aperf": a, "mperf": m, "tsc": t,
+                         "delivered_ratio": round(a / m, 4) if a and m else None}}
+
+    def _cstates(self, w):
+        # on the isolated cores if we know them
+        cs = _run(CSTATE_EVENTS, w, cpus=self.target_cpus or None)
+        return {"cstate": {
+            "c1_residency": cs.get("cstate_core/c1-residency/"),
+            "c6_residency": cs.get("cstate_core/c6-residency/"),
+        }}
+
+    @staticmethod
+    def _memory_bandwidth(w):
+        """Per SOCKET, via perf's own IMC->node map.
+
+        The sysfs cpumask names the reader CPU, not the socket -- all IMCs
+        report cpumask 0-1 -- so we must NOT map it ourselves.
+        """
+        nodes = _run_per_node(
+            ["uncore_imc/cas_count_read/", "uncore_imc/cas_count_write/"], w)
+        if "__error__" in nodes:
+            return {"mem_bw": {"per_socket": {}, "error": nodes["__error__"]}}
+        per_socket = {}
+        for node, ev in nodes.items():
+            rd = ev.get("uncore_imc/cas_count_read/")
+            wr = ev.get("uncore_imc/cas_count_write/")
+            per_socket[node] = {
+                "read_mib": round(rd, 3) if rd is not None else None,
+                "write_mib": round(wr, 3) if wr is not None else None,
+                "total_mib": round((rd or 0) + (wr or 0), 3),
+            }
+        return {"mem_bw": {"per_socket": per_socket}}
+
+    @staticmethod
+    def _probe_events(w):
+        pr = _run(list(PROBE_EVENTS.values()), w)
+        return {"probe": {k: pr.get(v) for k, v in PROBE_EVENTS.items()}}

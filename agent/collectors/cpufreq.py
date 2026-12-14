@@ -17,11 +17,17 @@ degrades gracefully to sysfs-only if unavailable.
 import os
 
 from ..util import CPU_ROOT, cpu_list, read_int, read_text
+from .base import Collector, measurement
 
 
-class CpuFreqThermalCollector:
+class CpuFreqThermalCollector(Collector):
     name = "cpufreq"
     optional = True
+    measurements = (
+        measurement("platform.frequency", "MHz", "CPU", ["cpufreq"]),
+        measurement("platform.thermal", "degrees C", "thermal zone", ["thermal"],
+                    dictionary_name="cpuTemperature"),
+    )
 
     def __init__(self, cpus=None):
         self._cpus = cpus if cpus is not None else cpu_list()

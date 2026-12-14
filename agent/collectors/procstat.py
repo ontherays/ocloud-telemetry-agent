@@ -7,12 +7,17 @@ Self-normalising -- busy is a ratio of deltas, so it is immune to window-length
 error. That makes it the cross-check against cpuidle, whose absolute counters
 are not immune. If the two disagree, cpuidle is the suspect.
 """
+from .base import Collector, measurement
+
 FIELDS = ("user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal")
 
 
-class ProcStatCollector:
+class ProcStatCollector(Collector):
     name = "procstat"
-    optional = False
+    measurements = (
+        measurement("cpu.core_busy", "percent", "CPU", ["cores"],
+                    dictionary_name="cpuAverageUtilization"),
+    )
 
     def available(self):
         try:
@@ -23,9 +28,6 @@ class ProcStatCollector:
 
     def unavailable_reason(self):
         return "/proc/stat unreadable"
-
-    def static(self):
-        return {}
 
     def snapshot(self):
         out = {}

@@ -464,7 +464,9 @@ def test_health_parsing():
     from agent.collectors.health import HealthCollector
     import agent.collectors.health as H
 
-    h = HealthCollector(gm_identity="e8c57a.fffe.9053e9")
+    h = HealthCollector(ptp_domain=24, ptp_sock="/var/run/ptp4l-ptp-fh",
+                        fh_iface="enp202s0f0", fh_vf=3,
+                        gm_identity="e8c57a.fffe.9053e9")
 
     # --- pmc parse (from the joule PTP guide "healthy" snippet) ---
     pmc_out = ("b49691.fffe.cf0a80-0 seq 0 RESPONSE MANAGEMENT TIME_STATUS_NP\n"

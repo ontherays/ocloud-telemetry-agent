@@ -15,11 +15,12 @@ socket as the isolated (odd) cores. Fronthaul path is NUMA-aligned.
 import os
 
 from ..util import CPU_ROOT, cpu_list, parse_cpuset, read_int, read_text
+from .base import Collector
 
 NODE_ROOT = "/sys/devices/system/node"
 
 
-class NumaCollector:
+class NumaCollector(Collector):
     name = "numa"
     optional = True
 
@@ -151,9 +152,3 @@ class NumaCollector:
             "imc_cpumask_raw": self._imc_map(),
             "uncore_pmus": self._uncore_present(),
         }
-
-    def snapshot(self):
-        return {}
-
-    def delta(self, s0, s1, dt):
-        return {}

@@ -4,9 +4,8 @@ The TR names DMTF Redfish (DSP2046 / DSP2051) as the source for physical
 O-Cloud Resource power. It is the ONLY source for EC_node,platform, since this
 Xeon exposes no psys RAPL domain.
 
-Runs OFF-NODE. joule cannot route to its own BMC; 192.168.8.78 gets HTTP 200.
-So this collector is driven from wherever the BMC is reachable and its samples
-are joined to the run by run_id. Nothing here assumes co-location.
+A node can have no route to its own BMC. This collector then runs where the BMC
+is reachable, and its samples are joined to the run by run_id.
 
 stdlib only (urllib) -- `requests` is not guaranteed in the base image.
 """
@@ -16,10 +15,16 @@ import ssl
 import urllib.error
 import urllib.request
 
+from .base import Collector, measurement
 
-class RedfishCollector:
+
+class RedfishCollector(Collector):
     name = "redfish"
     optional = True
+    measurements = (
+        measurement("power.platform_redfish", "W", "node", ["redfish"],
+                    dictionary_name="PowerConsumed"),
+    )
 
     def __init__(self, base_url=None, user=None, password=None,
                  chassis="1", timeout=5.0, verify=False):

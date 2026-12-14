@@ -27,13 +27,20 @@ import os
 
 from ..roles import RoleResolver, container_of_cgroup, mono_roles
 from ..util import parse_stat, read_text
+from .base import Collector, measurement
 
 CLK_TCK = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 
 
-class ThreadCollector:
+class ThreadCollector(Collector):
     name = "threads"
     optional = True
+    measurements = (
+        measurement("cpu.role_socket", "percent of one CPU", "role and socket",
+                    ["roles"], window_query=True),
+        measurement("cpu.thread", "percent of one CPU", "thread", ["threads"],
+                    dictionary_name="cpuTime"),
+    )
 
     def __init__(self, roles=None, cpu_socket=None, comms=None, resolver=None,
                  refresh_s=5.0):
@@ -49,13 +56,11 @@ class ThreadCollector:
 
     # ----------------------------------------------------------- lifecycle
     def available(self):
-        return bool(self.resolver.all_pids())
+        # Not "a role process runs": the gNB can start after the agent.
+        return os.path.isdir("/proc/self/task")
 
     def unavailable_reason(self):
-        st = self.resolver.status()
-        parts = ["%s: %s" % (n, v["why"]) for n, v in sorted(st.items())]
-        return ("no process matched any role (%s); is hostPID/"
-                "shareProcessNamespace set?" % "; ".join(parts))
+        return "/proc has no thread data"
 
     def find_pids(self):
         """Kept for compatibility: the flat pid list across all roles."""

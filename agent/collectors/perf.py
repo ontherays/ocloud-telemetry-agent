@@ -11,6 +11,8 @@ proceeds without it and says so in the manifest.
 import shutil
 import subprocess
 
+from .base import DETAILED, Collector, measurement
+
 EVENTS = [
     "instructions", "cycles",
     "cache-references", "cache-misses",
@@ -18,9 +20,14 @@ EVENTS = [
 ]
 
 
-class PerfCollector:
+class PerfCollector(Collector):
     name = "perf"
     optional = True
+    measurements = (
+        measurement("hw.ipc_mpki", "ratio, and misses per 1000 instructions",
+                    "isolated CPUs", ["perf"], mode=DETAILED,
+                    dictionary_name="instructionsPerCycle, mpki"),
+    )
 
     def __init__(self, cpus=None, events=None, timeout_pad=5.0):
         self.cpus = cpus or []
@@ -33,18 +40,24 @@ class PerfCollector:
             self._err = "perf(1) not found in PATH"
             return False
         if not self.cpus:
-            self._err = "no target cpus configured"
-            return False
-        rc = subprocess.run(
-            ["perf", "stat", "-e", "instructions", "-C", self._cpuspec(),
-             "--", "sleep", "0.05"],
-            capture_output=True, text=True)
-        if rc.returncode != 0:
-            self._err = ("perf denied: %s (need CAP_PERFMON or "
-                         "kernel.perf_event_paranoid<=0)"
-                         % rc.stderr.strip().splitlines()[-1:])
+            self._err = "no isolated CPUs on this node"
             return False
         return True
+
+    def probe(self):
+        """Read the PMU once. Returns the reason why it fails, or None."""
+        try:
+            rc = subprocess.run(
+                ["perf", "stat", "-e", "instructions", "-C", self._cpuspec(),
+                 "--", "sleep", "0.05"],
+                capture_output=True, text=True, timeout=self.timeout_pad)
+        except (subprocess.TimeoutExpired, OSError) as e:
+            return "perf failed: %r" % (e,)
+        if rc.returncode != 0:
+            return ("perf denied: %s (need CAP_PERFMON or "
+                    "kernel.perf_event_paranoid<=0)"
+                    % rc.stderr.strip().splitlines()[-1:])
+        return None
 
     def unavailable_reason(self):
         return self._err
@@ -54,9 +67,6 @@ class PerfCollector:
 
     def static(self):
         return {"events": self.events, "cpus": self.cpus}
-
-    def snapshot(self):
-        return {}
 
     def measure(self, window):
         """perf brackets its own window; it does not fit snapshot/delta."""
@@ -87,6 +97,3 @@ class PerfCollector:
             if k in vals:
                 out[k.replace("-", "_")] = vals[k]
         return out
-
-    def delta(self, s0, s1, dt):
-        return {}

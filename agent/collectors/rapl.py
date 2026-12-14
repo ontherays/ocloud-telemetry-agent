@@ -26,32 +26,39 @@ for CPU-bound workloads. Server-class Xeons do not expose PP0.
 import os
 
 from ..util import read_int, read_text
+from .base import Collector, measurement
 
 POWERCAP = "/sys/class/powercap"
 
 
-class RaplCollector:
+class RaplCollector(Collector):
     name = "rapl"
-    optional = False
+    measurements = (
+        measurement("energy.package", "J", "socket", ["power"],
+                    window_query=True, dictionary_name="ECnodePackage"),
+        measurement("energy.dram", "J", "socket", ["power"],
+                    window_query=True, dictionary_name="ECnodeDram"),
+    )
 
-    def __init__(self):
+    def __init__(self, root=POWERCAP):
+        self.root = root
         self.domains = {}
         self.errors = []
         self._discover()
 
     def _discover(self):
-        if not os.path.isdir(POWERCAP):
-            self.errors.append("%s absent (needs bare metal + intel_rapl_msr)" % POWERCAP)
+        if not os.path.isdir(self.root):
+            self.errors.append("%s absent (needs bare metal + intel_rapl_msr)" % self.root)
             return
         try:
-            entries = sorted(os.listdir(POWERCAP))
+            entries = sorted(os.listdir(self.root))
         except OSError as e:
-            self.errors.append("cannot list %s: %s" % (POWERCAP, e))
+            self.errors.append("cannot list %s: %s" % (self.root, e))
             return
         for e in entries:
             if not e.startswith("intel-rapl:"):
                 continue
-            d = os.path.join(POWERCAP, e)
+            d = os.path.join(self.root, e)
             ep = os.path.join(d, "energy_uj")
             if not os.path.exists(ep):
                 continue
@@ -97,19 +104,27 @@ class RaplCollector:
                 out[k] = t
         return out
 
-    def delta(self, s0, s1, dt):
-        rows = []
+    def increments(self, s0, s1):
+        """{domain: (microjoules, wrapped)}. An uncorrectable wrap is left out."""
+        out = {}
         for k in sorted(s0):
-            if k not in s1 or dt <= 0:
+            if k not in s1:
                 continue
             d = s1[k] - s0[k]
-            wrapped = False
-            if d < 0:
+            wrapped = d < 0
+            if wrapped:
                 mx = self.domains[k]["max"]
                 if not mx:
                     continue  # uncorrectable without the range: drop, never guess
                 d += mx
-                wrapped = True
+            out[k] = (d, wrapped)
+        return out
+
+    def delta(self, s0, s1, dt):
+        if dt <= 0:
+            return {"domains": []}
+        rows = []
+        for k, (d, wrapped) in self.increments(s0, s1).items():
             rows.append({
                 "domain": k,
                 "name": self.domains[k]["name"],

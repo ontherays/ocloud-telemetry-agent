@@ -34,7 +34,9 @@ The old substring fallback is also replaced. It was written for the kernel's
 17-char configured name truncates to 15 and still does not match. The rule here
 is `comm == token[:15]`, which handles truncation and cannot match a sidecar.
 """
+import threading
 import time
+from collections import deque
 
 from .util import proc_pids, read_text, parse_stat
 
@@ -251,6 +253,8 @@ class RoleResolver:
         self._first_ident = {}   # role -> first non-empty identity set seen
         self.churn = {}          # role -> "pids changed: ... -> ..."
         self._last = None
+        self.changes = deque(maxlen=1000)   # (clock time, role)
+        self._lock = threading.RLock()      # sampler and API threads both ask
 
     # ------------------------------------------------------------- scanning
     def _needs_full_read(self):
@@ -309,12 +313,25 @@ class RoleResolver:
         self._info = {k: v for k, v in self._info.items() if k in live}
         return by_role, rules, ident, info_by_pid
 
+    def begin_run(self):
+        """Forget older restarts: churn is a property of one run."""
+        with self._lock:
+            self.refresh(force=True)
+            self.churn = {}
+            self._first_ident = {n: set(i) for n, i in self._ident.items() if i}
+
     def refresh(self, force=False):
+        with self._lock:
+            return self._refresh(force)
+
+    def _refresh(self, force):
         now = self._clock()
         if not force and self._last is not None and (now - self._last) < self.refresh_s:
             return self._by_role
         by_role, rules, ident, info_by_pid = self._scan()
         for name, cur in ident.items():
+            if self._last is not None and cur != self._ident.get(name):
+                self.changes.append((now, name))
             first = self._first_ident.get(name)
             if not cur:
                 continue

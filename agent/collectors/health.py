@@ -5,13 +5,16 @@ NOT a measurement collector and NOT on the sample loop. It runs on a slow timer
 into joule to check. It never gates or fails a capture.
 
 Checks encode the operator's own verification steps (joule PTP guide):
-  * pmc -d 24 -s /var/run/ptp4l-ptp-fh GET TIME_STATUS_NP -> master_offset<100ns,
-    gmPresent true, gmIdentity matches the OcNOS grandmaster
+  * pmc GET TIME_STATUS_NP -> master_offset<100ns, gmPresent true, and
+    gmIdentity as configured
   * ptp4l / phc2sys processes alive
   * PHC<->CLOCK_REALTIME offset (guide: <100ns; UTC offset 37 healthy)
   * iptables ruleset hash+count vs a first-run baseline (nft backend on joule)
   * ip route hash vs baseline
-  * enp202s0f0 link state + VF 3 (spoof/link-state/trust, TX dropped)
+  * fronthaul link state + VF (spoof/link-state/trust, TX dropped)
+
+The PTP instance and the fronthaul port come from the node settings. A check
+without its settings is skipped: it is not a fault.
 
 "Baseline on first run, report deltas" -- since N2/N3 aren't up we don't yet
 know the correct ruleset, so we snapshot what exists and flag CHANGE.
@@ -27,6 +30,7 @@ import subprocess
 import time
 
 from ..util import read_text
+from .base import Collector, measurement
 
 
 def _sh(cmd, timeout=6):
@@ -41,36 +45,34 @@ def _is_root():
     return os.geteuid() == 0 if hasattr(os, "geteuid") else False
 
 
-class HealthCollector:
+class HealthCollector(Collector):
     name = "health"
     optional = True
+    measurements = (
+        # health.json, not a CSV table
+        measurement("health.ptp_vf", "state", "node", []),
+    )
 
     # thresholds from the joule PTP guide
     PTP_OFFSET_NS = 100
     UTC_OFFSET_EXPECTED = 37       # currentUtcOffset when healthy
 
-    def __init__(self, ptp_domain=24, ptp_sock="/var/run/ptp4l-ptp-fh",
-                 fh_iface="enp202s0f0", fh_vf=3,
-                 gm_identity=None, interval=120.0):
-        self.ptp_domain = int(os.environ.get("PTP_DOMAIN", ptp_domain))
-        self.ptp_sock = os.environ.get("PTP_SOCK", ptp_sock)
-        self.fh_iface = os.environ.get("FH_IFACE", fh_iface)
-        self.fh_vf = int(os.environ.get("FH_VF", fh_vf))
-        # OcNOS grandmaster id from the guide; env-overridable.
-        self.gm_identity = os.environ.get("PTP_GM_IDENTITY", gm_identity)
-        self.interval = float(os.environ.get("HEALTH_INTERVAL", interval))
+    def __init__(self, ptp_domain=None, ptp_sock=None, fh_iface=None,
+                 fh_vf=None, gm_identity=None, interval=120.0):
+        self.ptp_domain = ptp_domain
+        self.ptp_sock = ptp_sock
+        self.fh_iface = fh_iface
+        self.fh_vf = fh_vf
+        self.gm_identity = gm_identity
+        self.interval = float(interval)
         self._baseline = None       # set on first check
         self._last = None
         self._last_ts = 0.0
 
-    def available(self):
-        return True                 # always; individual checks degrade
-
-    def unavailable_reason(self):
-        return ""
-
     # -- individual checks --------------------------------------------------
     def _ptp(self):
+        if not self.ptp_sock or self.ptp_domain is None:
+            return {"checked": False, "reason": "PTP_SOCK or PTP_DOMAIN not set"}
         out = {"checked": True}
         out["ptp4l_alive"] = bool(_sh(["pgrep", "-x", "ptp4l"])[0] == 0)
         out["phc2sys_alive"] = bool(_sh(["pgrep", "-x", "phc2sys"])[0] == 0)
@@ -152,6 +154,8 @@ class HealthCollector:
         return {"hash": self._hash(flat), "route_count": len(rows)}
 
     def _nic_vf(self):
+        if not self.fh_iface:
+            return {"checked": False, "reason": "FH_IFACE not set"}
         out = {"iface": self.fh_iface, "vf": self.fh_vf}
         op = read_text("/sys/class/net/%s/operstate" % self.fh_iface)
         out["link"] = op
@@ -159,6 +163,8 @@ class HealthCollector:
         rc, so, _ = _sh(["ip", "-s", "link", "show", "dev", self.fh_iface])
         if rc != 0:
             out["vf_info"] = "unavailable"
+            return out
+        if self.fh_vf is None:
             return out
         # find the "vf N" block and the TX dropped counter that follows it
         m = re.search(r"vf %d\b(.*?)(?=vf \d|\Z)" % self.fh_vf, so, re.S)
@@ -200,9 +206,9 @@ class HealthCollector:
         issues = []
         if ptp.get("sync_ok") is False:
             issues.append("ptp_out_of_sync")
-        if not ptp.get("ptp4l_alive"):
+        if ptp.get("ptp4l_alive") is False:
             issues.append("ptp4l_down")
-        if not ptp.get("phc2sys_alive"):
+        if ptp.get("phc2sys_alive") is False:
             issues.append("phc2sys_down")
         if toff.get("utc_offset_ok") is False:
             issues.append("utc_offset_wrong")
@@ -234,9 +240,3 @@ class HealthCollector:
         return {"interval_s": self.interval, "ptp_domain": self.ptp_domain,
                 "ptp_sock": self.ptp_sock, "fh_iface": self.fh_iface,
                 "fh_vf": self.fh_vf}
-
-    def snapshot(self):
-        return {}
-
-    def delta(self, s0, s1, dt):
-        return {}

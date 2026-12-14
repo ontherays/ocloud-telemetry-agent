@@ -1,5 +1,6 @@
 """Shared primitives. No third-party imports, no subprocess, no assumptions."""
 import os
+import sys
 import time
 
 CPU_ROOT = "/sys/devices/system/cpu"
@@ -96,3 +97,9 @@ def parse_stat(raw):
     if lp < 0 or rp < 0 or rp < lp:
         return None, None
     return raw[lp + 1:rp], raw[rp + 2:].split()
+
+
+def log(msg):
+    # stderr, not stdout: stdout carries the run summary JSON that capture.sh
+    # parses for the run_id. A log line on stdout corrupts it.
+    print("[%s] %s" % (utc_now(), msg), file=sys.stderr, flush=True)

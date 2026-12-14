@@ -17,15 +17,19 @@ Two hard-won rules live here.
 import os
 
 from ..util import CPU_ROOT, cpu_list, parse_cpuset, read_int, read_text
+from .base import Collector, measurement
 
 # If summed idle >= window * this, the counter is not tracking. Cores doing
 # real work on joule sat at 0.45-0.76 of the window; idle ones at >=0.93.
 STALE_RATIO = 0.93
 
 
-class CpuIdleCollector:
+class CpuIdleCollector(Collector):
     name = "cpuidle"
-    optional = False
+    measurements = (
+        measurement("cpu.idle_residency", "s", "CPU", ["cores"],
+                    dictionary_name="cpuCStateResidency"),
+    )
 
     def __init__(self):
         self._cpus = cpu_list()
