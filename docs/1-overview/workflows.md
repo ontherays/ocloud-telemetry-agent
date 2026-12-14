@@ -1,7 +1,7 @@
 # Workflows
 
 **Purpose:** the message sequences of the measurement system.
-**Status:** current on 2026-12-14. Section 1 is in use. Sections 2 to 4 are targets (not built).
+**Status:** current on 2026-12-14. Section 1 is in use. Sections 2 to 4 are targets (not built). The first ETHOS flow uses the agent REST API: see [telemetry-contract.md](../2-interfaces/telemetry-contract.md), section 7.
 
 Component descriptions are in [architecture.md](architecture.md). TD numbers are in [design.md](design.md).
 
@@ -29,9 +29,9 @@ sequenceDiagram
     end
 ```
 
-The sample loop starts again as soon as a sample is written. perf and uncore run inside this loop, after the energy window (TB1 in [tracker.md](../tracker.md)).
+The sample loop starts again as soon as a sample is written. The perf and uncore collectors run inside this loop, after the energy window (TB1 in [tracker.md](../tracker.md)).
 
-## 2. Test run with a report over O2 (target)
+## 2. Test run with a report over O2 (target, R5)
 
 ```mermaid
 sequenceDiagram

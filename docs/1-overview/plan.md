@@ -1,17 +1,23 @@
 # Plan
 
 **Purpose:** the rounds of work, with their goal, done criteria and dependencies.
-**Status:** current on 2026-12-14. R0 is merged. The live status of each round is in [tracker.md](../tracker.md), section 1.
+**Status:** current on 2026-12-14. R0 is merged. R1a is in review. The live status of each round is in [tracker.md](../tracker.md), section 1.
 
 ## 1. Round overview
 
 ```mermaid
 flowchart LR
-  R0["R0 docs and tracker"] --> R1["R1 agent fixes and /metrics"]
-  R1 --> R2["R2 StarlingX app and Prometheus"]
+  R0["R0 docs and tracker"] --> R1a["R1a telemetry contract"]
+  R1a --> R1b["R1b agent code"]
+  R1b --> KO["kepler onboarding (systemd form)"]
+  R1b --> EP["ETHOS part (Main session)"]
+  EP --> CP["Console part (Console session)"]
+  R1b --> R2["R2 StarlingX app and Prometheus"]
+  KO --> R2
   R2 --> R3["R3 o2ims-perf adapter"]
   R3 --> R4["R4 FOCOM client"]
-  R4 --> R5["R5 ETHOS run fields"]
+  R4 --> R5["R5 ETHOS backend change to FOCOM"]
+  CP --> R5
   R2 --> R6["R6 validation report"]
 ```
 
@@ -20,11 +26,15 @@ flowchart LR
 | Round | Repository | Goal | Branch name idea | Depends on |
 |---|---|---|---|---|
 | R0 | this repository | Save the split work. Set up the docs structure, the decisions, the plan and the tracker. | `split-role-support`, `docs-structure-and-plan` | - |
-| R1 | this repository | Correct the measurement bugs. Add cumulative counters and `/metrics`. Move the joule values to a configuration per node. Add REST authentication. | `energy-window-fixes`, `metrics-endpoint`, `node-config-and-auth` | R0 merged |
-| R2 | this repository | Package the agent as a StarlingX application. Run Prometheus in the O-Cloud. Add kepler. Decide on the shipper (TD12). | `starlingx-app-package`, `kepler-onboarding` | R1, TD11, the open checks for kepler and StarlingX |
+| R1a | this repository | Write the telemetry contract, the condition vocabulary and the measurement IDs. Correct the live state. Documents only. | `telemetry-contract-v1` | R0 merged |
+| R1b | this repository | Build the agent part of the contract: see section 4. | `energy-window-fixes`, `window-query-and-catalog`, `node-config-and-auth` | R1a merged, TD54, TD56 and TD57 decided |
+| kepler onboarding | this repository, Ravi on the host | Install the agent on kepler as a systemd service (TD55). | `kepler-host-service` | R1b, TD55, the open checks for kepler |
+| ETHOS part | ETHOS (Main session) | Build the ETHOS part of the contract: see section 5. | chosen by the Main session | R1b runs on joule, the current CM step of ETHOS is finished |
+| Console part | console (Console session) | Build the console part of the contract: see section 5. | chosen by the Console session | ETHOS part, the current CM step of the console is finished |
+| R2 | this repository | Package the agent as a StarlingX application. Add the `/metrics` endpoint. Run Prometheus in the O-Cloud. Move joule and kepler from the systemd service to the application. Decide on the shipper (TD12). | `metrics-endpoint`, `starlingx-app-package` | R1b, kepler onboarding, TD11, the open checks for StarlingX |
 | R3 | this repository | Build the `o2ims-perf` adapter. | `o2ims-perf-adapter` | R2, TD10 settled from the specification text |
 | R4 | `o2-focom-nfo` | Add the FOCOM performance client and its northbound route. Add a pointer line to this repository in its PROJECT-STATE. | `focom-performance-client` | R3 |
-| R5 | ETHOS | Fill the run fields `pkg0_w`, `pkg1_w`, EE KPI and `o2_telemetry_ref` from the FOCOM report. | `energy-fields-from-focom` | R4 |
+| R5 | ETHOS | Change the telemetry backend from the agent REST API to the FOCOM report. The console and the plan block do not change. | `energy-fields-from-focom` | R4, ETHOS part |
 | R6 | this repository | Write the validation report: RAPL against Redfish, and a Kepler comparison on the same nodes. | `energy-validation-report` | R2 |
 
 ## 3. Done criteria
@@ -32,20 +42,66 @@ flowchart LR
 | Round | Done when |
 |---|---|
 | R0 | Both branches exist. Every old document has a new home. The tracker is seeded. All document checks pass. |
-| R1 | Every tracker row with planned round R1 is fixed or has a written reason. The sum of the exported joules over a run equals the energy of the run. `/metrics` shows cumulative joules per socket and domain. No joule value is hard-coded. A REST request without credentials is refused. The regression ladders in section 4 pass. |
-| R2 | The application installs, updates and is removed from the active controller. The agent runs on joule and kepler on platform cores. Prometheus keeps the data after a restart. TD12 is decided. |
-| R3 | The conformance table in [standards.md](standards.md) is correct for the chosen version. A report for a window equals the Prometheus `increase()` for the same window. The four checks in section 5 are done. |
+| R1a | The contract, the condition table and the ID table are written. The decisions and the tracker are current. The document checks pass. |
+| R1b | The energy of a window from `/window` equals the energy of the same window from the raw counters. A detailed collector does not change the number of RAPL samples. A request without a token is refused. No joule value is hard-coded. The TB rows of section 4 are fixed. Each other row with planned round R1b is fixed or has a written reason. The regression ladders in section 6.3 pass. |
+| kepler onboarding | `/healthz` and `/catalog` on kepler answer from the ETHOS host. The node configuration has no joule value. |
+| ETHOS part | A plan with the block fills the power fields and both KPI fields. A plan without the block has the same fingerprint and the same job steps as before. |
+| Console part | The user can choose groups from the ETHOS catalog. The results page shows the fields of section 8 of the contract. |
+| R2 | The application installs, updates and is removed from the active controller. The agent runs on joule and kepler on platform cores. The systemd service is removed from both nodes. `/metrics` shows cumulative joules per socket and domain. Prometheus keeps the data after a restart. TD12 is decided. |
+| R3 | The conformance table in [standards.md](standards.md) is correct for the chosen version. A report for a window equals the Prometheus `increase()` for the same window. The four checks in section 7 are done. |
 | R4 | FOCOM returns a report for a window and a resource. Its failure cases are tested. |
-| R5 | An ETHOS run record holds the four fields, and the report ID leads back to the report. |
+| R5 | An ETHOS run record holds the same fields as before, with the new backend value. The report ID in `o2_telemetry_ref` leads back to the report. |
 | R6 | The report states the difference between RAPL and Redfish, and between the Kepler attribution and the socket attribution, for the same runs. |
 
-## 4. Split measurement work (R1)
+## 4. Agent code work (R1b)
+
+| Item | Contract section | Tracker or decision |
+|---|---|---|
+| Cumulative energy counters in memory, at all times | 6.1 | TB1 |
+| Detailed collectors on their own schedule | 6.1 | TB1, TD46 |
+| Window query | 6.2 | TD54 |
+| Measurements for each run. perf and uncore are off when no run asks for them. | 6.3 | TB40, TD51 |
+| Catalog route | 4.1 | TD50 |
+| Authentication | 6.4 | TB11, TD57 |
+| Roles found again when a gNB starts after the agent | 6.1 | TB2 |
+| Condition vocabulary in both scripts | 5 | TB4, TB42, TD56 |
+| Shipper waits for the end of a run | - | TB38 |
+| Configuration for each node (joule and kepler) | - | [deployment-plan.md](deployment-plan.md), section 5 |
+
+The other tracker rows with planned round R1b are smaller fixes. Ravi can move them to a later branch.
+
+## 5. Work in the other repositories
+
+### 5.1 ETHOS part (Main session)
+
+| Item | Contract section |
+|---|---|
+| Accept and check the plan block. Add it to the fingerprint only when it is present. | 2 |
+| Serve `GET /telemetry/catalog` | 4.2 |
+| Call the agent from the job and from the measurement on a held gNB | 7 |
+| Set and verify the condition for each window | 7 |
+| Send the token. Add `job_id` and `nf_deployment_id` to `meta`. | 6.3, 6.4 |
+| Write the power fields from the window. Accept an in-run baseline in the KPI. | 8 |
+| Make the KPI use the window value, not the mean of the capture in InfluxDB | 8, 11 |
+| Replace the fixed rule "DU is on socket 1" | 8 |
+| For kepler: set `agent_host` and the `energy_capture` value | 4.2 |
+
+### 5.2 Console part (Console session)
+
+| Item | Contract section |
+|---|---|
+| Show the groups of the ETHOS catalog, with the reason for each unavailable ID | 3, 4.2 |
+| Put the plan block into the job and into the measurement on a held gNB | 2 |
+| Hide the choice when ETHOS has no catalog route. An old ETHOS drops the block without a message. | 2 |
+| Read `ee_kpi_incremental_mbit_per_w`, `ee_kpi_baseline_ref` and `o2_telemetry_ref` in the `Run` model | 8 |
+
+## 6. Split measurement work (R1b)
 
 The role model is in the code (TD31). The capture script still knows only the monolithic conditions (TB24). The remaining work comes from the split support plan of 2026-09-02.
 
-### 4.1 Split conditions
+### 6.1 Split conditions
 
-Both stacks use the same conditions. The monolithic conditions A to D do not change.
+Both stacks use the same conditions. The names below come from the split support plan. TD56 proposes the canonical names: see [telemetry-contract.md](../2-interfaces/telemetry-contract.md), section 5.
 
 | Condition | Roles that must run | Roles that must be absent | Label | Extra check |
 |---|---|---|---|---|
@@ -57,7 +113,7 @@ Both stacks use the same conditions. The monolithic conditions A to D do not cha
 
 The UE count comes from the gNB metrics, as in `tools/run_campaign.sh`. If the count is not available, the script stops. The manifest records the source of the count.
 
-### 4.2 Work items
+### 6.2 Work items
 
 1. Read the state check from `agent.main roles --json`, so the script and the agent use the same matchers.
 2. Check the process IDs before and after the three runs. A change makes the condition invalid.
@@ -66,7 +122,7 @@ The UE count comes from the gNB metrics, as in `tools/run_campaign.sh`. If the c
 5. Keep the delivered-frequency data on OAI: use separate switches for frequency and memory bandwidth.
 6. Archive one configuration per role, with a hash.
 
-### 4.3 Regression gates
+### 6.3 Regression gates
 
 | Gate | Pass condition |
 |---|---|
@@ -78,7 +134,7 @@ The UE count comes from the gNB metrics, as in `tools/run_campaign.sh`. If the c
 
 The gates need a deployed gNB. On 2026-09-02 no stack was deployed.
 
-## 5. Checks before R3
+## 7. Checks before R3
 
 1. Confirm the running `oran-o2` version on StarlingX.
 2. Confirm whether performance types already exist in that version.
@@ -87,7 +143,7 @@ The gates need a deployed gNB. On 2026-09-02 no stack was deployed.
 
 The first resource set is: create, list, read and delete a measurement job, and create a performance subscription with file delivery. Paths are in [standards.md](standards.md), section 3.
 
-## 6. Later work
+## 8. Later work
 
 | Item | Note |
 |---|---|
@@ -96,7 +152,7 @@ The first resource set is: create, list, read and delete a measurement job, and 
 | Achieved data rate in the run folder | TD45. It makes Mbit/s per watt reproducible. |
 | Split functions on several nodes | Not planned (TD42). It needs one run ID for all nodes and a common time base. |
 
-## 7. OSC contribution
+## 9. OSC contribution
 
 The planning document is [osc-contribution.md](osc-contribution.md). It lists eight contribution candidates (U1 to U8) and five requests to the community (A1 to A5). It dates from 2026-09-04.
 
@@ -104,10 +160,10 @@ The planning document is [osc-contribution.md](osc-contribution.md). It lists ei
 |---|---|
 | Licence | Apache-2.0, copyright holder NTUST, `NOTICE` added (TD15). |
 | U3, performance service | The document proposes an extension of `pti-o2`. TD8 replaces this with our own adapter. The document needs an update before it goes to OSC. |
-| U4, role-aware collector | Ready for review after R1. |
+| U4, role-aware collector | Ready for review after R1b. |
 | U1 and U2, dictionary and conformance statement | Ready for review after TB14 is fixed and TD10 is decided. |
 
-## 8. References
+## 10. References
 
 - Decisions: [design.md](design.md). Bugs: [tracker.md](../tracker.md). Deployment: [deployment-plan.md](deployment-plan.md).
 - Split support plan of 2026-09-02: git history, commit `d5df1ec`, `docs/split-support-plan.md`.

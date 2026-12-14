@@ -73,6 +73,8 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | Platform facts, method rules and standards findings | [findings-ledger.md](../4-reports/findings-ledger.md) |
 | August 2026 campaign: the split runs recorded the O1 sidecar, not the DU. The energy values are not affected. | [osc-contribution.md](osc-contribution.md), section 11.2 |
 | In the same 30 s window, OCUDU runs had 6 samples and OAI runs had 29. | [osc-contribution.md](osc-contribution.md), section 10.6 |
+| Energy method of July and August 2026: the mean of the sample `watts`, not summed joules. TB1 does not change these values. | `scripts/analyze.sh:25-26`, and `parse_telemetry.py:286-308` of the analysis folder `telemetry-analysis` |
+| perf and uncore were on for OCUDU and off for OAI. The OCUDU means thus come from fewer samples. | `scripts/capture.sh:48-54` |
 
 ## 7. Unknown
 
@@ -90,6 +92,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 |---|---|
 | 2026-12-14 | First version. R0: split work committed, docs restructured, decisions and tracker recorded. |
 | 2026-12-14 | R0 follow-up: the lab guide improvements of 2026-11-19 moved into the operations documents. `NOTICE` added. |
+| 2026-12-14 | R1a: telemetry contract version 1, condition vocabulary and measurement IDs written. Live state of joule, galileo, StarlingX and kepler recorded. |
 
 ## 9. References
 

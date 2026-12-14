@@ -72,13 +72,29 @@ Source: `docs/BLUEPRINT.md`, `docs/architecture.md`, `docs/ics.md` and `docs/spl
 | TD41 | Deliver reports as files only, in a local format. | Open | 2026-07-18 | The specification does not define the report format. | Deviations D1 and D2 in [standards.md](standards.md). |
 | TD42 | Run all OAI split functions (CU-CP, CU-UP, DU) on joule. Do not build a join across nodes. A declared role that is absent is always "missing". | Open | 2026-09-02 | One agent then sees every role, and the comparison with OCUDU keeps the same topology. | The agent already reports a missing role. The OAI split was not captured by 2026-09-04. |
 | TD43 | In a split deployment, package-0 is a measurement, not a control. Reports join role, socket and watts, and show the watts that no role explains. | Open | 2026-09-02 | The CU-UP runs on socket 0 ([findings.md](../4-reports/findings.md), F14). | The scripts still call package-0 a control: TB24. |
-| TD44 | Add split conditions `s0` to `s3` to the capture script. Use `agent.main roles --json` for the state check and a measured UE count for `s2` and `s3`. | Open | 2026-09-02 | Labels alone did not separate the states. | [plan.md](plan.md), section 4 |
-| TD45 | Archive the achieved data rate (the iperf3 receiver output) with the run. Parse it only in `analysis/`. | Open | 2026-09-02 | The efficiency values then come from the run folder alone. | [plan.md](plan.md), section 4 |
+| TD44 | Add split conditions `s0` to `s3` to the capture script. Use `agent.main roles --json` for the state check and a measured UE count for `s2` and `s3`. | Open | 2026-09-02 | Labels alone did not separate the states. | [plan.md](plan.md), section 6 |
+| TD45 | Archive the achieved data rate (the iperf3 receiver output) with the run. Parse it only in `analysis/`. | Open | 2026-09-02 | The efficiency values then come from the run folder alone. | [plan.md](plan.md), section 6 |
 | TD46 | Run perf and uncore on their own schedule, with their own measured window. | Open | 2026-09-02 | They block the sample loop today. | TB1 |
 | TD47 | Pin the agent to a fixed platform core and record its own CPU cost. | Open | 2026-09-02 | Its cost lands on an unknown socket today. | TD7 covers the DaemonSet. TB29 covers the scripts. |
 | TD48 | Extend the manifest: hash of the archived configuration, RAPL power limits, turbo state, idle-state settings per core, and a fingerprint of the thread placement. | Open | 2026-09-02 | A changed power limit leaves no trace today. | TB28 |
 
-## 5. References
+## 5. Decisions of round R1a (telemetry contract)
+
+The contract is in [telemetry-contract.md](../2-interfaces/telemetry-contract.md).
+
+| ID | Decision | Status | Date | Reason | Rejected alternatives |
+|---|---|---|---|---|---|
+| TD49 | ETHOS uses the agent REST API as the first backend. It changes to FOCOM and O2ims later (R5). Each run records the backend that it used. | Agreed | 2026-12-14 | The agent is reachable from ETHOS now. The O2 path needs R2 to R4. | Wait for the O2 path |
+| TD50 | The agent catalog is the list of telemetry types. ETHOS serves it to the console and adds the availability. The console keeps no list. | Agreed | 2026-12-14 | One list cannot disagree with itself. | None recorded |
+| TD51 | The first delivery has light types only. The detailed types (perf, uncore) need a choice for each run (R1b). They are never available for OAI. | Agreed | 2026-12-14 | OAI O1 holds the PMU (ETHOS D12). | None recorded |
+| TD52 | The Telemetry session builds the agent and the contract. The Main session builds the ETHOS part. The Console session builds the console part. The last two start after their current configuration management (CM) step. | Agreed | 2026-12-14 | Each repository has one session that commits to it. | None recorded |
+| TD53 | The user interface shows groups. The contract uses measurement IDs. | Agreed | 2026-12-14 | Groups are easy to choose. IDs are exact and stable. | None recorded |
+| TD54 | The agent answers a window query: the energy between two times, without a start or a stop call. | Proposed | 2026-12-14 | ETHOS then gets the energy of the exact traffic window. This corrects ETHOS GAP-22 by design. It uses the same idea as TD5 and TD6. | The mean of a whole capture, as today |
+| TD55 | kepler gets the same deployment form as joule for now: a systemd service on port 5010. Both nodes move to the StarlingX application in R2 (TD4). Each install or update of the service is a host change. Ravi runs it, with an OK each time. The Telemetry session only prepares the commands. | Proposed | 2026-12-14 | ETHOS then reaches both nodes in the same way. | The DaemonSet, or a wait for R2 |
+| TD56 | One condition vocabulary for the labels, the scripts and ETHOS: `A_no_gnb`, `B_gnb_noUE`, `C_ue_noTraffic`, `D_iperf`, and `S1_cu_only` for a split. Stack, deployment and rate are separate fields. This settles TB4. | Proposed | 2026-12-14 | ETHOS already uses the first four names, so its archive does not change. | The names of `run_campaign.sh`: there, C means iperf |
+| TD57 | The agent REST API needs a bearer token on every route except `/healthz`. The token is in a file that only root can read. | Proposed | 2026-12-14 | A POST starts a write as root on the node (TB11). | No authentication |
+
+## 6. References
 
 - O-RAN.WG6.TS.O2IMS-INTERFACE and the other specifications: [standards.md](standards.md).
 - Code: `agent/`, `scripts/`, `tools/`, `influxDB/`, `pm-dictionary/`, `o2/`.

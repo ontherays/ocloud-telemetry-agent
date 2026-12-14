@@ -9,9 +9,13 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 
 | Round | Status | Branch | Merged commit | Notes |
 |---|---|---|---|---|
-| R0 | merged, follow-up in review | `split-role-support`, `docs-structure-and-plan`, follow-up `port-lab-doc-updates` | `6dfbd35` | The follow-up moved in the lab document work of 2026-11-19 and added `NOTICE`. |
-| R1 | not started | - | - | - |
-| R2 | not started | - | - | Needs TD11 and the checks for kepler and StarlingX |
+| R0 | merged | `split-role-support`, `docs-structure-and-plan`, follow-up `port-lab-doc-updates` | `9edb53d` | The follow-up moved in the lab document work of 2026-11-19 and added `NOTICE`. |
+| R1a | in review | `telemetry-contract-v1` | - | Documents only: contract, condition vocabulary, live state |
+| R1b | not started | - | - | Needs TD54, TD56 and TD57 |
+| kepler onboarding | not started | - | - | Needs R1b, TD55 and the checks for kepler. Ravi installs it. |
+| ETHOS part | not started | - | - | Main session, in the ETHOS repository |
+| Console part | not started | - | - | Console session, in the console repository |
+| R2 | not started | - | - | Needs TD11 and the checks for StarlingX |
 | R3 | not started | - | - | Needs TD10 |
 | R4 | not started | - | - | In `o2-focom-nfo` |
 | R5 | not started | - | - | In the ETHOS repository |
@@ -21,77 +25,87 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 
 Statuses: open, planned R\<n\>, fixed, won't fix (with the reason). An ID is never used again. Planned rounds are proposals until Ravi confirms them.
 
-Sources: **review** = review of 2026-12-10. **split plan** = split support plan of 2026-09-02. **R0** = found in this round on 2026-12-14. Every line reference was checked on the branch `docs-structure-and-plan`.
+Sources: **review** = review of 2026-12-10. **split plan** = split support plan of 2026-09-02. **R0** = found in this round on 2026-12-14. **R1a** = found in the contract round on 2026-12-14. Every line reference was checked on the branch of its round.
 
 | ID | Found | Component and bug | File:line | Severity | Status | Planned round | Fixed in |
 |---|---|---|---|---|---|---|---|
-| TB1 | review | Sampler: perf and uncore run after the energy window, inside the same loop. The sum of `joules` is not the energy of the run. The perf, IPC and memory bandwidth windows do not overlap the RAPL window. | `agent/core/sampler.py:74-85`, `agent/collectors/uncore.py:169-203` | high | planned R1 | R1 | - |
-| TB2 | review | Threads: the collector is dropped for the life of the agent if no gNB runs at agent start. | `agent/main.py:77-90`, `agent/collectors/threads.py:51-52` | high | planned R1 | R1 | - |
-| TB3 | review | Redfish: the number of power supplies is stored as watts. | `agent/collectors/redfish.py:94-100`, used at `:105-110` | high | planned R1 | R1 | - |
-| TB4 | review | Labels: two schemes. C means "UE, no traffic" in one script and "iperf" in the other. InfluxDB keeps only the first letter. | `scripts/capture.sh:58-63`, `tools/run_campaign.sh:12-17`, `influxDB/influx.py:102-106` | medium | planned R1 | R1 | - |
+| TB1 | review | Sampler: perf and uncore run after the energy window, inside the same loop. The sum of `joules` is not the energy of the run. The perf, IPC and memory bandwidth windows do not overlap the RAPL window. | `agent/core/sampler.py:74-85`, `agent/collectors/uncore.py:169-203` | high | planned R1b | R1b | - |
+| TB2 | review | Threads: the collector is dropped for the life of the agent if no gNB runs at agent start. Confirmed on the agent of joule (Ravi, 2026-12-14): threads is skipped. | `agent/main.py:77-90`, `agent/collectors/threads.py:51-52` | high | planned R1b | R1b | - |
+| TB3 | review | Redfish: the number of power supplies is stored as watts. | `agent/collectors/redfish.py:94-100`, used at `:105-110` | high | planned R1b | R1b | - |
+| TB4 | review | Labels: two schemes. C means "UE, no traffic" in one script and "iperf" in the other. InfluxDB keeps only the first letter. TD56 (Proposed) settles the names: [telemetry-contract.md](2-interfaces/telemetry-contract.md), section 5. | `scripts/capture.sh:58-63`, `tools/run_campaign.sh:12-17`, `influxDB/influx.py:102-106` | medium | planned R1b | R1b | - |
 | TB5 | review | Shipper: the unit and the launcher run `influx-ship.py`. The repository file is `influx.py`. | `influxDB/ocloud-ship.service:10`, `influxDB/ship_influx.sh:15` | medium | planned R2 | R2 | - |
 | TB6 | review | Shipper: timestamps have 1 s resolution, so samples can overwrite each other. String fields are not escaped. | `influxDB/influx.py:59-68`, `:80` | medium | planned R2 | R2 | - |
-| TB7 | review | The default of `GNB_CONFIG_PATH` differs between the code and the DaemonSet. A run then logs "NOT reproducible". | `agent/config.py:38-39`, `deploy/daemonset.yaml:45-46` | low | planned R1 | R1 | - |
-| TB8 | review | Stop: the wait (interval x 3 + 5 s) can be shorter than one slow loop (assumed). A late write then opens the CSV file again after the close. | `agent/main.py:291-292`, `agent/sinks/filesink.py:48-59` | medium | planned R1 | R1 | - |
-| TB9 | review, corrected in R0 | If the isolated CPU set is empty, perf is skipped and no reason is recorded. uncore still runs, and reads the C-states of all CPUs. | `agent/main.py:92-107`, `agent/collectors/uncore.py:180` | low | planned R1 | R1 | - |
-| TB10 | review | Port 5010 is also the port of `cpu_service.py`. A collision on joule is assumed. | `agent/config.py:60` | medium | planned R1 | R1 | - |
-| TB11 | review | The REST API has no authentication. The pod runs as root with SYS_ADMIN, PERFMON, SYS_PTRACE and hostPID. A POST writes to a host path. | `agent/api/rest.py:32-46`, `deploy/daemonset.yaml:18`, `:28-35` | high | planned R1 | R1 | - |
-| TB12 | review | Redfish: TLS verification is off by default. | `agent/collectors/redfish.py:25`, `:31` | medium | planned R1 | R1 | - |
-| TB13 | review | Health: the VF drop count is read by position in the text. | `agent/collectors/health.py:171-172` | low | planned R1 | R1 | - |
-| TB14 | review | The PM dictionary lists metrics that the agent does not collect, and units that differ. Full list: [metrics-catalog.md](2-interfaces/metrics-catalog.md), section 7. | `pm-dictionary/ocloud-du-pm-dictionary.json:63-67`, `:93-94` | medium | planned R1 | R1 | - |
+| TB7 | review | The default of `GNB_CONFIG_PATH` differs between the code and the DaemonSet. A run then logs "NOT reproducible". | `agent/config.py:38-39`, `deploy/daemonset.yaml:45-46` | low | planned R1b | R1b | - |
+| TB8 | review | Stop: the wait (interval x 3 + 5 s) can be shorter than one slow loop (assumed). A late write then opens the CSV file again after the close. | `agent/main.py:291-292`, `agent/sinks/filesink.py:48-59` | medium | planned R1b | R1b | - |
+| TB9 | review, corrected in R0 | If the isolated CPU set is empty, perf is skipped and no reason is recorded. uncore still runs, and reads the C-states of all CPUs. | `agent/main.py:92-107`, `agent/collectors/uncore.py:180` | low | planned R1b | R1b | - |
+| TB10 | review | Port 5010 is also the port of `cpu_service.py`. There is no collision: `cpu_service.py` does not run, and the agent owns port 5010 (Ravi, 2026-12-14). | `agent/config.py:60` | medium | won't fix (closed, no fault) | R1a | - |
+| TB11 | review | The REST API has no authentication. The pod runs as root with SYS_ADMIN, PERFMON, SYS_PTRACE and hostPID. A POST writes to a host path. | `agent/api/rest.py:32-46`, `deploy/daemonset.yaml:18`, `:28-35` | high | planned R1b | R1b | - |
+| TB12 | review | Redfish: TLS verification is off by default. | `agent/collectors/redfish.py:25`, `:31` | medium | planned R1b | R1b | - |
+| TB13 | review | Health: the VF drop count is read by position in the text. | `agent/collectors/health.py:171-172` | low | planned R1b | R1b | - |
+| TB14 | review | The PM dictionary lists metrics that the agent does not collect, and units that differ. Full list: [metrics-catalog.md](2-interfaces/metrics-catalog.md), section 7. | `pm-dictionary/ocloud-du-pm-dictionary.json:63-67`, `:93-94` | medium | planned R1b | R1b | - |
 | TB15 | review | The time stamp of an O2 record is its creation time, not the measurement time. | `o2/measurement_job.py:39` | low | planned R3 | R3 | - |
-| TB16 | review | Threads: the socket comes from the last CPU at the end of the window. Threads that start in the window are dropped. | `agent/collectors/threads.py:140-149` | low | planned R1 | R1 | - |
+| TB16 | review | Threads: the socket comes from the last CPU at the end of the window. Threads that start in the window are dropped. | `agent/collectors/threads.py:140-149` | low | planned R1b | R1b | - |
 | TB17 | review | The documents disagreed with the code: InfluxDB shipper listed as not built, wrong bucket name, 10 collectors in place of 11, missing folders, wrong script path, an OCUDU result stated as general. | old `README.md`, `docs/BLUEPRINT.md`, `docs/architecture.md` | medium | fixed | R0 | branch `docs-structure-and-plan` |
-| TB18 | R0 | Roles: the restart record is kept for the life of the agent. After one gNB restart, every later run reports `roles_restarted`. | `agent/roles.py:251-252`, `agent/main.py:231-283` | medium | planned R1 | R1 | - |
-| TB19 | R0 | Health in the pod: the image has no `pmc` and no `iptables-save`, `/var/run` is not mounted, and there is no host network. PTP state is unknown, and the route check sees the pod network. | `Dockerfile:6-8`, `deploy/daemonset.yaml:75-77`, `agent/collectors/health.py:73-173` | medium | planned R1 | R1 | - |
-| TB20 | R0 | perf: the start probe has no timeout. A hang on OAI is on record (findings F7). | `agent/collectors/perf.py:38-41` | medium | planned R1 | R1 | - |
-| TB21 | R0 | `/snapshot` always blocks for about 6 s and samples several times. Its description says one sample. | `agent/api/rest.py:54-62` | low | planned R1 | R1 | - |
-| TB22 | R0 | Redfish: the columns `watts` and `capacity_watts` are always empty in the agent output. | `agent/collectors/redfish.py:105-110`, `agent/sinks/filesink.py:29-30` | low | planned R1 | R1 | - |
-| TB23 | R0 | `capture.sh` hides the error text of the agent. | `scripts/capture.sh:119-122` | low | planned R1 | R1 | - |
-| TB24 | split plan | The scripts have no split conditions. Condition A passes while an OCUDU split runs, because no process is named `gnb`. `DEPLOYMENT` is free text. Conditions A to C ignore the rate argument. Package-0 is called a control in every case. | `scripts/capture.sh:58-82`, `:117`, `:159`, `scripts/analyze.sh:23`, `tools/run_campaign.sh:112-148` | high | planned R1 | R1 | - |
-| TB25 | split plan | OAI runs archive the OCUDU configuration and record `gnb_config_archived: true`. | `scripts/capture.sh:54`, `agent/config.py:38-39` | medium | planned R1 | R1 | - |
-| TB26 | split plan | OAI runs have no delivered frequency, because one switch turns off all uncore data. | `scripts/capture.sh:54`, `agent/collectors/uncore.py:173-177` | medium | planned R1 | R1 | - |
+| TB18 | R0 | Roles: the restart record is kept for the life of the agent. After one gNB restart, every later run reports `roles_restarted`. | `agent/roles.py:251-252`, `agent/main.py:231-283` | medium | planned R1b | R1b | - |
+| TB19 | R0 | Health in the pod: the image has no `pmc` and no `iptables-save`, `/var/run` is not mounted, and there is no host network. PTP state is unknown, and the route check sees the pod network. | `Dockerfile:6-8`, `deploy/daemonset.yaml:75-77`, `agent/collectors/health.py:73-173` | medium | planned R1b | R1b | - |
+| TB20 | R0 | perf: the start probe has no timeout. A hang on OAI is on record (findings F7). | `agent/collectors/perf.py:38-41` | medium | planned R1b | R1b | - |
+| TB21 | R0 | `/snapshot` always blocks for about 6 s and samples several times. Its description says one sample. | `agent/api/rest.py:54-62` | low | planned R1b | R1b | - |
+| TB22 | R0 | Redfish: the columns `watts` and `capacity_watts` are always empty in the agent output. | `agent/collectors/redfish.py:105-110`, `agent/sinks/filesink.py:29-30` | low | planned R1b | R1b | - |
+| TB23 | R0 | `capture.sh` hides the error text of the agent. | `scripts/capture.sh:119-122` | low | planned R1b | R1b | - |
+| TB24 | split plan | The scripts have no split conditions. Condition A passes while an OCUDU split runs, because no process is named `gnb`. `DEPLOYMENT` is free text. Conditions A to C ignore the rate argument. Package-0 is called a control in every case. | `scripts/capture.sh:58-82`, `:117`, `:159`, `scripts/analyze.sh:23`, `tools/run_campaign.sh:112-148` | high | planned R1b | R1b | - |
+| TB25 | split plan | OAI runs archive the OCUDU configuration and record `gnb_config_archived: true`. | `scripts/capture.sh:54`, `agent/config.py:38-39` | medium | planned R1b | R1b | - |
+| TB26 | split plan | OAI runs have no delivered frequency, because one switch turns off all uncore data. | `scripts/capture.sh:54`, `agent/collectors/uncore.py:173-177` | medium | planned R1b | R1b | - |
 | TB27 | split plan | Roles, threads and Redfish tables are not shipped to InfluxDB. | `influxDB/influx.py:118-182` | low | planned R2 | R2 | - |
-| TB28 | split plan | The manifest has no RAPL power limits, no turbo state, no idle-state settings per core and no hash of the configuration. | `agent/collectors/topology.py:36`, `:100-121` | low | planned R1 | R1 | - |
+| TB28 | split plan | The manifest has no RAPL power limits, no turbo state, no idle-state settings per core and no hash of the configuration. | `agent/collectors/topology.py:36`, `:100-121` | low | planned R1b | R1b | - |
 | TB29 | split plan | The agent is not pinned to a CPU, and its own CPU cost is not recorded (TD7, TD47). | `scripts/capture.sh:119`, `deploy/daemonset.yaml` | medium | planned R2 | R2 | - |
-| TB30 | split plan | The loader reads 5 of 11 tables. The viewer has no roles table. The reports leave out DRAM. | `analysis/load.py:16`, `toolview/show.py`, `scripts/analyze.sh:25-26` | low | planned R1 | R1 | - |
-| TB31 | split plan | Health is checked only at the run start. A PTP loss in the run is not visible. | `agent/main.py:268-274` | low | planned R1 | R1 | - |
-| TB32 | split plan | No check of the spread between repeated runs, or of the thread placement. | `scripts/analyze.sh:47-50` | low | planned R1 | R1 | - |
+| TB30 | split plan | The loader reads 5 of 11 tables. The viewer has no roles table. The reports leave out DRAM. | `analysis/load.py:16`, `toolview/show.py`, `scripts/analyze.sh:25-26` | low | planned R1b | R1b | - |
+| TB31 | split plan | Health is checked only at the run start. A PTP loss in the run is not visible. | `agent/main.py:268-274` | low | planned R1b | R1b | - |
+| TB32 | split plan | No check of the spread between repeated runs, or of the thread placement. | `scripts/analyze.sh:47-50` | low | planned R1b | R1b | - |
 | TB33 | R0 | The launcher names files that do not exist (`GUIDE.md`, `ship.sh`). | `influxDB/ship_influx.sh:5-7`, `:20` | low | planned R2 | R2 | - |
-| TB34 | R0 | The capture scripts are not executable in git, but their help text starts them directly. | `scripts/capture.sh:4`, `scripts/analyze.sh:4` | low | planned R1 | R1 | - |
+| TB34 | R0 | The capture scripts are not executable in git, but their help text starts them directly. | `scripts/capture.sh:4`, `scripts/analyze.sh:4` | low | planned R1b | R1b | - |
 | TB35 | split plan | The achieved data rate is not stored with the run (TD45). | `agent/sinks/filesink.py:13-39` | low | open | R5 or later | - |
 | TB36 | R0 | Report text is out of date: the retraction of the busy-poll claim is not valid for OAI, and next step 6 of the findings is done. The reports are frozen, so Ravi decides. | `docs/4-reports/findings-ledger.md`, `docs/4-reports/findings.md` | low | open | Ravi decides | - |
 | TB37 | R0 | Shipper: there is no exclude rule for `gnb-config.yml`, and any rsync error stops the shipping cycle. If that file is not readable, nothing is shipped (assumed). The older guides say that it is excluded. | `influxDB/influx.py:208-222` | medium | planned R2 | R2 | - |
-| TB38 | R0 | Shipper: a run is shipped and marked before it has ended, because `summary.json` is not checked. The later samples are then never shipped. An empty run is also marked as shipped. | `influxDB/influx.py:187-188`, `:225-240` | high | planned R2 | R2 | - |
+| TB38 | R0, updated in R1a | Shipper: a run is marked as shipped after its first successful copy. `summary.json` is not checked, so this also happens while the run is active, and for a run with no rows yet. The later samples are then never shipped. | `influxDB/influx.py:186-188`, `:225-246` | high | planned R1b | R1b | - |
 | TB39 | R0 follow-up, 2026-12-14 | The lab documents of 2026-11-19 disagreed with the code: the pod capabilities left out SYS_ADMIN, the capture scripts had their old place in the repository root, and the launcher was called `ship.sh`. | `deploy/daemonset.yaml:31-35`, `scripts/`, `influxDB/ship_influx.sh` | low | fixed | R0 follow-up | branch `port-lab-doc-updates` |
+| TB40 | R1a, 2026-12-14 | The agent that runs on joule has perf and uncore on (Ravi, 2026-12-14). Every capture now has the gap of TB1. ETHOS refuses an OAI capture with 409. | `agent/config.py:40-48`, `agent/main.py:92-107` | high | planned R1b | R1b | - |
+| TB41 | R1a, 2026-12-14 | The R0 documents described the DaemonSet as the deployment in use on joule. The agent in use is a systemd service. | `docs/3-operations/deploy-daemonset.md`, `docs/1-overview/architecture.md` | medium | fixed | R1a | branch `telemetry-contract-v1` |
+| TB42 | R1a, 2026-12-14 | `run_campaign.sh` uses the label `B-gnb-idle` when it cannot read the UE count. A run with an attached UE can then look like a run without a UE. `C-iperf` also does not prove an attached UE. | `tools/run_campaign.sh:133-146` | medium | planned R1b | R1b | - |
 
 ## 3. Open checks
 
-Ravi runs these checks later. No check was made in R0.
+Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-overview/PROJECT-STATE.md) and [lab-parameters.md](3-operations/lab-parameters.md).
 
 | Topic | Question | How to check |
 |---|---|---|
-| joule | Which agent runs now: DaemonSet, by hand, or none? What uses port 5010? | Look at the pods in the agent namespace, the processes and the listening ports |
-| kepler | CPU and socket layout, isolated CPU set, RAPL domains, perf paranoid level | Read the CPU, powercap and kernel settings in sysfs and procfs |
-| kepler | Fronthaul interface, NUMA node of the VF, PTP socket and domain | Read the network and PCI entries in sysfs, and the PTP service settings |
+| joule | Unit file of the agent service: code folder, environment, user, start after a reboot. Which code version is installed? | Run the commands in [host-service.md](3-operations/host-service.md), section 2, and read the version in the code folder |
+| joule | Which check makes the health verdict `false`? | Read `issues` in the answer of `GET /health` |
+| joule, kepler, ETHOS host | Clock source: PTP or NTP? Difference between the node clock and the ETHOS clock? | Read the time service of each host. Compare `ts` of `/healthz` with the clock of the ETHOS host. |
+| kepler | Fronthaul parent port, VF index, PTP socket and domain | Read the PCI parent of the VF in sysfs, and the PTP service settings |
 | StarlingX | Version of `oran-o2` | Show the application on the active controller |
 | StarlingX | CPU assignment of joule and kepler | List the host CPUs and their functions on the active controller |
-| StarlingX | Is the agent DaemonSet deployed? Which taints do the nodes have (a radio taint is planned)? | List the DaemonSets and describe the nodes |
+| StarlingX | Which taints do the nodes have (a radio taint is planned)? | Describe the nodes |
 | StarlingX | Does the platform label pin our pod to platform cores (TD7)? | Start the pod with the label and read its CPU affinity |
 | galileo | Unit name, installed file name and last results of the shipper | Read the installed unit, its folder and its log |
 | galileo | Are runs in InfluxDB cut short (TB38)? | Compare the number of points of some runs with the rows in their CSV files |
-| Publication | Did the August conference energy numbers use mean watts or summed joules (TB1)? | Read the analysis that made the numbers |
+| Publication | Do the energy numbers in the August conference paper equal the numbers of the campaign reports? The reports use the mean of `watts`, not summed joules: see [PROJECT-STATE.md](1-overview/PROJECT-STATE.md), section 6. The paper is not on this host. | Ravi compares the energy table of the paper with the reports |
+| Contract | Settling time after a deploy or an attach before a baseline window opens | Capture the power after a deploy and find when it is stable |
+| Contract | Who owns the PMU in a mixed configuration of OAI and OCUDU functions? | Run the mixed configuration and look for a perf hang |
 | Findings | OCUDU idle CPU use differs: near 0 % in findings F6, and 14.6 to 14.8 % in August | Compare the run configurations and the calculation |
-| Split | Does the role model work on a deployed split gNB? | Run the gates in [plan.md](1-overview/plan.md), section 4.3 |
+| Split | Does the role model work on a deployed split gNB? | Run the gates in [plan.md](1-overview/plan.md), section 6.3 |
 | Repository | decide whether the sideloader comparison stays (bmwlab commit 8817b80 deletes it) | Ravi decides |
 | Repository | Does anything outside the repository use the old folder name `sripts`? | Search the clone on joule, the cron entries and the shipper folder on galileo |
 
 ## 4. Tracked elsewhere
 
-These two items belong to the `o2-focom-nfo` repository. They have no TB number here.
+These items have no TB number here.
 
-- The example RAPL sidecar.
-- The FOCOM kubeconfig route.
+| Repository | Item |
+|---|---|
+| `o2-focom-nfo` | The example RAPL sidecar |
+| `o2-focom-nfo` | The FOCOM kubeconfig route |
+| ETHOS | `t_traffic_start` is set before ETHOS starts the iperf server (`execution/iperf_runner.py:1182-1210`). The traffic window then has some seconds without traffic. |
+| ETHOS | The KPI reads InfluxDB before the run record (`o1/correlate.py:594-621`). It can replace a window value with the mean of the whole capture. |
 
 ## 5. Rules
 
@@ -100,4 +114,4 @@ It is fixed only in a planned round, on its own branch (TD14 in [design.md](1-ov
 
 ## 6. References
 
-- Code at the branch `docs-structure-and-plan`. Split support plan: git history, commit `d5df1ec`.
+- Split support plan: git history, commit `d5df1ec`.

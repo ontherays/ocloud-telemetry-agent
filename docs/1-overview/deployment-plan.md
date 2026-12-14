@@ -90,7 +90,7 @@ The namespace needs the pod security level `privileged`, because StarlingX enfor
 | `/sys`, read-only | RAPL, cpuidle, topology | needed | needed |
 | `/mnt/debugging-logs`, read-write | Run files | only for run files | needed |
 
-R1 tests the light mode without `PERFMON` and `SYS_ADMIN`. That test settles the assumptions.
+R1b tests the light mode without `PERFMON` and `SYS_ADMIN`. That test settles the assumptions.
 
 ## 4. Placement on platform cores
 
@@ -119,7 +119,7 @@ Sources for joule: `agent/config.py:52`, `agent/collectors/health.py:52-58`. The
 
 | Topic | Plan | State |
 |---|---|---|
-| Scrape target | `/metrics` on each agent pod, over the cluster network | endpoint not built (R1) |
+| Scrape target | `/metrics` on each agent pod, over the cluster network | endpoint not built (R2) |
 | Discovery | Kubernetes pod or endpoint discovery in the agent namespace | proposed |
 | Place | StarlingX controllers | open (TD11) |
 | Storage | persistent volume | open (TD11) |
