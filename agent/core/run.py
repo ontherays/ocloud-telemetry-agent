@@ -65,6 +65,58 @@ class Run:
             json.dump(m, f, indent=2, default=str)
         return m
 
+    def completeness(self, required=("power", "cores"), optional=(),
+                     min_samples=3, requested_window_s=None):
+        """Is this run a measurement, or wreckage that looks like one?
+
+        Written because 20260827T121558Z-A-ocudu-no-gnb-391639 contains a
+        manifest, a health snapshot and an archived config -- and no CSVs and no
+        summary.json at all. The capture script printed 'n/a' for it and averaged
+        the remaining two runs, so replication silently fell from 3 to 2.
+
+        The check is STRUCTURAL, never statistical. Sample count cannot be
+        predicted from window/interval: on the same 30 s window OCUDU produces 6
+        samples and OAI 29, because perf and uncore serialise inside the sample
+        loop. Asserting window/interval here would fail every OCUDU run. So:
+        required tables must exist and hold data, and the run must clear a small
+        absolute sample floor.
+        """
+        tables, reasons = {}, []
+        for name, req in [(t, True) for t in required] + [(t, False) for t in optional]:
+            p = self.path("%s.csv" % name)
+            present = os.path.exists(p)
+            rows = 0
+            if present:
+                try:
+                    with open(p) as f:
+                        rows = max(0, sum(1 for _ in f) - 1)   # minus header
+                except OSError:
+                    present = False
+            ok = (rows > 0) if req else True
+            tables[name] = {"present": present, "rows": rows, "required": req,
+                            "ok": ok}
+            if req and not present:
+                reasons.append("%s.csv absent" % name)
+            elif req and rows == 0:
+                reasons.append("%s.csv has no data rows" % name)
+        if self.n_samples < min_samples:
+            reasons.append("only %d samples (min %d)" % (self.n_samples, min_samples))
+        dur = self.offset()
+        if requested_window_s and dur < 0.8 * float(requested_window_s):
+            reasons.append("duration %.1fs is under 80%% of the requested %.1fs"
+                           % (dur, float(requested_window_s)))
+        return {
+            "ok": not reasons,
+            "reasons": reasons,
+            "tables": tables,
+            "n_samples": self.n_samples,
+            "min_samples": min_samples,
+            "duration_s": round(dur, 3),
+            # recorded, never asserted: makes the 6-vs-29 asymmetry visible in
+            # every run instead of only in a cross-campaign scan.
+            "samples_per_s": round(self.n_samples / dur, 3) if dur > 0 else None,
+        }
+
     def finalize(self, summary):
         self.stopped = True
         summary = dict(summary or {})

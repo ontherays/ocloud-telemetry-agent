@@ -105,14 +105,35 @@ fi
 cd "$AGENT_DIR" || die "agent dir not found: $AGENT_DIR"
 say "capturing $RUNS x ${WINDOW}s ..."
 declare -a MADE=()
+declare -a SEEN=()
+_out=$(mktemp); trap 'rm -f "$_out"' EXIT
+
+# The run id comes from the agent's own stdout, never from a newest-label glob.
+# The glob was how one physical run could be reported under two rungs: with
+# non-unique labels, `ls -dt *LABEL*` re-selects the same directory.
 for i in $(seq 1 "$RUNS"); do
     say "  run $i/$RUNS"
-    before=$(ls -1 "$RUNS_DIR" 2>/dev/null | wc -l)
-    env "${ENV_EXTRA[@]}" python3 -m agent.once --label "$LABEL" --window "$WINDOW" >/dev/null 2>&1 \
-        || die "capture failed on run $i (try running the agent manually to see the error)"
-    newest=$(ls -dt "$RUNS_DIR"/*"$LABEL"* 2>/dev/null | head -1)
-    MADE+=("$newest")
+    META=$(printf '{"stack":"%s","deployment":"%s","condition":"%s","rung":"%s","offered_rate":%s,"replicate":%d,"of":%d}' \
+           "$STACK" "${DEPLOYMENT:-monolithic}" "$COND" "$COND" \
+           "$([ -n "$RATE" ] && printf '"%s"' "$RATE" || echo null)" "$i" "$RUNS")
+    if ! env "${ENV_EXTRA[@]}" python3 -m agent.once --label "$LABEL" \
+            --window "$WINDOW" --meta "$META" --require-complete >"$_out" 2>/dev/null; then
+        die "capture failed or produced an incomplete run on run $i/$RUNS (run the agent manually to see the error)"
+    fi
+    rid=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["run_id"])' <"$_out" 2>/dev/null) \
+        || die "could not read run_id from the agent on run $i"
+    [ -n "$rid" ] || die "agent returned an empty run_id on run $i"
+    case " ${SEEN[*]:-} " in
+        *" $rid "*) die "duplicate run id $rid on run $i - a previous run was re-emitted" ;;
+    esac
+    SEEN+=("$rid")
+    D="$RUNS_DIR/$rid"
+    [ -d "$D" ] || die "agent reported run $rid but $D does not exist"
+    [ -s "$D/power.csv" ] || die "run $rid has no power data - refusing to count it"
+    MADE+=("$D")
+    say "    -> $rid"
 done
+[ "${#MADE[@]}" -eq "$RUNS" ] || die "only ${#MADE[@]}/$RUNS runs completed"
 
 # ---- report ----------------------------------------------------------------
 echo

@@ -1,6 +1,8 @@
 """Configuration. Env-driven so the DaemonSet can retarget without a rebuild."""
 import os
 
+from .roles import mono_roles, parse_roles
+
 
 def _b(k, d=False):
     v = os.environ.get(k)
@@ -22,6 +24,15 @@ class Config:
         self.gnb_comms = tuple(
             c.strip() for c in os.environ.get("GNB_COMM", "gnb,nr-softmodem").split(",")
             if c.strip())
+        # A capture targets a SET of roles. GNB_ROLES unset -> one role built from
+        # GNB_COMM, i.e. exactly today's monolithic behaviour.
+        #   split OCUDU: GNB_ROLES="du:comm=odu;cu-up:comm=ocuup"
+        #   split OAI:   GNB_ROLES="du:comm=nr-softmodem,cmdline~/tmp/du.conf;..."
+        self.roles_spec = os.environ.get("GNB_ROLES", "")
+        self.roles = parse_roles(self.roles_spec) or mono_roles(self.gnb_comms)
+        self.role_refresh_s = _f("ROLE_REFRESH_S", 5.0)
+        self.deployment = "split" if len(self.roles) > 1 else "monolithic"
+        self.min_samples = int(_f("MIN_SAMPLES", 3))
         # Rendered config the gNB actually ran. Archived per run: two joule
         # deployments differed by 10 W and only the config explained it.
         self.gnb_config_path = os.environ.get(
@@ -52,4 +63,5 @@ class Config:
         d = dict(self.__dict__)
         if d.get("redfish_pass"):
             d["redfish_pass"] = "***redacted***"
+        d["roles"] = [r.as_dict() for r in self.roles]
         return d

@@ -29,12 +29,31 @@ from .collectors.topology import TopologyCollector
 from .collectors.uncore import UncoreCollector
 from .core.run import Run, new_run_id
 from .core.sampler import Sampler
+from .roles import RoleResolver
 from .sinks.filesink import FileSink
 from .util import utc_now
 
 
 def log(msg):
-    print("[%s] %s" % (utc_now(), msg), flush=True)
+    # stderr, not stdout: stdout carries the run summary JSON that capture.sh
+    # parses for the run_id. A log line on stdout corrupts it.
+    print("[%s] %s" % (utc_now(), msg), file=sys.stderr, flush=True)
+
+
+def cpu_socket_map(static):
+    """cpu -> socket, from the topology already collected for the manifest.
+
+    This is the join key that turns per-thread work into per-SOCKET work, which
+    is what a CU+DU split needs: the DU on socket 1 and the CU-UP on socket 0
+    are two different RAPL domains.
+    """
+    out = {}
+    for cpu, v in (static.get("topology") or {}).items():
+        try:
+            out[int(cpu)] = v.get("socket")
+        except (TypeError, ValueError):
+            continue
+    return out
 
 
 def build(cfg):
@@ -44,7 +63,9 @@ def build(cfg):
 
     cols = [CpuIdleCollector(), ProcStatCollector(), RaplCollector()]
     if cfg.enable_threads:
-        cols.append(ThreadCollector(cfg.gnb_comms))
+        cols.append(ThreadCollector(roles=cfg.roles,
+                                    cpu_socket=cpu_socket_map(static),
+                                    refresh_s=cfg.role_refresh_s))
     if cfg.enable_cpufreq:
         cols.append(CpuFreqThermalCollector())
     if cfg.enable_numa:
@@ -97,6 +118,12 @@ class Agent:
         self.sampler = None
         (self.topo, self.static, self.collectors, self.perf, self.uncore,
          self.skipped) = build(cfg)
+        # The resolver survives even when the thread collector is dropped as
+        # unavailable, so a run with no workload still reports WHICH roles are
+        # missing rather than saying nothing at all.
+        tc = next((c for c in self.collectors if c.name == "threads"), None)
+        self.resolver = tc.resolver if tc else RoleResolver(
+            cfg.roles, refresh_s=cfg.role_refresh_s)
         self.health = HealthCollector(interval=cfg.health_interval) if cfg.enable_health else None
         for k, v in self.skipped.items():
             log("collector %-9s SKIPPED: %s" % (k, v))
@@ -138,10 +165,14 @@ class Agent:
         sink.write("power", [dict(base, **r)
                              for r in s["data"].get("rapl", {}).get("domains", [])])
 
-        th = s["data"].get("threads", {}).get("threads", [])
+        thr = s["data"].get("threads", {})
+        th = thr.get("threads", [])
         if self.cfg.thread_min_pct > 0:
             th = [t for t in th if t["cpu_pct"] >= self.cfg.thread_min_pct]
         sink.write("threads", [dict(base, **t) for t in th])
+        # per (role, socket): never filtered by thread_min_pct -- the aggregate
+        # must account for all of a role's work, including its quiet threads.
+        sink.write("roles", [dict(base, **r) for r in thr.get("by_role", [])])
 
         rf = s["data"].get("redfish") or {}
         if rf and "error" not in rf:
@@ -192,6 +223,11 @@ class Agent:
         run.n_samples += 1
 
     # ---------------------------------------------------------------- api
+    def roles_report(self):
+        r = self.resolver.report()
+        r["deployment"] = self.cfg.deployment
+        return r
+
     def start(self, label, meta=None):
         with self.lock:
             if self.run and not self.run.stopped:
@@ -201,6 +237,7 @@ class Agent:
             sink = FileSink(run.dir)
 
             archived = run.archive(self.cfg.gnb_config_path, "gnb-config.yml")
+            sink.ensure("power", "cores")
             static = dict(self.static)
             static["threads"] = next(
                 (c.static() for c in self.collectors if c.name == "threads"), {})
@@ -211,6 +248,7 @@ class Agent:
             static["cpufreq_thermal"] = next(
                 (c.static() for c in self.collectors if c.name == "cpufreq"), {})
             static["uncore"] = self.uncore.static() if self.uncore else {}
+            roles = self.roles_report()
             run.write_manifest(static, {
                 "config": self.cfg.as_dict(),
                 "collectors_active": [c.name for c in self.collectors]
@@ -219,7 +257,11 @@ class Agent:
                 "collectors_skipped": self.skipped,
                 "gnb_config_archived": bool(archived),
                 "gnb_config_source": self.cfg.gnb_config_path,
+                "roles": roles,
             })
+            if not roles.get("complete"):
+                log("WARN: roles incomplete, missing %s - per-role attribution "
+                    "will be partial" % (roles.get("missing"),))
             if not archived:
                 log("WARN: no gnb-config.yml at %s - run is NOT reproducible"
                     % self.cfg.gnb_config_path)
@@ -247,8 +289,17 @@ class Agent:
             self.sampler.stop()
             sampler, run, sink = self.sampler, self.run, self.sink
         sampler.join(timeout=self.cfg.interval * 3 + 5)
-        summary = run.finalize({"sampler_errors": sampler.errors[:50]})
         sink.close()
+        roles = self.roles_report()
+        summary = run.finalize({
+            "sampler_errors": sampler.errors[:50],
+            "completeness": run.completeness(
+                min_samples=self.cfg.min_samples,
+                requested_window_s=(run.meta or {}).get("window_s")),
+            "roles_complete": roles.get("complete"),
+            "roles_missing": roles.get("missing"),
+            "roles_restarted": sorted(roles.get("churn") or {}),
+        })
         with self.lock:
             self.run, self.sink, self.sampler = None, None, None
         log("run stopped: %s (%d samples)" % (summary["run_id"],
@@ -268,21 +319,68 @@ class Agent:
                               + (["perf"] if self.perf else [])
                               + (["uncore"] if self.uncore else []),
                 "skipped": self.skipped,
+                "roles": self.roles_report(),
                 "health": (self.health.check().get("ok") if self.health else None),
             }
 
 
 def cmd_once(cfg, args):
+    meta = {"mode": "once", "window_s": args.window}
+    if args.meta:
+        try:
+            extra = json.loads(args.meta)
+        except ValueError as e:
+            print("--meta is not valid JSON: %s" % e, file=sys.stderr)
+            return 2
+        if not isinstance(extra, dict):
+            print("--meta must be a JSON object", file=sys.stderr)
+            return 2
+        meta.update(extra)
+    if args.min_samples is not None:
+        cfg.min_samples = args.min_samples
+
     agent = Agent(cfg)
-    agent.start(args.label, {"mode": "once"})
+    agent.start(args.label, meta)
     time.sleep(args.window)
     s = agent.stop()
     d = os.path.join(cfg.runs_dir, s["run_id"])
     print(json.dumps(s, indent=2, default=str))
-    print("\nrun dir: %s" % d)
+    print("\nrun dir: %s" % d, file=sys.stderr)
     for f in sorted(os.listdir(d)):
-        print("  %s" % f)
+        print("  %s" % f, file=sys.stderr)
+
+    comp = s.get("completeness") or {}
+    if not comp.get("ok"):
+        log("INCOMPLETE run %s: %s" % (s["run_id"], "; ".join(comp.get("reasons", []))))
+    # Off by default so ad-hoc `agent.once` is unaffected; capture.sh turns it on.
+    if args.require_complete and not comp.get("ok"):
+        return 1
+    if args.require_roles and not s.get("roles_complete"):
+        log("MISSING roles: %s" % (s.get("roles_missing"),))
+        return 1
     return 0
+
+
+def cmd_roles(cfg, args):
+    """Resolve the declared roles and say what is running. Exit 1 if a required
+    role is absent, so capture.sh can gate a rung on the RIGHT set of processes
+    instead of the monolithic 'one gnb process' assumption."""
+    resolver = RoleResolver(cfg.roles, refresh_s=0.0)   # resolve only, no sampling
+    report = resolver.report()
+    report["deployment"] = cfg.deployment
+    if args.json:
+        print(json.dumps(report, indent=2, default=str))
+    else:
+        print("deployment: %s" % report["deployment"])
+        for name, v in sorted(report["resolved"].items()):
+            print("  %-8s %-9s pids=%-18s %s"
+                  % (name, "OK" if v["ok"] else "MISSING",
+                     ",".join(str(p) for p in v["pids"]) or "-", v["why"]))
+            for cl in v["cmdlines"][:2]:
+                print("           %s" % cl[:100])
+        if report["churn"]:
+            print("  churn: %s" % report["churn"])
+    return 0 if report["complete"] else 1
 
 
 def cmd_health(cfg, args):
@@ -309,7 +407,19 @@ def main(argv=None):
     o = sub.add_parser("once", help="one-shot timed capture")
     o.add_argument("--label", required=True)
     o.add_argument("--window", type=float, default=30.0)
+    o.add_argument("--meta", default="",
+                   help="JSON object recorded verbatim in the manifest "
+                        "(stack, deployment, rung, replicate, offered_rate ...)")
+    o.add_argument("--require-complete", action="store_true",
+                   help="exit 1 if the run produced no usable data")
+    o.add_argument("--require-roles", action="store_true",
+                   help="exit 1 if a required role was not running")
+    o.add_argument("--min-samples", type=int, default=None)
     o.set_defaults(fn=cmd_once)
+
+    r = sub.add_parser("roles", help="resolve declared roles; exit 1 if incomplete")
+    r.add_argument("--json", action="store_true")
+    r.set_defaults(fn=cmd_roles)
 
     h = sub.add_parser("health", help="one-shot health check (PTP/iptables/route/VF)")
     h.set_defaults(fn=cmd_health)

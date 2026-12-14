@@ -1,21 +1,32 @@
-"""Per-thread CPU time -> ES TR Table 6.3-2 'CPU Time', plus placement.
+"""Per-thread CPU time -> ES TR Table 6.3-2 'CPU Time', plus placement, per ROLE.
 
 Requires hostPID: true. With it, /proc already shows every host process, so
 nsenter is unnecessary -- and nsenter cost ~80 fork+exec per sample in the
 predecessor, inflating both overhead and the sampling window.
 
-Two distinct notions, deliberately both collected:
+Three distinct notions, deliberately all collected:
   * Cpus_allowed_list  -> the affinity the CONFIG asked for
   * processor (f39)    -> the core the thread LAST RAN ON
-Divergence between them is thread migration. On joule the DPDK hot pair moved
-between deployments (cpu13/25 -> cpu5/17) because eal_args uses grouped
+  * socket of that core -> which RAPL package the work landed on
+Divergence between the first two is thread migration. On joule the DPDK hot pair
+moved between deployments (cpu13/25 -> cpu5/17) because eal_args uses grouped
 --lcores syntax, which shares one mask across all lcores rather than pinning
 1:1. Placement is therefore not reproducible across restarts unless the config
 is changed to explicit 0@3,1@5,... mapping.
+
+The third is what makes a disaggregated gNB measurable. Under CU+DU split the
+DU runs on socket 1 and the CU-UP on socket 0, so socket-0 energy stops being a
+control and becomes a measurement -- but only if per-thread work can be
+attributed to a role AND a socket. Rows therefore carry both, and `by_role`
+aggregates (role, socket) so the report can join occupancy against RAPL.
+
+Roles replace the old single comm list. Monolithic is one role, so the mono path
+is unchanged apart from the two new columns.
 """
 import os
 
-from ..util import parse_cpuset, proc_pids, parse_stat, read_text
+from ..roles import RoleResolver, container_of_cgroup, mono_roles
+from ..util import parse_stat, read_text
 
 CLK_TCK = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 
@@ -24,101 +35,108 @@ class ThreadCollector:
     name = "threads"
     optional = True
 
-    def __init__(self, comms=("gnb", "nr-softmodem")):
-        self.comms = tuple(comms)
-        self._comm_cache = {}
+    def __init__(self, roles=None, cpu_socket=None, comms=None, resolver=None,
+                 refresh_s=5.0):
+        """roles: [RoleSpec]; comms: legacy GNB_COMM list (one-role fallback)."""
+        if resolver is not None:
+            self.resolver = resolver
+        else:
+            specs = list(roles) if roles else mono_roles(
+                comms or ("gnb", "nr-softmodem"))
+            self.resolver = RoleResolver(specs, refresh_s=refresh_s)
+        self.cpu_socket = dict(cpu_socket or {})
+        self._allowed_cache = {}
 
+    # ----------------------------------------------------------- lifecycle
     def available(self):
-        return bool(self.find_pids())
+        return bool(self.resolver.all_pids())
 
     def unavailable_reason(self):
-        return ("no process matching %s; is shareProcessNamespace/hostPID set?"
-                % (self.comms,))
+        st = self.resolver.status()
+        parts = ["%s: %s" % (n, v["why"]) for n, v in sorted(st.items())]
+        return ("no process matched any role (%s); is hostPID/"
+                "shareProcessNamespace set?" % "; ".join(parts))
 
     def find_pids(self):
-        """Exact comm match first, substring second. comm is truncated to 15
-        chars by the kernel, so exact matching alone can miss."""
-        exact, loose = [], []
-        for pid in proc_pids():
-            c = read_text("/proc/%d/comm" % pid)
-            if not c:
-                continue
-            if c in self.comms:
-                exact.append(pid)
-            elif any(t in c for t in self.comms):
-                loose.append(pid)
-        return exact or loose
+        """Kept for compatibility: the flat pid list across all roles."""
+        return self.resolver.all_pids()
 
     @staticmethod
     def container_of(pid):
-        """Map pid -> container id via cgroup. Works for cgroup v1 and v2."""
-        raw = read_text("/proc/%d/cgroup" % pid)
-        if not raw:
-            return None
-        for line in raw.splitlines():
-            parts = line.split(":", 2)
-            if len(parts) != 3:
-                continue
-            path = parts[2]
-            for token in reversed(path.strip("/").split("/")):
-                t = token
-                for pre in ("docker-", "crio-", "cri-containerd-"):
-                    if t.startswith(pre):
-                        t = t[len(pre):]
-                if t.endswith(".scope"):
-                    t = t[:-len(".scope")]
-                if len(t) >= 32 and all(ch in "0123456789abcdef" for ch in t[:32]):
-                    return t[:64]
-        return None
+        return container_of_cgroup(read_text("/proc/%d/cgroup" % pid))
+
+    def socket_of(self, cpu):
+        return self.cpu_socket.get(cpu)
+
+    def roles_report(self):
+        return self.resolver.report()
 
     def static(self):
-        out = {}
-        for pid in self.find_pids():
-            out[str(pid)] = {
-                "comm": read_text("/proc/%d/comm" % pid),
-                "cmdline": (read_text("/proc/%d/cmdline" % pid) or "").replace("\x00", " ").strip(),
-                "container": self.container_of(pid),
-            }
-        return out
+        """Both shapes: by_role is the new truth, by_pid preserves the old one."""
+        by_role, by_pid = {}, {}
+        for role, pids in self.resolver.pids_by_role().items():
+            entry = {}
+            for pid in pids:
+                i = self.resolver.info(pid)
+                d = {"comm": i.get("comm"),
+                     "cmdline": i.get("cmdline"),
+                     "container": i.get("container"),
+                     "starttime": i.get("starttime")}
+                entry[str(pid)] = d
+                by_pid[str(pid)] = d
+            by_role[role] = entry
+        return {"by_role": by_role, "by_pid": by_pid,
+                "roles": self.resolver.report()}
 
+    # -------------------------------------------------------------- sample
     def snapshot(self):
         snap = {}
-        for pid in self.find_pids():
-            tdir = "/proc/%d/task" % pid
-            try:
-                tids = os.listdir(tdir)
-            except OSError:
-                continue
-            for tid in tids:
-                raw = read_text("%s/%s/stat" % (tdir, tid))
-                comm, f = parse_stat(raw)
-                if not f:
-                    continue
+        live = set()
+        for role, pids in self.resolver.pids_by_role().items():
+            for pid in pids:
+                live.add(pid)
+                tdir = "/proc/%d/task" % pid
                 try:
-                    ticks = int(f[11]) + int(f[12])   # utime + stime
-                    last = int(f[36])                 # processor
-                except (IndexError, ValueError):
+                    tids = os.listdir(tdir)
+                except OSError:
                     continue
-                allowed = None
-                key = (pid, tid)
-                if key not in self._comm_cache:
-                    st = read_text("%s/%s/status" % (tdir, tid))
-                    if st:
-                        for ln in st.splitlines():
-                            if ln.startswith("Cpus_allowed_list:"):
-                                allowed = ln.split(":", 1)[1].strip()
-                                break
-                    self._comm_cache[key] = allowed
-                snap[(pid, tid)] = {
-                    "comm": comm,
-                    "ticks": ticks,
-                    "last_cpu": last,
-                    "allowed": self._comm_cache.get(key),
-                }
+                for tid in tids:
+                    raw = read_text("%s/%s/stat" % (tdir, tid))
+                    comm, f = parse_stat(raw)
+                    if not f:
+                        continue
+                    try:
+                        ticks = int(f[11]) + int(f[12])   # utime + stime
+                        last = int(f[36])                 # processor
+                    except (IndexError, ValueError):
+                        continue
+                    key = (pid, tid)
+                    if key not in self._allowed_cache:
+                        allowed = None
+                        st = read_text("%s/%s/status" % (tdir, tid))
+                        if st:
+                            for ln in st.splitlines():
+                                if ln.startswith("Cpus_allowed_list:"):
+                                    allowed = ln.split(":", 1)[1].strip()
+                                    break
+                        self._allowed_cache[key] = allowed
+                    snap[(role, pid, tid)] = {
+                        "comm": comm,
+                        "ticks": ticks,
+                        "last_cpu": last,
+                        "allowed": self._allowed_cache.get(key),
+                    }
+        # bound the cache: a long serve-mode run must not accumulate dead pids
+        if live:
+            self._allowed_cache = {k: v for k, v in self._allowed_cache.items()
+                                   if k[0] in live}
         return snap
 
     def delta(self, s0, s1, dt):
         rows = []
+        agg = {}
+        churn = self.resolver.churn
+        procs = {}
         for key, b in s1.items():
             a = s0.get(key)
             if not a or dt <= 0:
@@ -126,16 +144,39 @@ class ThreadCollector:
             d = b["ticks"] - a["ticks"]
             if d < 0:
                 continue
-            pid, tid = key
+            role, pid, tid = key
+            pct = round(100.0 * (d / CLK_TCK) / dt, 3)
+            socket = self.socket_of(b["last_cpu"])
             rows.append({
+                "role": role,
                 "pid": pid,
                 "tid": int(tid),
                 "comm": b["comm"],
-                "cpu_pct": round(100.0 * (d / CLK_TCK) / dt, 3),
+                "cpu_pct": pct,
                 "last_cpu": b["last_cpu"],
+                "socket": socket,
                 "migrated": b["last_cpu"] != a["last_cpu"],
                 "allowed": b.get("allowed"),
                 "delta_ticks": d,
             })
+            k = (role, socket)
+            e = agg.setdefault(k, {"cpu_pct": 0.0, "n_threads": 0, "pids": set()})
+            e["cpu_pct"] += pct
+            e["n_threads"] += 1
+            e["pids"].add(pid)
+            procs.setdefault(role, set()).add(pid)
         rows.sort(key=lambda r: r["cpu_pct"], reverse=True)
-        return {"threads": rows, "clk_tck": CLK_TCK}
+
+        by_role = []
+        for (role, socket), e in sorted(
+                agg.items(), key=lambda kv: (kv[0][0], -1 if kv[0][1] is None
+                                             else kv[0][1])):
+            by_role.append({
+                "role": role,
+                "socket": socket,
+                "n_threads": e["n_threads"],
+                "n_procs": len(procs.get(role, ())),
+                "cpu_pct": round(e["cpu_pct"], 3),
+                "restarted": role in churn,
+            })
+        return {"threads": rows, "by_role": by_role, "clk_tck": CLK_TCK}

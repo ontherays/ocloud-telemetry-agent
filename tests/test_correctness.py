@@ -182,6 +182,283 @@ def test_membw_per_node():
     check("c6 residency 0", r["cstate"]["c6_residency"] == 0.0)
 
 
+# --------------------------------------------------------------------------
+# Role resolution. Every fixture below is a MEASURED (comm, cmdline) pair from
+# joule 2026-09-02 -- run manifests for the monolithic stacks, deployment charts
+# for the split ones -- not an invented string.
+# --------------------------------------------------------------------------
+OCUDU_MONO = {4001: ("gnb", "gnb -c /tmp/gnb-config.yml", "c" * 64)}
+# The 2026-08-27 split campaign: odu + ocuup running, plus the O1 sidecar. Note
+# NOTHING here has comm 'gnb' -- which is why the old collector matched the
+# sidecar and why `pgrep -x gnb` reported "no gNB" while 87 W flowed on pkg1.
+OCUDU_SPLIT = {
+    5001: ("odu", "odu /etc/config/du-config.yml", "d" * 64),
+    5002: ("ocuup", "ocuup /etc/config/cu-up-config.yml", "e" * 64),
+    5003: ("gnb-adapter", "./gnb-adapter", "f" * 64),
+}
+OAI_MONO = {   # two pids, one container -- a role is a SET of processes
+    6001: ("nr-softmodem", "/opt/oai-gnb/bin/nr-softmodem -O /tmp/gnb.yaml --telnetsrv", "a" * 64),
+    6002: ("nr-softmodem", "/opt/oai-gnb/bin/nr-softmodem -O /tmp/gnb.yaml --telnetsrv", "a" * 64),
+}
+OAI_SPLIT = {  # DU and CU-CP are the SAME binary; only the cmdline separates them
+    7001: ("nr-softmodem", "/opt/oai-gnb/bin/nr-softmodem -O /tmp/du.conf", "1" * 64),
+    7002: ("nr-softmodem", "/opt/oai-gnb/bin/nr-softmodem -O /tmp/cucp.conf", "2" * 64),
+    7003: ("nr-cuup", "/opt/oai-gnb/bin/nr-cuup -O /tmp/cuup.conf", "3" * 64),
+}
+
+
+def _fake_proc(fixture, starttimes=None):
+    """Install a fake /proc into agent.roles. Returns a restore callable."""
+    import agent.roles as R
+    st = starttimes or {p: 1000 + p for p in fixture}
+
+    def read_text(path):
+        parts = path.split("/")
+        try:
+            pid, what = int(parts[2]), parts[3]
+        except (IndexError, ValueError):
+            return None
+        if pid not in fixture:
+            return None
+        comm, cmdline, cgroup = fixture[pid]
+        if what == "comm":
+            return comm
+        if what == "cmdline":
+            return cmdline
+        if what == "cgroup":
+            return "0::/kubepods/burstable/podx/%s" % cgroup
+        if what == "stat":
+            f = ["S"] + ["0"] * 18 + [str(st[pid])]      # fields[19] = starttime
+            return "%d (%s) %s" % (pid, comm, " ".join(f))
+        return None
+
+    real = (R.proc_pids, R.read_text)
+    R.proc_pids = lambda: sorted(fixture)
+    R.read_text = read_text
+    return lambda: (setattr(R, "proc_pids", real[0]), setattr(R, "read_text", real[1]))
+
+
+def test_role_spec_parsing():
+    print("\nrole spec parsing")
+    from agent.roles import RoleSpecError, parse_roles
+    r = parse_roles("du:comm=odu;cu-up:comm=ocuup,required=0")
+    check("two roles", [x.name for x in r] == ["du", "cu-up"], [x.name for x in r])
+    check("required default true", r[0].required is True)
+    check("required=0 honoured", r[1].required is False)
+    r2 = parse_roles("du:comm=nr-softmodem,cmdline~/tmp/du.conf")
+    check("cmdline matcher parsed", r2[0].cmdline_sub == ("/tmp/du.conf",),
+          r2[0].cmdline_sub)
+    r3 = parse_roles("gnb:comm=gnb|nr-softmodem")
+    check("comm alternatives", r3[0].comm_exact == ("gnb", "nr-softmodem"),
+          r3[0].comm_exact)
+    check("empty spec -> no roles", parse_roles("") == [])
+    for bad in ("du", "du:", "du:comm", "du:comm=a;du:comm=b", "du:bogus=x"):
+        try:
+            parse_roles(bad)
+            check("rejects %r" % bad, False, "no error raised")
+        except RoleSpecError:
+            check("rejects %r" % bad, True)
+
+
+def test_roles_mono_unchanged():
+    print("\nmono is the degenerate one-role case (no regression)")
+    from agent.roles import RoleResolver, mono_roles
+    for name, fx, pids in (("OCUDU", OCUDU_MONO, [4001]),
+                           ("OAI", OAI_MONO, [6001, 6002])):
+        restore = _fake_proc(fx)
+        try:
+            r = RoleResolver(mono_roles(("gnb", "nr-softmodem")), refresh_s=0)
+            got = r.pids_by_role()
+            check("%s mono resolves to one role" % name, list(got) == ["gnb"], got)
+            check("%s mono pids %s" % (name, pids), sorted(got["gnb"]) == pids, got)
+            check("%s mono complete" % name, r.complete() is True)
+        finally:
+            restore()
+
+
+def test_roles_never_matches_the_sidecar():
+    print("\nthe 2026-08-27 failure: 52 runs followed gnb-adapter, not the DU")
+    from agent.roles import RoleResolver, mono_roles, parse_roles
+    restore = _fake_proc(OCUDU_SPLIT)
+    try:
+        # legacy config (GNB_COMM=gnb) against a split deployment
+        r = RoleResolver(mono_roles(("gnb",)), refresh_s=0)
+        got = r.pids_by_role()
+        check("legacy spec matches NOTHING (not the O1 sidecar)",
+              got.get("gnb") == [], got)
+        check("gnb-adapter pid absent", 5003 not in r.all_pids(), r.all_pids())
+
+        # the same fixture with an explicit split spec
+        r2 = RoleResolver(parse_roles("du:comm=odu;cu-up:comm=ocuup"), refresh_s=0)
+        got2 = r2.pids_by_role()
+        check("du -> odu", got2["du"] == [5001], got2)
+        check("cu-up -> ocuup", got2["cu-up"] == [5002], got2)
+        check("split spec complete", r2.complete() is True)
+
+        # a declared-but-absent role is MISSING, never 'missing by design'
+        r3 = RoleResolver(parse_roles("du:comm=odu;cu-cp:comm=ocucp"), refresh_s=0)
+        check("absent required role -> incomplete", r3.complete() is False)
+        check("absent role listed as missing", r3.missing() == ["cu-cp"], r3.missing())
+    finally:
+        restore()
+
+
+def test_roles_oai_split_needs_cmdline():
+    print("\nOAI split: DU and CU-CP share comm, cmdline is the discriminator")
+    from agent.roles import RoleResolver, parse_roles
+    restore = _fake_proc(OAI_SPLIT)
+    try:
+        spec = ("du:comm=nr-softmodem,cmdline~/tmp/du.conf;"
+                "cu-up:comm=nr-cuup,cmdline~/tmp/cuup.conf;"
+                "cu-cp:comm=nr-softmodem,cmdline~/tmp/cucp.conf")
+        r = RoleResolver(parse_roles(spec), refresh_s=0)
+        got = r.pids_by_role()
+        check("du -> the du.conf pid", got["du"] == [7001], got)
+        check("cu-cp -> the cucp.conf pid", got["cu-cp"] == [7002], got)
+        check("cu-up -> nr-cuup", got["cu-up"] == [7003], got)
+        check("all three roles complete", r.complete() is True)
+        st = r.status()
+        check("matched_by records cmdline", "cmdline" in (st["du"]["matched_by"] or ""),
+              st["du"]["matched_by"])
+        # comm alone must NOT be enough here
+        r2 = RoleResolver(parse_roles("du:comm=nr-softmodem"), refresh_s=0)
+        check("comm-only spec would grab both softmodems",
+              sorted(r2.pids_by_role()["du"]) == [7001, 7002])
+    finally:
+        restore()
+
+
+def test_roles_truncation_not_substring():
+    print("\ncomm truncation is handled; substring matching is not the rule")
+    from agent.roles import RoleResolver, parse_roles
+    fx = {8001: ("nr-softmodem-ex", "/opt/bin/nr-softmodem-extra -O /tmp/du.conf", "9" * 64)}
+    restore = _fake_proc(fx)
+    try:
+        # configured name is 17 chars; the kernel truncated comm to 15
+        r = RoleResolver(parse_roles("du:comm=nr-softmodem-extra"), refresh_s=0)
+        check("truncated comm matches", r.pids_by_role()["du"] == [8001])
+        check("rule recorded as truncated",
+              r.status()["du"]["matched_by"] == "comm-truncated",
+              r.status()["du"]["matched_by"])
+        # the old `token in comm` rule would have failed this case anyway
+        check("old substring rule would NOT have matched",
+              "nr-softmodem-extra" not in "nr-softmodem-ex")
+    finally:
+        restore()
+
+
+def test_roles_churn():
+    print("\nrestart detection: a run must not average across an NF restart")
+    from agent.roles import RoleResolver, parse_roles
+    fx = {5001: ("odu", "odu /etc/config/du-config.yml", "d" * 64)}
+    restore = _fake_proc(fx, starttimes={5001: 111})
+    try:
+        r = RoleResolver(parse_roles("du:comm=odu"), refresh_s=0)
+        r.refresh(force=True)
+        check("no churn on first resolve", r.churn == {}, r.churn)
+    finally:
+        restore()
+    restore = _fake_proc(fx, starttimes={5001: 222})   # same pid, restarted
+    try:
+        r.refresh(force=True)
+        check("restart detected via starttime", "du" in r.churn, r.churn)
+        check("status flags restarted", r.status()["du"]["restarted"] is True)
+    finally:
+        restore()
+
+
+def test_thread_rows_carry_role_and_socket():
+    print("\nper-thread rows gain role + socket; by_role aggregates per socket")
+    from agent.collectors.threads import CLK_TCK, ThreadCollector
+    c = ThreadCollector.__new__(ThreadCollector)
+    c.cpu_socket = {0: 0, 2: 0, 3: 1, 5: 1}
+    c._allowed_cache = {}
+
+    class FakeResolver:
+        churn = {}
+    c.resolver = FakeResolver()
+
+    W = 10.0
+    tick = lambda pct: int(pct / 100.0 * W * CLK_TCK)
+    s0 = {("du", 1, "1"): {"comm": "du", "ticks": 0, "last_cpu": 3, "allowed": "3,5"},
+          ("du", 1, "2"): {"comm": "du", "ticks": 0, "last_cpu": 5, "allowed": "3,5"},
+          ("cu-up", 2, "3"): {"comm": "cuup", "ticks": 0, "last_cpu": 0, "allowed": "0-2"},
+          ("cu-up", 2, "4"): {"comm": "cuup", "ticks": 0, "last_cpu": 2, "allowed": "0-2"}}
+    s1 = {("du", 1, "1"): {"comm": "du", "ticks": tick(100), "last_cpu": 3, "allowed": "3,5"},
+          ("du", 1, "2"): {"comm": "du", "ticks": tick(50), "last_cpu": 5, "allowed": "3,5"},
+          ("cu-up", 2, "3"): {"comm": "cuup", "ticks": tick(30), "last_cpu": 0, "allowed": "0-2"},
+          ("cu-up", 2, "4"): {"comm": "cuup", "ticks": tick(20), "last_cpu": 2, "allowed": "0-2"}}
+    out = c.delta(s0, s1, W)
+    rows = out["threads"]
+    check("every row has a role", all(r["role"] for r in rows))
+    check("every row has a socket", all(r["socket"] is not None for r in rows))
+    top = rows[0]
+    check("hottest thread is the DU one at 100%", abs(top["cpu_pct"] - 100.0) < 0.01,
+          top["cpu_pct"])
+    check("DU thread mapped to socket 1", top["socket"] == 1, top["socket"])
+
+    agg = {(r["role"], r["socket"]): r for r in out["by_role"]}
+    check("DU aggregated on socket 1 only", set(agg) == {("du", 1), ("cu-up", 0)}, set(agg))
+    check("DU cpu_pct = 150", abs(agg[("du", 1)]["cpu_pct"] - 150.0) < 0.01,
+          agg[("du", 1)]["cpu_pct"])
+    check("CU-UP cpu_pct = 50 on socket 0",
+          abs(agg[("cu-up", 0)]["cpu_pct"] - 50.0) < 0.01, agg[("cu-up", 0)]["cpu_pct"])
+    check("thread counts per role", agg[("du", 1)]["n_threads"] == 2)
+    check("proc counts per role", agg[("cu-up", 0)]["n_procs"] == 1)
+
+    # split across sockets: one CU-UP thread migrates to socket 1
+    s1[("cu-up", 2, "4")]["last_cpu"] = 5
+    agg2 = {(r["role"], r["socket"]): r for r in c.delta(s0, s1, W)["by_role"]}
+    check("role split across two sockets is reported per socket",
+          set(agg2) == {("du", 1), ("cu-up", 0), ("cu-up", 1)}, set(agg2))
+    check("socket-0 share is the 30% thread",
+          abs(agg2[("cu-up", 0)]["cpu_pct"] - 30.0) < 0.01)
+
+
+def test_run_completeness():
+    print("\ncompleteness gate (20260827T121558Z: manifest, no CSVs, still counted)")
+    import shutil
+    import tempfile
+    from agent.core.run import Run
+    root = tempfile.mkdtemp()
+    try:
+        r = Run(root, "rid-empty", "A-ocudu-no-gnb")
+        r.n_samples = 0
+        c = r.completeness(min_samples=3)
+        check("no CSVs -> not ok", c["ok"] is False)
+        check("names the absent table", any("power.csv absent" in x for x in c["reasons"]),
+              c["reasons"])
+        check("names the sample shortfall", any("samples" in x for x in c["reasons"]),
+              c["reasons"])
+
+        r2 = Run(root, "rid-ok", "B-ocudu-noUE")
+        for t in ("power", "cores"):
+            with open(r2.path("%s.csv" % t), "w") as f:
+                f.write("h1,h2\n")
+                for i in range(12):
+                    f.write("%d,%d\n" % (i, i))
+        r2.n_samples = 6                      # a REAL OCUDU count for a 30 s window
+        c2 = r2.completeness(min_samples=3, requested_window_s=None)
+        check("6 samples with data -> ok", c2["ok"] is True, c2["reasons"])
+        check("rows counted without the header", c2["tables"]["power"]["rows"] == 12,
+              c2["tables"]["power"]["rows"])
+        check("samples_per_s recorded", c2["samples_per_s"] is not None)
+
+        # header-only file: created but never written to
+        r3 = Run(root, "rid-hdr", "D-ocudu-iperf-900M")
+        with open(r3.path("power.csv"), "w") as f:
+            f.write("t_utc,watts\n")
+        with open(r3.path("cores.csv"), "w") as f:
+            f.write("t_utc,cpu\n")
+        r3.n_samples = 5
+        c3 = r3.completeness(min_samples=3)
+        check("header-only file -> not ok", c3["ok"] is False, c3["reasons"])
+        check("distinguishes empty from absent",
+              any("no data rows" in x for x in c3["reasons"]), c3["reasons"])
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_health_parsing():
     print("\nhealth: pmc + VF parsing + drift (real joule formats)")
     from agent.collectors.health import HealthCollector
@@ -260,6 +537,11 @@ if __name__ == "__main__":
     for fn in (test_stale_guard, test_all_idle_states_count, test_rapl_wrap,
                test_rapl_keyed_by_dir, test_parse_stat, test_cpuset,
                test_membw_per_node,
+               test_role_spec_parsing, test_roles_mono_unchanged,
+               test_roles_never_matches_the_sidecar,
+               test_roles_oai_split_needs_cmdline,
+               test_roles_truncation_not_substring, test_roles_churn,
+               test_thread_rows_carry_role_and_socket, test_run_completeness,
                test_health_parsing):
         fn()
     print("\n%s" % ("-" * 52))
