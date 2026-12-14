@@ -15,7 +15,7 @@ Collection is not standardised, but exposure is. The agent therefore reads the m
 
 ```mermaid
 flowchart LR
-  subgraph JOULE["joule (StarlingX worker)"]
+  subgraph JOULE["joule (StarlingX worker, agent as host service)"]
     GNB["gNB processes"]
     KERNEL["sysfs, /proc, perf"]
     AGENT["telemetry agent"]
@@ -38,7 +38,8 @@ flowchart LR
 
 | Part | State | Runs on | Managed by |
 |---|---|---|---|
-| Collector agent (`agent/`) | In use | joule, by hand or as a DaemonSet. Which one runs now is an open check in [tracker.md](../tracker.md). | Operator |
+| Collector agent (`agent/`) | In use | joule, as the systemd service `ocloud-telemetry-agent.service`: see [host-service.md](../3-operations/host-service.md) | systemd on joule |
+| DaemonSet (`deploy/`) | Manifests only, not deployed | nowhere | - |
 | Run files | In use | joule, on a host path | Agent |
 | Capture scripts (`scripts/`, `tools/`) | In use | joule | Operator |
 | Viewer (`toolview/`) and loader (`analysis/`) | In use | joule or any host with the run files | Operator |
@@ -127,11 +128,11 @@ The F1 bridge of the OCUDU split is kernel forwarding, not a process. Its cost a
 |---|---|---|
 | The DU runs on isolated CPUs with hard deadlines. | Light mode does no MSR or perf read on these CPUs. Detailed mode is a lab control. | TD6, TD7 |
 | The energy of the platform socket is the reference. | The agent runs on platform cores. Its cost is part of the measured baseline. | TD7 |
-| `energy_uj` is readable only by root. | The container runs as user 0. | - |
-| `/proc` must show the host processes. | The pod uses `hostPID`. | TD19 |
+| `energy_uj` is readable only by root. | The agent runs as root. | - |
+| `/proc` must show the host processes. | The host service sees them directly. A pod needs `hostPID`. | TD19 |
 | RAPL is local to a host. | One agent runs on each gNB node. | TD4 |
 
-Today's code does not follow TD7 yet: perf and uncore are on by default (`agent/config.py:40-48`).
+The agent in use does not follow TD7 yet: perf and uncore are on (TB40), which is the default (`agent/config.py:40-48`).
 
 ## 7. Limitations
 

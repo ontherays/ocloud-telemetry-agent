@@ -1,7 +1,7 @@
 # Lab parameters
 
 **Purpose:** the only place for lab addresses, ports, node names and paths.
-**Status:** current on 2026-12-14, from the code and the older documents. No value was checked on a host in this docs round.
+**Status:** current on 2026-12-14, from the code and the older documents. Ravi read the kepler values and the service values on the hosts on 2026-12-14. The other values were not checked on a host.
 
 Other documents use the names in this table, not the addresses. This file holds no secret.
 
@@ -9,7 +9,7 @@ Other documents use the names in this table, not the addresses. This file holds 
 
 | Name | Address | Role | Source |
 |---|---|---|---|
-| joule | 192.168.206.82 (user `sysadmin`) | StarlingX worker, gNB node, runs the agent | `influxDB/influx.py:24` |
+| joule | 192.168.206.82 (user `sysadmin`) | StarlingX worker, gNB node, runs the agent as a host service | `influxDB/influx.py:24` |
 | kepler | unknown in this repository | Second gNB node (planned) | - |
 | galileo | 192.168.8.35 | Runs the InfluxDB shipper. Reaches joule and InfluxDB. | older shipper guide |
 | SMO host (InfluxDB) | 192.168.8.69 | Runs InfluxDB | `influxDB/influx.py:20` |
@@ -22,7 +22,7 @@ Addresses of StarlingX, FOCOM and the NFO belong to the `o2-focom-nfo` repositor
 
 | Service | Port | Host |
 |---|---|---|
-| Agent REST API | 5010 | joule |
+| Agent REST API, systemd unit `ocloud-telemetry-agent.service` | 5010 | joule |
 | InfluxDB | 30138 | SMO host |
 
 | InfluxDB item | Value |
@@ -31,6 +31,8 @@ Addresses of StarlingX, FOCOM and the NFO belong to the `o2-focom-nfo` repositor
 | Bucket | `infra-telemetry` |
 
 ## 3. Kubernetes
+
+The agent objects are not deployed: the namespace `ocloud-telemetry` holds no resources (Ravi, 2026-12-14).
 
 | Item | Value |
 |---|---|
@@ -43,15 +45,23 @@ Addresses of StarlingX, FOCOM and the NFO belong to the `o2-focom-nfo` repositor
 
 | Item | joule | kepler |
 |---|---|---|
-| Sockets | 2: socket 0 for control, socket 1 for the DU | unknown |
-| CPUs | 32 | unknown |
-| Isolated CPUs | odd CPUs 3 to 31 | unknown |
+| CPU model | unknown | Xeon Gold 6326, 16 cores per socket, 1 thread per core |
+| Sockets | 2: socket 0 for control, socket 1 for the DU | 2 |
+| CPUs | 32 | 32 |
+| CPU numbering | odd CPUs on NUMA node 1 | even CPUs on NUMA node 0 and socket 0, odd CPUs on NUMA node 1 and socket 1 |
+| Isolated CPUs | odd CPUs 3 to 31 | odd CPUs 3 to 31, all on socket 1 |
+| RAPL domains | `package-0`, `package-1`, and `dram` for each | `intel-rapl:0` package-0, `intel-rapl:0:0` dram, `intel-rapl:1` package-1, `intel-rapl:1:0` dram |
+| `perf_event_paranoid` | 2 | 2 |
 | OCUDU DPDK cores | odd CPUs 3 to 31 | odd CPUs 3 to 31 |
-| Fronthaul interface and VF | `enp202s0f0`, VF 3 | unknown |
-| Fronthaul VF, PCI address | `0000:ca:01.3` | `0000:ca:11.2` |
+| Fronthaul parent port and VF index | `enp202s0f0`, VF 3 | unknown |
+| Fronthaul VF, PCI address | `0000:ca:01.3` | `0000:ca:11.2`. It has no network name, probably because a DPDK driver holds it (assumed). |
+| NUMA node of the VF | 1 | 1 |
+| Network names | not listed here | `eno12399`, `eno12409`, `eno12419`, `eno12429`, `eno8303`, `eno8403`, `enp202s0f0`, `enp202s0f1`, `enp202s17`, `enp202s17f1`, `enp205s0f0`, `enp205s0f1` |
 | PTP socket | `/var/run/ptp4l-ptp-fh` | unknown |
 | PTP domain | 24 | unknown |
 | Kernel | 6.6.0-1-rt-amd64 | unknown |
+
+The kepler values without "unknown" come from Ravi (2026-12-14), except the DPDK cores and the PCI address, which older documents also hold. The joule values for RAPL, `perf_event_paranoid` and the VF node come from [findings-ledger.md](../4-reports/findings-ledger.md) (F3, F6, F10, F13).
 
 ## 5. Paths
 

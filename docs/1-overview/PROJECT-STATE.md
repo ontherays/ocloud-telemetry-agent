@@ -1,22 +1,21 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-14, after round R0 (merged) and its follow-up (in review). Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-14, after round R0 (merged) and the contract round R1a (in review). Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
-**V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. No lab host was contacted in R0.
+**V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
 ## 1. Summary
 
-The agent measures CPU and energy on a StarlingX node that runs a gNB. It writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB. No O2 interface and no Prometheus endpoint exist yet.
+The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule as a systemd service. It writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB. No O2 interface and no Prometheus endpoint exist yet.
 
 ## 2. Repository state
 
 | Item | Value | |
 |---|---|---|
-| `main` | `6dfbd35`, with all R0 work | V |
-| `origin/main` | Same commit as `main` before this follow-up | V |
-| `bmwlab/main` | `fa9e35c`. It has 5 commits that `main` lacks: `8817b80` removes the sideloader comparison, and 4 commits of 2026-11-19 change the old guides and add `LICENSE` and `NOTICE`. | V |
-| Branch `port-lab-doc-updates` | From `main`. It holds the guide improvements of the lab copy, and `NOTICE`. In review. | V |
+| `main`, `origin/main` | `9edb53d`, with all R0 work | V |
+| `bmwlab/main` | `ab218ea`, a merge of `main` into the lab branch. It still removes the sideloader comparison. | V |
+| Branch `telemetry-contract-v1` | From `main`. It holds the R1a documents. In review. | V |
 | Agent version | 0.1.0 (`pyproject.toml:3`) | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes. `tools/test_classify.sh`: 7 pass. | V |
@@ -29,12 +28,14 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It writes
 | Role model (`GNB_ROLES`) and role CPU per socket | In the code, tested with recorded process names | gNB node | V |
 | Role model on a deployed split gNB | Not run by 2026-09-04 | - | R |
 | Run folder, manifest, completeness check | In the code | gNB node | V |
-| REST API, port 5010 | In the code, no authentication | gNB node | V |
+| Agent service `ocloud-telemetry-agent.service` | Running. perf and uncore are on, threads is skipped, health is `false`. | joule | L |
+| REST API, port 5010 | In use, no authentication. The ETHOS host reaches it. | joule | L |
+| Newest run folders | 2026-08-27 | joule | L |
 | `once` mode | In the code | gNB node | V |
-| DaemonSet in namespace `ocloud-telemetry`, fixed to joule | Manifest exists. Live state unknown. | joule | V |
+| DaemonSet in namespace `ocloud-telemetry` | Manifests exist. Not deployed. | - | L |
 | Capture scripts | Monolithic conditions only | joule | V |
 | Run viewer (`toolview/`), pandas loader (`analysis/`) | In the code | any host with run files | V |
-| InfluxDB shipper | Set up as a service. Live state unknown. | galileo | R |
+| InfluxDB shipper `ocloud-shipper.service` | Running | galileo | L |
 | PM dictionary | Proposal, version 0.1.0 | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
 | Prometheus, `o2ims-perf` adapter, StarlingX application | Do not exist | - | V |
@@ -56,10 +57,11 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It writes
 | Role | gNB node, all results so far | Second gNB node, agent not installed |
 | StarlingX | 24.09, `oran-o2` 24.09-25 (R) | unknown |
 | Kernel | 6.6.0-1-rt-amd64 (R) | unknown |
-| CPUs | 32, isolated odd CPUs 3 to 31 (R) | unknown |
-| Sockets | DU on socket 1, control on socket 0 (R) | unknown |
+| CPUs | 32, isolated odd CPUs 3 to 31 (R) | 32, isolated odd CPUs 3 to 31 (L) |
+| Sockets | DU on socket 1, control on socket 0 (R) | 2. All isolated CPUs are on socket 1 (L). |
+| RAPL domains | package and DRAM per socket (R) | package and DRAM per socket (L) |
 | OCUDU DPDK cores | odd CPUs 3 to 31 (R) | odd CPUs 3 to 31 (R) |
-| Fronthaul VF | `0000:ca:01.3` (V, code default) | `0000:ca:11.2` (R) |
+| Fronthaul VF | `0000:ca:01.3` (V, code default) | `0000:ca:11.2`, NUMA node 1 (L) |
 
 Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md).
 
@@ -76,8 +78,9 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 
 | Unknown | Tracked in |
 |---|---|
-| The agent that runs on joule now, and the user of port 5010 | tracker, section 3 |
-| CPU layout, fronthaul interface and PTP settings of kepler | tracker, section 3 |
+| Unit file, code folder and code version of the agent service | tracker, section 3 |
+| Fronthaul parent port, VF index and PTP settings of kepler | tracker, section 3 |
+| Clock source of the nodes and of the ETHOS host | tracker, section 3 |
 | Unit and file names of the shipper on galileo | tracker, section 3 |
 | O2ims specification version for the adapter | TD10 in [design.md](design.md) |
 

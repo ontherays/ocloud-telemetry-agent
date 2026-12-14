@@ -1,7 +1,7 @@
-# Deploy the agent as a DaemonSet
+# DaemonSet manifests (not in use)
 
 **Purpose:** install, use and remove the agent on joule with Kustomize.
-**Status:** this is the current manifest in `deploy/`. Whether it runs on joule now is an open check in [tracker.md](../tracker.md). The commands come from the older README and were not run in this docs round. Each block holds one command. A `# run from:` line gives the working folder. The lines after the command show the expected output. It comes from the code or from the normal output of the tool, not from a captured run.
+**Status:** not in use. The manifests in `deploy/` exist, but the DaemonSet is not deployed (Ravi, 2026-12-14). The agent in use is the host service in [host-service.md](host-service.md). The manifests stay as the starting point for R2. The commands come from the older README and were not run in this docs round. Each block holds one command. A `# run from:` line gives the working folder. The lines after the command show the expected output. It comes from the code or from the normal output of the tool, not from a captured run.
 
 The target deployment is in [deployment-plan.md](../1-overview/deployment-plan.md).
 
@@ -31,7 +31,7 @@ Redfish is off in the manifest, because joule has no route to its BMC.
 ## 2. Before you start
 
 - Make sure that you have `kubectl` access to the cluster, with the right to create a namespace and a ClusterRole.
-- Make sure that nothing else uses port 5010 on joule (TB10).
+- Do not install the DaemonSet while the host service runs. Both start an agent on joule.
 - Make sure that the image is in the registry. The name is in [lab-parameters.md](lab-parameters.md).
 - The API has no authentication (TB11). Use it only in the lab network.
 - Start the gNB before the agent. If no gNB runs at that time, the agent records no threads and no roles (TB2).

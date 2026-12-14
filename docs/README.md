@@ -22,7 +22,8 @@
 | [agent-rest-api.md](2-interfaces/agent-rest-api.md) | REST routes of the agent |
 | **3-operations** | |
 | [run-a-measurement.md](3-operations/run-a-measurement.md) | Capture a ladder or a single run |
-| [deploy-daemonset.md](3-operations/deploy-daemonset.md) | Current DaemonSet on joule, and all settings |
+| [host-service.md](3-operations/host-service.md) | The agent service in use on joule |
+| [deploy-daemonset.md](3-operations/deploy-daemonset.md) | DaemonSet manifests (not in use), and all settings |
 | [influx-shipper.md](3-operations/influx-shipper.md) | Shipper on galileo |
 | [lab-parameters.md](3-operations/lab-parameters.md) | All lab addresses, ports, names and paths |
 | **4-reports** | |

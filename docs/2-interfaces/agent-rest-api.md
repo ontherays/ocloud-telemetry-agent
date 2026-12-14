@@ -7,7 +7,7 @@
 
 | Item | Value |
 |---|---|
-| Port | `API_PORT`, default 5010. The older `cpu_service.py` uses the same port (TB10). |
+| Port | `API_PORT`, default 5010. On joule the agent service owns this port (Ravi, 2026-12-14). |
 | Address | `API_HOST`, default all interfaces |
 | Transport | HTTP, no TLS |
 | Authentication | **None.** Every host that reaches the port can start and stop a run. A start writes files on the host (TB11). |

@@ -17,7 +17,8 @@ The agent runs on the server that runs the gNB. It measures the energy of each C
 
 | Part | State |
 |---|---|
-| Collectors, run files, REST API, DaemonSet manifest | works on joule |
+| Collectors, run files, REST API | in use on joule, as a systemd service |
+| DaemonSet manifests | not deployed |
 | InfluxDB shipper | in use |
 | Roles of a split gNB | in the code, not yet run on a deployed split gNB |
 | Prometheus endpoint, StarlingX application, O2 performance service | planned |
@@ -34,7 +35,7 @@ Known bugs and open checks are in [docs/tracker.md](docs/tracker.md). The REST A
 | Access | Root on the node. For the DaemonSet also `kubectl` access and a namespace with pod security level `privileged`. |
 | Credentials | None for a measurement. The InfluxDB token stays outside this repository. |
 
-The pod needs host access and extra capabilities: see [deploy the DaemonSet](docs/3-operations/deploy-daemonset.md), section 1.
+The DaemonSet is not in use. Its pod needs host access and extra capabilities: see [DaemonSet manifests](docs/3-operations/deploy-daemonset.md), section 1.
 
 ## Setup
 
@@ -48,7 +49,7 @@ The pod needs host access and extra capabilities: see [deploy the DaemonSet](doc
    ```
 
 3. Measure a full energy ladder: see [run a measurement](docs/3-operations/run-a-measurement.md), section 3.
-4. To control the agent over REST, [deploy the DaemonSet](docs/3-operations/deploy-daemonset.md).
+4. To control the agent on joule over REST, use the [host service](docs/3-operations/host-service.md).
 5. To see the runs in InfluxDB, [set up the shipper](docs/3-operations/influx-shipper.md).
 
 ## Output

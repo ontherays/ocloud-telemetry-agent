@@ -1,7 +1,7 @@
 # InfluxDB shipper
 
 **Purpose:** install and operate the shipper on galileo that copies run files to InfluxDB.
-**Status:** in use. The facts come from `influxDB/` and the older guides. The commands were not run in this docs round. Each block holds one command. A `# run from:` line gives the working folder. The lines after the command show the expected output. It comes from the code or from the normal output of the tool, not from a captured run. The installed files on galileo were not checked: see [tracker.md](../tracker.md), section 3.
+**Status:** in use. The facts come from `influxDB/` and the older guides. The commands were not run in this docs round. Each block holds one command. A `# run from:` line gives the working folder. The lines after the command show the expected output. It comes from the code or from the normal output of the tool, not from a captured run. The service was active on 2026-12-14 (Ravi). The installed files on galileo were not checked: see [tracker.md](../tracker.md), section 3.
 
 TD12 proposes to retire the shipper after the Prometheus path works.
 

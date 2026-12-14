@@ -3,7 +3,7 @@
 **Purpose:** the target deployment of the agent, Prometheus and the adapter on StarlingX.
 **Status:** plan, 2026-12-14. Nothing here is built. Every command is **planned, not yet run**, so its expected output is unknown.
 
-The deployment in use today is in [deploy-daemonset.md](../3-operations/deploy-daemonset.md).
+The deployment in use today is the systemd service on joule: see [host-service.md](../3-operations/host-service.md). The manifests in `deploy/` are not deployed. They are the starting point for this plan: see [deploy-daemonset.md](../3-operations/deploy-daemonset.md).
 
 ## 1. StarlingX system application
 
@@ -110,10 +110,10 @@ A ConfigMap holds one entry per node. Secrets (Redfish credentials, REST credent
 | `PTP_SOCK` | `/var/run/ptp4l-ptp-fh` | unknown |
 | `PTP_DOMAIN` | `24` | unknown |
 | Redfish BMC | not set: joule has no route to its BMC | unknown |
-| Isolated CPUs | odd CPUs 3 to 31, read from sysfs at start | unknown |
+| Isolated CPUs | odd CPUs 3 to 31, read from sysfs at start | odd CPUs 3 to 31, read from sysfs at start |
 | OCUDU DPDK cores | odd CPUs 3 to 31 | odd CPUs 3 to 31 |
 
-Sources for joule: `agent/config.py:52`, `agent/collectors/health.py:52-58`. The kepler values are open checks in [tracker.md](../tracker.md), section 3.
+Sources for joule: `agent/config.py:52`, `agent/collectors/health.py:52-58`. The unknown kepler values are open checks in [tracker.md](../tracker.md), section 3. All node facts are in [lab-parameters.md](../3-operations/lab-parameters.md), section 4.
 
 ## 6. Prometheus
 

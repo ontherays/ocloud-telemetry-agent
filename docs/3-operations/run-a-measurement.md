@@ -298,7 +298,7 @@ bash toolview/after_capture.sh
 | Two conditions give the same watts | The state did not change. Check it and capture again. |
 | `no gnb-config.yml` | The configuration file was not found. Set `GNB_CONFIG_PATH`. |
 
-After a reboot of joule, nothing starts by itself unless the DaemonSet is installed.
+A controlled ladder uses its own `once` process. The agent service on joule is separate: see [host-service.md](host-service.md). It is unknown whether that service starts after a reboot (open check).
 
 ## 12. References
 
