@@ -27,13 +27,15 @@ class RedfishCollector(Collector):
     )
 
     def __init__(self, base_url=None, user=None, password=None,
-                 chassis="1", timeout=5.0, verify=False):
+                 chassis="1", timeout=5.0, verify=True, ca_file=None):
         self.base = (base_url or "").rstrip("/")
         self.user = user
         self.password = password
         self.chassis = chassis
         self.timeout = timeout
-        self._ctx = None if verify else ssl._create_unverified_context()
+        # ca_file: the certificate of a BMC that signs its own
+        self._ctx = (ssl.create_default_context(cafile=ca_file or None) if verify
+                     else ssl._create_unverified_context())
         self._err = ""
 
     def _get(self, path):
@@ -99,9 +101,8 @@ class RedfishCollector(Collector):
     def _parse_subsystem(doc):
         return {
             "capacity_watts": doc.get("CapacityWatts"),
-            "watts": ((doc.get("PowerSupplies") or {}) or {}).get("Members@odata.count"),
+            "watts": None,       # this resource holds no power reading
             "schema": "PowerSubsystem",
-            "note": "PowerSubsystem present; drill into /Metrics for watts",
         }
 
     def snapshot(self):

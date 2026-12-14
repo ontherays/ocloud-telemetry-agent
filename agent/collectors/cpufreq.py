@@ -24,7 +24,8 @@ class CpuFreqThermalCollector(Collector):
     name = "cpufreq"
     optional = True
     measurements = (
-        measurement("platform.frequency", "MHz", "CPU", ["cpufreq"]),
+        measurement("platform.frequency", "MHz", "CPU", ["cpufreq"],
+                    dictionary_name="cpuFrequencyRequested"),
         measurement("platform.thermal", "degrees C", "thermal zone", ["thermal"],
                     dictionary_name="cpuTemperature"),
     )

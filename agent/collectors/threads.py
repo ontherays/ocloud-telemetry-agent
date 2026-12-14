@@ -24,6 +24,7 @@ Roles replace the old single comm list. Monolithic is one role, so the mono path
 is unchanged apart from the two new columns.
 """
 import os
+import time
 
 from ..roles import RoleResolver, container_of_cgroup, mono_roles
 from ..util import parse_stat, read_text
@@ -37,7 +38,7 @@ class ThreadCollector(Collector):
     optional = True
     measurements = (
         measurement("cpu.role_socket", "percent of one CPU", "role and socket",
-                    ["roles"], window_query=True),
+                    ["roles"], window_query=True, dictionary_name="roleCpuTime"),
         measurement("cpu.thread", "percent of one CPU", "thread", ["threads"],
                     dictionary_name="cpuTime"),
     )
@@ -97,6 +98,7 @@ class ThreadCollector(Collector):
     def snapshot(self):
         snap = {}
         live = set()
+        since_boot = time.clock_gettime(time.CLOCK_BOOTTIME)
         for role, pids in self.resolver.pids_by_role().items():
             for pid in pids:
                 live.add(pid)
@@ -113,6 +115,7 @@ class ThreadCollector(Collector):
                     try:
                         ticks = int(f[11]) + int(f[12])   # utime + stime
                         last = int(f[36])                 # processor
+                        age = since_boot - int(f[19]) / CLK_TCK
                     except (IndexError, ValueError):
                         continue
                     key = (pid, tid)
@@ -129,6 +132,7 @@ class ThreadCollector(Collector):
                         "comm": comm,
                         "ticks": ticks,
                         "last_cpu": last,
+                        "age_s": age,
                         "allowed": self._allowed_cache.get(key),
                     }
         # bound the cache: a long serve-mode run must not accumulate dead pids
@@ -144,6 +148,8 @@ class ThreadCollector(Collector):
         procs = {}
         for key, b in s1.items():
             a = s0.get(key)
+            if not a and b.get("age_s", dt) < dt:
+                a = {"ticks": 0, "last_cpu": b["last_cpu"]}     # born in the window
             if not a or dt <= 0:
                 continue
             d = b["ticks"] - a["ticks"]

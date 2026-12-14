@@ -184,9 +184,15 @@ class HealthCollector(Collector):
             ls = re.search(r"link-state (\w+)", blk)
             out["link_state"] = ls.group(1) if ls else None
             out["trust_on"] = "trust on" in blk
-            drops = re.findall(r"\d+", blk.split("TX:")[-1]) if "TX:" in blk else []
-            out["tx_dropped"] = int(drops[2]) if len(drops) >= 3 else None
+            out["tx_dropped"] = self._counter(blk, "TX", "dropped")
         return out
+
+    @staticmethod
+    def _counter(text, direction, name):
+        """A counter of `ip -s`: the names are on one line, the values on the next."""
+        m = re.search(r"%s:([^\n]*)\n([^\n]*)" % direction, text)
+        values = dict(zip(m.group(1).split(), m.group(2).split())) if m else {}
+        return int(values[name]) if values.get(name, "").isdigit() else None
 
     # -- assembly -----------------------------------------------------------
     def check(self, force=False):

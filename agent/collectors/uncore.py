@@ -126,9 +126,9 @@ class UncoreCollector(Collector):
         measurement("hw.delivered_freq", "ratio", "all CPUs", ["freq_delivered"],
                     mode=DETAILED, dictionary_name="cpuFrequencyDelivered"),
         measurement("hw.cstate", "count per window", "isolated CPUs", ["cstate_hw"],
-                    mode=DETAILED),
+                    mode=DETAILED, dictionary_name="cpuCStateHardwareCount"),
         measurement("hw.membw", "MiB per window", "socket", ["membw_socket"],
-                    mode=DETAILED),
+                    mode=DETAILED, dictionary_name="memoryBandwidth"),
     )
     GROUPS = ("hw.delivered_freq", "hw.cstate", "hw.membw")
 
@@ -204,8 +204,9 @@ class UncoreCollector(Collector):
                          "delivered_ratio": round(a / m, 4) if a and m else None}}
 
     def _cstates(self, w):
-        # on the isolated cores if we know them
-        cs = _run(CSTATE_EVENTS, w, cpus=self.target_cpus or None)
+        if not self.target_cpus:
+            return {}            # never the mean of all CPUs under this name
+        cs = _run(CSTATE_EVENTS, w, cpus=self.target_cpus)
         return {"cstate": {
             "c1_residency": cs.get("cstate_core/c1-residency/"),
             "c6_residency": cs.get("cstate_core/c6-residency/"),

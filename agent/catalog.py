@@ -9,7 +9,7 @@ class UnknownMeasurement(ValueError):
 
 
 class Catalog:
-    """reasons: {collector name: why it is unavailable}. Missing means available."""
+    """reasons: {collector name or measurement ID: why it is unavailable}. Missing means available."""
 
     def __init__(self, collector_classes, reasons):
         self.reasons = reasons
@@ -23,7 +23,7 @@ class Catalog:
                 self.collector_of[m.id] = cls.name
 
     def unavailable(self, mid):
-        return self.reasons.get(self.collector_of[mid])
+        return self.reasons.get(self.collector_of[mid]) or self.reasons.get(mid)
 
     def light_available(self):
         return [i for i, m in self.by_id.items()

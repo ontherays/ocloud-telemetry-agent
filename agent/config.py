@@ -90,7 +90,7 @@ class Config:
         self.min_samples = int(s.number("MIN_SAMPLES", 3))
         # Rendered config the gNB actually ran. Archived per run: two joule
         # deployments differed by 10 W and only the config explained it.
-        self.gnb_config_path = s.text("GNB_CONFIG_PATH", "/mnt/gnb-runtime/gnb-config.yml")
+        self.gnb_config_path = s.text("GNB_CONFIG_PATH", "/mnt/debugging-logs/gnb-config.yml")
         # serve: a run can ask for them. once: they run when they are on.
         self.enable_perf = s.flag("ENABLE_PERF")
         self.perf_window = s.number("PERF_WINDOW", 1.0)
@@ -115,6 +115,8 @@ class Config:
         self.redfish_user = s.text("REDFISH_USER")
         self.redfish_pass = s.text("REDFISH_PASSWORD")
         self.redfish_chassis = s.text("REDFISH_CHASSIS", "1")
+        self.redfish_verify_tls = s.flag("REDFISH_VERIFY_TLS", True)
+        self.redfish_ca_file = s.text("REDFISH_CA_FILE")
         self.api_host = s.text("API_HOST", "0.0.0.0")
         self.api_port = int(s.number("API_PORT", 5010))
         self.auth_required = s.flag("AUTH_REQUIRED", True)

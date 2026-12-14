@@ -7,11 +7,13 @@
     "in the WG10 IM/DM and does not define measurement names.",
     "O-RAN.WG6.TR.O-CLOUD-ES-R004-v03.00 clause 6.2.2.1 states the PM dictionary",
     "is provided by the O-Cloud Resource type vendor.",
-    "The vocabulary is therefore vendor-defined. This is a proposed profile."
+    "The vocabulary is therefore vendor-defined. This is a proposed profile.",
+    "agentMeasurementId is the ID in the catalog of the agent (docs/2-interfaces/metrics-catalog.md).",
+    "An entry without it has no value from the agent, and its status says so."
   ],
-  "dictionaryId": "urn:ntust:bmw:pm-dict:ocloud-du:0.1.0",
+  "dictionaryId": "urn:ntust:bmw:pm-dict:ocloud-du:0.2.0",
   "resourceTypeName": "ocloud-node-odu-7.2x",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "platform": {
     "verifiedOn": "joule / StarlingX 24.09 / kernel 6.6.0-1-rt-amd64",
     "date": "2026-07-17"
@@ -22,8 +24,10 @@
       "specReference": "O-RAN.WG6.TR.O-CLOUD-ES-R004-v03.00 Table 6.2-2",
       "collectedMeasurements": [
         {"measurementName": "ECnodePackage", "unit": "J", "source": "RAPL intel-rapl:N",
+         "agentMeasurementId": "energy.package",
          "status": "available", "perSocket": true},
         {"measurementName": "ECnodeDram", "unit": "J", "source": "RAPL intel-rapl:N:M name=dram",
+         "agentMeasurementId": "energy.dram",
          "status": "available", "perSocket": true},
         {"measurementName": "ECnodeCore", "unit": "J", "source": "RAPL PP0",
          "status": "UNAVAILABLE",
@@ -32,7 +36,7 @@
          "status": "UNAVAILABLE"},
         {"measurementName": "ECnodeOther", "unit": "J",
          "source": "derived: platform - (package + dram)",
-         "status": "derived",
+         "status": "not-computed",
          "note": "Requires BOTH Redfish and RAPL. Neither source alone can produce the TR's own metric set."},
         {"measurementName": "ECnodePlatform", "unit": "J",
          "source": "Redfish PowerConsumedWatts integrated over the window",
@@ -46,11 +50,16 @@
       "measurementGroup": "OCloudNodePower",
       "specReference": "O-RAN.WG6.TR.O-CLOUD-ES-R004-v03.00 Table 6.2-1",
       "collectedMeasurements": [
-        {"measurementName": "PowerConsumed", "unit": "W", "source": "Redfish PowerConsumedWatts"},
-        {"measurementName": "PowerCapacity", "unit": "W", "source": "Redfish PowerCapacityWatts"},
-        {"measurementName": "AveragePowerConsumed", "unit": "W", "source": "PM job semantic transformation"},
-        {"measurementName": "MaxPowerConsumed", "unit": "W", "source": "PM job semantic transformation"},
-        {"measurementName": "MinPowerConsumed", "unit": "W", "source": "PM job semantic transformation"}
+        {"measurementName": "PowerConsumed", "unit": "W", "source": "Redfish PowerConsumedWatts",
+         "agentMeasurementId": "power.platform_redfish", "status": "available-offnode"},
+        {"measurementName": "PowerCapacity", "unit": "W", "source": "Redfish PowerCapacityWatts",
+         "status": "available-offnode", "note": "Only from tools/redfish_probe.py."},
+        {"measurementName": "AveragePowerConsumed", "unit": "W", "source": "PM job semantic transformation",
+         "status": "not-computed"},
+        {"measurementName": "MaxPowerConsumed", "unit": "W", "source": "PM job semantic transformation",
+         "status": "not-computed"},
+        {"measurementName": "MinPowerConsumed", "unit": "W", "source": "PM job semantic transformation",
+         "status": "not-computed"}
       ]
     },
     {
@@ -59,23 +68,41 @@
       "collectedMeasurements": [
         {"measurementName": "cpuAverageUtilization", "unit": "percent",
          "source": "/proc/stat delta ratio", "perCpu": true,
+         "agentMeasurementId": "cpu.core_busy",
          "note": "Example name taken from O-Cloud IM measurementSelectionCriteria."},
-        {"measurementName": "cpuFrequencyDelivered", "unit": "MHz",
-         "source": "MSR aperf/mperf",
-         "note": "NOT scaling_cur_freq, which reports the requested P-state, not the delivered frequency."},
-        {"measurementName": "cpuTemperature", "unit": "Celsius", "source": "Redfish Thermal"},
-        {"measurementName": "cpuCStateResidency", "unit": "percent",
+        {"measurementName": "cpuFrequencyDelivered", "unit": "ratio",
+         "source": "MSR aperf/mperf, one value for all CPUs",
+         "agentMeasurementId": "hw.delivered_freq",
+         "note": "Delivered frequency divided by the base frequency. NOT scaling_cur_freq, which reports the requested P-state."},
+        {"measurementName": "cpuFrequencyRequested", "unit": "MHz",
+         "source": "/sys/devices/system/cpu/cpuN/cpufreq/scaling_cur_freq", "perCpu": true,
+         "agentMeasurementId": "platform.frequency"},
+        {"measurementName": "cpuTemperature", "unit": "degrees C",
+         "source": "/sys/class/thermal/thermal_zoneN/temp",
+         "agentMeasurementId": "platform.thermal"},
+        {"measurementName": "cpuCStateResidency", "unit": "s",
          "source": "/sys/devices/system/cpu/cpuN/cpuidle/stateM/time", "perCpu": true,
-         "note": "UC3 clause 5.3.3.2 states no measurement data is required. This measurement is what proves whether a requested C-state configuration took effect."}
+         "agentMeasurementId": "cpu.idle_residency",
+         "note": "All idle states added, for each sample. UC3 clause 5.3.3.2 states no measurement data is required. This measurement is what proves whether a requested C-state configuration took effect."},
+        {"measurementName": "cpuCStateHardwareCount", "unit": "count per window",
+         "source": "perf cstate_core/c1-residency/ and /c6-residency/, isolated CPUs",
+         "agentMeasurementId": "hw.cstate"},
+        {"measurementName": "memoryBandwidth", "unit": "MiB per window",
+         "source": "perf uncore_imc cas_count_read and cas_count_write", "perSocket": true,
+         "agentMeasurementId": "hw.membw"}
       ]
     },
     {
       "measurementGroup": "ContainerUtilization",
       "specReference": "O-RAN.WG6.TR.O-CLOUD-ES-R004-v03.00 Table 6.3-2",
       "collectedMeasurements": [
-        {"measurementName": "cpuTime", "unit": "us",
-         "source": "/proc/<pid>/task/<tid>/stat utime+stime, cgroup-attributed",
-         "note": "The TR names this as the input for power estimation models; TS 28.554 clause 6.7.3.1.4 estimates NF energy from mean vCPU usage. Validity for poll-mode workloads is what this platform measures."}
+        {"measurementName": "cpuTime", "unit": "percent of one CPU",
+         "source": "/proc/<pid>/task/<tid>/stat utime+stime, one value for each thread",
+         "agentMeasurementId": "cpu.thread",
+         "note": "The TR names this as the input for power estimation models; TS 28.554 clause 6.7.3.1.4 estimates NF energy from mean vCPU usage. Validity for poll-mode workloads is what this platform measures."},
+        {"measurementName": "roleCpuTime", "unit": "percent of one CPU",
+         "source": "the threads of one gNB role on one socket, added", "perSocket": true,
+         "agentMeasurementId": "cpu.role_socket"}
       ]
     },
     {
@@ -84,15 +111,22 @@
       "specReference": "O2IMS TS clause 3.7.6.2.2 extensions (writeable when preInstalledJob is False)",
       "$comment": "Not defined by any O-RAN or 3GPP document. Proposed here because CPU-time-proportional estimators cannot discriminate a spinning loop from useful work, and these can.",
       "collectedMeasurements": [
-        {"measurementName": "instructionsRetired", "unit": "count", "source": "perf instructions"},
-        {"measurementName": "instructionsPerCycle", "unit": "ratio", "source": "perf instructions/cycles"},
-        {"measurementName": "mpki", "unit": "ratio", "source": "perf 1000*cache-misses/instructions"},
-        {"measurementName": "c0Residency", "unit": "percent", "source": "1 - sum(cpuidle stateM/time)/window"},
-        {"measurementName": "contextSwitches", "unit": "count", "source": "perf context-switches"},
-        {"measurementName": "cpuMigrations", "unit": "count", "source": "perf cpu-migrations"},
-        {"measurementName": "runDelay", "unit": "ns", "source": "/proc/schedstat rq wait time"},
+        {"measurementName": "instructionsRetired", "unit": "count", "source": "perf instructions",
+         "agentMeasurementId": "hw.ipc_mpki"},
+        {"measurementName": "instructionsPerCycle", "unit": "ratio", "source": "perf instructions/cycles",
+         "agentMeasurementId": "hw.ipc_mpki"},
+        {"measurementName": "mpki", "unit": "ratio", "source": "perf 1000*cache-misses/instructions",
+         "agentMeasurementId": "hw.ipc_mpki"},
+        {"measurementName": "c0Residency", "unit": "percent", "source": "1 - sum(cpuidle stateM/time)/window",
+         "agentMeasurementId": "cpu.idle_residency"},
+        {"measurementName": "contextSwitches", "unit": "count", "source": "perf context-switches",
+         "agentMeasurementId": "hw.ipc_mpki"},
+        {"measurementName": "cpuMigrations", "unit": "count", "source": "perf cpu-migrations",
+         "agentMeasurementId": "hw.ipc_mpki"},
+        {"measurementName": "runDelay", "unit": "ns", "source": "/proc/schedstat rq wait time",
+         "status": "not-collected"},
         {"measurementName": "pollBusyness", "unit": "percent", "source": "DPDK lcore poll busyness telemetry",
-         "status": "conditional", "note": "Only if the DPDK build enabled it."}
+         "status": "not-collected", "note": "Only if the DPDK build enabled it."}
       ]
     }
   ]

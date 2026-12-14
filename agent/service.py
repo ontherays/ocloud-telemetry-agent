@@ -121,7 +121,9 @@ class Agent:
                                      enable_probe=cfg.uncore_probe)),
             (RedfishCollector.name, bool(cfg.redfish_url) or "REDFISH_URL is not set",
              lambda: RedfishCollector(cfg.redfish_url, cfg.redfish_user,
-                                      cfg.redfish_pass, cfg.redfish_chassis)),
+                                      cfg.redfish_pass, cfg.redfish_chassis,
+                                      verify=cfg.redfish_verify_tls,
+                                      ca_file=cfg.redfish_ca_file)),
         ]
         usable, reasons = {}, {}
         for name, enabled, make in wanted:
@@ -136,6 +138,8 @@ class Agent:
                     reasons[name] = collector.unavailable_reason()
             except Exception as e:
                 reasons[name] = repr(e)
+        if not isolated:
+            reasons["hw.cstate"] = "no isolated CPUs"
         return usable, reasons
 
     def _build_sampling(self):
