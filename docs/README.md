@@ -19,7 +19,8 @@
 | [osc-contribution.md](1-overview/osc-contribution.md) | OSC planning document of 2026-09-04 |
 | **2-interfaces** | |
 | [metrics-catalog.md](2-interfaces/metrics-catalog.md) | Every metric that the agent writes |
-| [agent-rest-api.md](2-interfaces/agent-rest-api.md) | REST routes of the agent |
+| [agent-rest-api.md](2-interfaces/agent-rest-api.md) | REST routes of the agent today |
+| [telemetry-contract.md](2-interfaces/telemetry-contract.md) | Contract version 1 between the console, ETHOS and the agent (planned) |
 | **3-operations** | |
 | [run-a-measurement.md](3-operations/run-a-measurement.md) | Capture a ladder or a single run |
 | [host-service.md](3-operations/host-service.md) | The agent service in use on joule |

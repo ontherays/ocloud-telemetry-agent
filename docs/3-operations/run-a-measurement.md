@@ -55,7 +55,9 @@ The capture scripts are not executable in the repository (TB34). Start them with
 | `B-ue-gnb-attached` | gNB up, UE attached, no traffic |
 | `C-iperf` | gNB up, iperf runs |
 
-InfluxDB keeps only the first letter. Do not compare the letter C between the two scripts (TB4).
+`run_campaign.sh` also writes `B-gnb-idle` when it cannot read the UE count (TB42). InfluxDB keeps only the first letter. Do not compare the letter C between the two scripts (TB4).
+
+One list for all tools is proposed, with a mapping for each old label: see [telemetry-contract.md](../2-interfaces/telemetry-contract.md), section 5. The scripts do not use it yet.
 
 ## 3. Controlled ladder
 

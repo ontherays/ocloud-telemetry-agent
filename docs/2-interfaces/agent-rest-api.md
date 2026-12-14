@@ -76,4 +76,4 @@ The commands come from the older README. They were not run in this docs round. T
 ## 6. References
 
 - Code: `agent/api/rest.py`, `agent/main.py:231-324`.
-- Metrics: [metrics-catalog.md](metrics-catalog.md). Planned changes: [plan.md](../1-overview/plan.md), round R1.
+- Metrics: [metrics-catalog.md](metrics-catalog.md). Planned version 1 of this API: [telemetry-contract.md](telemetry-contract.md), section 6. Round: [plan.md](../1-overview/plan.md), R1b.
