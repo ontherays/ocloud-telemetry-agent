@@ -1,0 +1,5 @@
+t_utc,t_offset_s,elapsed_s,cpu,isolated,idle_total_s,idle_busy_pct,idle_stale,ps_busy_pct,ps_user,ps_system,ps_irq,ps_softirq,ps_iowait,ps_steal
+2026-01-01T00:00:01Z,1.1235,1.00012,0,False,0.9,10.0,False,10.5,10.5,0.0,0.1,0.2,0.0,0.0
+2026-01-01T00:00:01Z,1.1235,1.00012,3,True,0.99,,True,0.0,0.0,0.0,0.1,0.2,0.0,0.0
+2026-01-01T00:00:02Z,2.1235,1.00012,0,False,0.9,10.0,False,10.5,10.5,0.0,0.1,0.2,0.0,0.0
+2026-01-01T00:00:02Z,2.1235,1.00012,3,True,0.99,,True,0.0,0.0,0.0,0.1,0.2,0.0,0.0

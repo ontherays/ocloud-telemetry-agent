@@ -9,6 +9,7 @@ making measurement overhead grow with run length). Open once, append, flush.
 """
 import csv
 import os
+import threading
 
 SCHEMAS = {
     "cores": ["t_utc", "t_offset_s", "elapsed_s", "cpu", "isolated",
@@ -44,6 +45,8 @@ class FileSink:
         self.dir = run_dir
         self._fh = {}
         self._w = {}
+        self._lock = threading.Lock()   # each sampling thread writes
+        self._closed = False
 
     def _writer(self, table):
         if table in self._w:
@@ -73,16 +76,21 @@ class FileSink:
     def write(self, table, rows):
         if not rows:
             return
-        w = self._writer(table)
-        for r in rows:
-            w.writerow(r)
-        self._fh[table].flush()
+        with self._lock:
+            if self._closed:
+                return          # a late row never opens a file again
+            w = self._writer(table)
+            for r in rows:
+                w.writerow(r)
+            self._fh[table].flush()
 
     def close(self):
-        for fh in self._fh.values():
-            try:
-                fh.close()
-            except OSError:
-                pass
-        self._fh.clear()
-        self._w.clear()
+        with self._lock:
+            self._closed = True
+            for fh in self._fh.values():
+                try:
+                    fh.close()
+                except OSError:
+                    pass
+            self._fh.clear()
+            self._w.clear()

@@ -74,12 +74,8 @@ class Run:
         summary.json at all. The capture script printed 'n/a' for it and averaged
         the remaining two runs, so replication silently fell from 3 to 2.
 
-        The check is STRUCTURAL, never statistical. Sample count cannot be
-        predicted from window/interval: on the same 30 s window OCUDU produces 6
-        samples and OAI 29, because perf and uncore serialise inside the sample
-        loop. Asserting window/interval here would fail every OCUDU run. So:
-        required tables must exist and hold data, and the run must clear a small
-        absolute sample floor.
+        The check is STRUCTURAL, never statistical: required tables must exist
+        and hold data, and the run must clear a small absolute sample floor.
         """
         tables, reasons = {}, []
         for name, req in [(t, True) for t in required] + [(t, False) for t in optional]:
@@ -112,8 +108,7 @@ class Run:
             "n_samples": self.n_samples,
             "min_samples": min_samples,
             "duration_s": round(dur, 3),
-            # recorded, never asserted: makes the 6-vs-29 asymmetry visible in
-            # every run instead of only in a cross-campaign scan.
+            # recorded, never asserted
             "samples_per_s": round(self.n_samples / dur, 3) if dur > 0 else None,
         }
 

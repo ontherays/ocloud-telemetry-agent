@@ -1,0 +1,336 @@
+[
+ {
+  "t_utc": "2026-01-01T00:00:01Z",
+  "t_offset_s": 1.12345,
+  "elapsed_s": 1.00012,
+  "data": {
+   "cpuidle": {
+    "cores": [
+     {
+      "cpu": 0,
+      "isolated": false,
+      "idle_s": {
+       "POLL": 0.0,
+       "C1": 0.9
+      },
+      "idle_total_s": 0.9,
+      "busy_pct": 10.0,
+      "stale": false
+     },
+     {
+      "cpu": 3,
+      "isolated": true,
+      "idle_s": {
+       "POLL": 0.0,
+       "C1": 0.99
+      },
+      "idle_total_s": 0.99,
+      "busy_pct": null,
+      "stale": true
+     }
+    ]
+   },
+   "procstat": {
+    "cores": [
+     {
+      "cpu": 0,
+      "busy_pct": 10.5,
+      "user": 10.5,
+      "nice": 0.0,
+      "system": 0.0,
+      "idle": 89.5,
+      "iowait": 0.0,
+      "irq": 0.1,
+      "softirq": 0.2,
+      "steal": 0.0
+     },
+     {
+      "cpu": 3,
+      "busy_pct": 0.0,
+      "user": 0.0,
+      "nice": 0.0,
+      "system": 0.0,
+      "idle": 100.0,
+      "iowait": 0.0,
+      "irq": 0.1,
+      "softirq": 0.2,
+      "steal": 0.0
+     }
+    ]
+   },
+   "rapl": {
+    "domains": [
+     {
+      "domain": "intel-rapl:0",
+      "name": "package-0",
+      "socket": 0,
+      "joules": 10.5,
+      "watts": 10.4987,
+      "wrapped": false
+     },
+     {
+      "domain": "intel-rapl:1:0",
+      "name": "dram",
+      "socket": 1,
+      "joules": 1.25,
+      "watts": 1.2498,
+      "wrapped": false
+     }
+    ]
+   },
+   "threads": {
+    "clk_tck": 100,
+    "threads": [
+     {
+      "role": "gnb",
+      "pid": 100,
+      "tid": 101,
+      "comm": "ru, timing",
+      "cpu_pct": 35.5,
+      "last_cpu": 3,
+      "socket": 1,
+      "migrated": false,
+      "allowed": "3,5-7",
+      "delta_ticks": 35
+     }
+    ],
+    "by_role": [
+     {
+      "role": "gnb",
+      "socket": 1,
+      "n_threads": 1,
+      "n_procs": 1,
+      "cpu_pct": 35.5,
+      "restarted": false
+     }
+    ]
+   },
+   "redfish": {
+    "avg_watts": 200.0,
+    "joules": 200.024
+   },
+   "cpufreq": {
+    "cores": [
+     {
+      "cpu": 0,
+      "cur_freq_mhz": 2900.0
+     }
+    ],
+    "thermal": [
+     {
+      "zone": "thermal_zone0",
+      "type": "x86_pkg_temp",
+      "temp_c": 45.0
+     }
+    ],
+    "pkg_temp_c_max": 45.0
+   },
+   "perf": {
+    "window_s": 1.0,
+    "ipc": 0.61,
+    "mpki": 1.5,
+    "raw": {
+     "instructions": 6100.0,
+     "cycles": 10000.0,
+     "cache-misses": 9.0,
+     "context-switches": 4.0,
+     "cpu-migrations": 0.0
+    }
+   },
+   "uncore": {
+    "window_s": 1.0,
+    "freq": {
+     "aperf": 9.0,
+     "mperf": 10.0,
+     "tsc": 11.0,
+     "delivered_ratio": 0.9
+    },
+    "cstate": {
+     "c1_residency": 5.0,
+     "c6_residency": 0.0
+    },
+    "mem_bw": {
+     "per_socket": {
+      "0": {
+       "read_mib": 1.5,
+       "write_mib": 0.5,
+       "total_mib": 2.0
+      },
+      "1": {
+       "read_mib": null,
+       "write_mib": 2.5,
+       "total_mib": 2.5
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "t_utc": "2026-01-01T00:00:02Z",
+  "t_offset_s": 2.12345,
+  "elapsed_s": 1.00012,
+  "data": {
+   "cpuidle": {
+    "cores": [
+     {
+      "cpu": 0,
+      "isolated": false,
+      "idle_s": {
+       "POLL": 0.0,
+       "C1": 0.9
+      },
+      "idle_total_s": 0.9,
+      "busy_pct": 10.0,
+      "stale": false
+     },
+     {
+      "cpu": 3,
+      "isolated": true,
+      "idle_s": {
+       "POLL": 0.0,
+       "C1": 0.99
+      },
+      "idle_total_s": 0.99,
+      "busy_pct": null,
+      "stale": true
+     }
+    ]
+   },
+   "procstat": {
+    "cores": [
+     {
+      "cpu": 0,
+      "busy_pct": 10.5,
+      "user": 10.5,
+      "nice": 0.0,
+      "system": 0.0,
+      "idle": 89.5,
+      "iowait": 0.0,
+      "irq": 0.1,
+      "softirq": 0.2,
+      "steal": 0.0
+     },
+     {
+      "cpu": 3,
+      "busy_pct": 0.0,
+      "user": 0.0,
+      "nice": 0.0,
+      "system": 0.0,
+      "idle": 100.0,
+      "iowait": 0.0,
+      "irq": 0.1,
+      "softirq": 0.2,
+      "steal": 0.0
+     }
+    ]
+   },
+   "rapl": {
+    "domains": [
+     {
+      "domain": "intel-rapl:0",
+      "name": "package-0",
+      "socket": 0,
+      "joules": 21.0,
+      "watts": 10.4987,
+      "wrapped": false
+     },
+     {
+      "domain": "intel-rapl:1:0",
+      "name": "dram",
+      "socket": 1,
+      "joules": 1.25,
+      "watts": 1.2498,
+      "wrapped": true
+     }
+    ]
+   },
+   "threads": {
+    "clk_tck": 100,
+    "threads": [
+     {
+      "role": "gnb",
+      "pid": 100,
+      "tid": 101,
+      "comm": "ru, timing",
+      "cpu_pct": 35.5,
+      "last_cpu": 3,
+      "socket": 1,
+      "migrated": false,
+      "allowed": "3,5-7",
+      "delta_ticks": 35
+     }
+    ],
+    "by_role": [
+     {
+      "role": "gnb",
+      "socket": 1,
+      "n_threads": 1,
+      "n_procs": 1,
+      "cpu_pct": 35.5,
+      "restarted": false
+     }
+    ]
+   },
+   "redfish": {
+    "avg_watts": 200.0,
+    "joules": 200.024
+   },
+   "cpufreq": {
+    "cores": [
+     {
+      "cpu": 0,
+      "cur_freq_mhz": 2900.0
+     }
+    ],
+    "thermal": [
+     {
+      "zone": "thermal_zone0",
+      "type": "x86_pkg_temp",
+      "temp_c": 45.0
+     }
+    ],
+    "pkg_temp_c_max": 45.0
+   },
+   "perf": {
+    "window_s": 1.0,
+    "ipc": 0.61,
+    "mpki": 1.5,
+    "raw": {
+     "instructions": 6100.0,
+     "cycles": 10000.0,
+     "cache-misses": 9.0,
+     "context-switches": 4.0,
+     "cpu-migrations": 0.0
+    }
+   },
+   "uncore": {
+    "window_s": 1.0,
+    "freq": {
+     "aperf": 9.0,
+     "mperf": 10.0,
+     "tsc": 11.0,
+     "delivered_ratio": 0.9
+    },
+    "cstate": {
+     "c1_residency": 5.0,
+     "c6_residency": 0.0
+    },
+    "mem_bw": {
+     "per_socket": {
+      "0": {
+       "read_mib": 1.5,
+       "write_mib": 0.5,
+       "total_mib": 2.0
+      },
+      "1": {
+       "read_mib": null,
+       "write_mib": 2.5,
+       "total_mib": 2.5
+      }
+     }
+    }
+   }
+  }
+ }
+]

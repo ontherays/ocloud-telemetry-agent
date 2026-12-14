@@ -1,0 +1,5 @@
+t_utc,t_offset_s,elapsed_s,domain,name,socket,joules,watts,wrapped
+2026-01-01T00:00:01Z,1.1235,1.00012,intel-rapl:0,package-0,0,10.5,10.4987,False
+2026-01-01T00:00:01Z,1.1235,1.00012,intel-rapl:1:0,dram,1,1.25,1.2498,False
+2026-01-01T00:00:02Z,2.1235,1.00012,intel-rapl:0,package-0,0,21.0,10.4987,False
+2026-01-01T00:00:02Z,2.1235,1.00012,intel-rapl:1:0,dram,1,1.25,1.2498,True

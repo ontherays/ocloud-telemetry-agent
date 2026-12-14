@@ -1,0 +1,1 @@
+run-tables/*.csv -text whitespace=cr-at-eol
