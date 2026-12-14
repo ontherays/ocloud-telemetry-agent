@@ -39,7 +39,7 @@ flowchart LR
 | Part | State | Runs on | Managed by |
 |---|---|---|---|
 | Collector agent (`agent/`) | In use | joule, as the systemd service `ocloud-telemetry-agent.service`: see [host-service.md](../3-operations/host-service.md) | systemd on joule |
-| DaemonSet (`deploy/`) | Manifests only, not deployed | nowhere | - |
+| DaemonSet (`deploy/`) | Ready, not deployed (TD58): see [deploy-daemonset.md](../3-operations/deploy-daemonset.md) | nowhere | - |
 | Run files | In use | joule, on a host path | Agent |
 | Capture scripts (`scripts/`, `tools/`) | In use | joule | Operator |
 | Viewer (`toolview/`) and loader (`analysis/`) | In use | joule or any host with the run files | Operator |
@@ -132,7 +132,7 @@ The F1 bridge of the OCUDU split is kernel forwarding, not a process. Its cost a
 | `/proc` must show the host processes. | The host service sees them directly. A pod needs `hostPID`. | TD19 |
 | RAPL is local to a host. | One agent runs on each gNB node. | TD4 |
 
-The agent in use does not follow TD7 yet: perf and uncore are on (TB40), which is the default (`agent/config.py:40-48`).
+The agent that runs on joule does not follow TD7 yet: perf and uncore are always on there (TB40). The new agent uses them only in a run that asks for them.
 
 ## 7. Limitations
 
@@ -155,4 +155,4 @@ It complements this agent: it measures the traffic, and this agent measures the 
 
 - Workflows: [workflows.md](workflows.md). Deployment: [deployment-plan.md](deployment-plan.md). Metrics: [metrics-catalog.md](../2-interfaces/metrics-catalog.md).
 - Specifications: [standards.md](standards.md).
-- Code: `agent/main.py:59-109` (collectors), `agent/roles.py`, `influxDB/influx.py`, `deploy/daemonset.yaml`.
+- Code: `agent/service.py`, `agent/roles.py`, `influxDB/influx.py`, `deploy/`.

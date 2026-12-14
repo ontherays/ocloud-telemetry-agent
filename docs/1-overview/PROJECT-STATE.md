@@ -1,13 +1,13 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-14, after round R0 (merged) and the contract round R1a (merged). The design of R1b is in review. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-14, after the rounds R0 and R1a (merged). Branch 1 of R1b is built and waits for the merge and the deployment. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
 ## 1. Summary
 
-The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule as a systemd service. It writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB. No O2 interface and no Prometheus endpoint exist yet.
+The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule as a systemd service with older code. A new version is ready as a DaemonSet: it keeps 6 h of energy data in memory and answers window queries. The agent writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB. No O2 interface and no Prometheus endpoint exist yet.
 
 ## 2. Repository state
 
@@ -15,10 +15,10 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 |---|---|---|
 | `main`, `origin/main` | `fb6f44c`, with all R1a work | V |
 | `bmwlab/main` | `5c5976a`, a merge of `main` into the lab branch. It still removes the sideloader comparison. | V |
-| Branch `window-query-and-catalog` | From `main`. It holds the R1b decisions and the module design. In review. | V |
-| Agent version | 0.1.0 (`pyproject.toml:3`) | V |
+| Branch `window-query-and-catalog` | From `main`. It holds the new agent, its tests, the image, the manifests and the documents. Not merged. | V |
+| Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
-| Tests | `python3 -m tests.test_correctness` passes. `tools/test_classify.sh`: 7 pass. | V |
+| Tests | `python3 -m tests.test_correctness` passes, and 61 unit tests pass, on Python 3.12 and 3.9.25. `tools/test_classify.sh`: 7 pass. | V |
 
 ## 3. Components
 
@@ -28,11 +28,12 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Role model (`GNB_ROLES`) and role CPU per socket | In the code, tested with recorded process names | gNB node | V |
 | Role model on a deployed split gNB | Not run by 2026-09-04 | - | R |
 | Run folder, manifest, completeness check | In the code | gNB node | V |
-| Agent service `ocloud-telemetry-agent.service` | Running. perf and uncore are on, threads is skipped, health is `false`. | joule | L |
-| REST API, port 5010 | In use, no authentication. The ETHOS host reaches it. | joule | L |
+| Old agent service `ocloud-telemetry-agent.service` | Running, code of commit `05da550`. perf and uncore are on, threads is skipped, health is `false`. | joule | L |
+| REST API of the old agent, port 5010 | In use, no authentication. The ETHOS host reaches it. | joule | L |
+| New agent: RAPL loop, `/window`, `/catalog`, chosen measurements, token check | Built and tested on the KVM. Not deployed. | - | V |
 | Newest run folders | 2026-08-27 | joule | L |
 | `once` mode | In the code | gNB node | V |
-| DaemonSet in namespace `ocloud-telemetry` | Manifests exist. Not deployed. | - | L |
+| DaemonSet in namespace `ocloud-telemetry` | Image built on the KVM, manifests rendered. Not pushed, not deployed. | - | V |
 | Capture scripts | Monolithic conditions only | joule | V |
 | Run viewer (`toolview/`), pandas loader (`analysis/`) | In the code | any host with run files | V |
 | InfluxDB shipper `ocloud-shipper.service` | Running | galileo | L |
@@ -80,8 +81,9 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 
 | Unknown | Tracked in |
 |---|---|
-| Exact difference between the code on joule and this repository | tracker, section 3 |
-| VF index and PTP domain of kepler | tracker, section 3 |
+| RAPL, perf and the CPU placement of the pod on joule | tracker, section 3 |
+| PTP offset in the pod | TB45 |
+| VF index, PTP domain and gNB configuration path of kepler | tracker, section 3 |
 | Unit and file names of the shipper on galileo | tracker, section 3 |
 | O2ims specification version for the adapter | TD10 in [design.md](design.md) |
 
@@ -93,6 +95,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-14 | R0 follow-up: the lab guide improvements of 2026-11-19 moved into the operations documents. `NOTICE` added. |
 | 2026-12-14 | R1a: telemetry contract version 1, condition vocabulary and measurement IDs written. Live state of joule, galileo, StarlingX and kepler recorded. |
 | 2026-12-14 | R1b: TD54, TD56, TD57, TD59 and TD60 agreed. Module design written. Settings of the agent service on joule recorded. |
+| 2026-12-14 | R1b branch 1: new agent, tests, image and DaemonSet built (TD58 agreed). The code on joule is commit `05da550` with one changed default. Next step: Ravi merges and deploys. |
 
 ## 9. References
 

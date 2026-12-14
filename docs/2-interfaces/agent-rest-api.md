@@ -1,79 +1,135 @@
 # Agent REST API
 
 **Purpose:** the routes of the agent in `serve` mode.
-**Status:** current on 2026-12-14, from `agent/api/rest.py`. Lab use only.
+**Status:** version 1, 2026-12-14, from `agent/api/server.py`. It is tested on the KVM, but not deployed. Until the update, joule runs the older agent, which has no `/catalog`, no `/window` and no token check.
+
+The meaning of the values and flags is in [telemetry-contract.md](telemetry-contract.md), sections 3 and 6.
 
 ## 1. Access
 
 | Item | Value |
 |---|---|
-| Port | `API_PORT`, default 5010. On joule the agent service owns this port (Ravi, 2026-12-14). |
+| Port | `API_PORT`, default 5010 |
 | Address | `API_HOST`, default all interfaces |
-| Transport | HTTP, no TLS |
-| Authentication | **None.** Every host that reaches the port can start and stop a run. A start writes files on the host (TB11). |
-| Dependency | Flask. The `once` mode does not need it. |
+| Transport | HTTP, no TLS. Only for the closed lab network (TD57). |
+| Authentication | Header `Authorization: Bearer <agent-token>` on every route except `/healthz`. A wrong or missing token gives 401. |
+| Switch | `AUTH_REQUIRED`, default true. On joule it is false until ETHOS sends the token (TB43). |
+| Dependency | Python standard library only |
+
+If the token is required and its file is missing or empty, the agent does not start.
 
 ## 2. Routes
 
-| Method and path | Request body | Success | Error |
+| Method and path | Request | Success | Error |
 |---|---|---|---|
-| `GET /healthz` | - | 200 `{ok, ts}` | - |
-| `GET /experiment/status` | - | 200, section 3 | - |
-| `POST /experiment/start` | `{"label": "...", "meta": {...}}`, both optional | 201 `{run_id, dir, gnb_config_archived}` | 409 `{error}` if a run is active |
-| `POST /experiment/stop` | - | 200 with the content of `summary.json` | 409 `{error}` if no run is active |
-| `GET /health` | - | 200, section 4 | 404 `{error}` if health is off |
-| `GET /snapshot` | - | 200 with one sample. The call takes about 6 s (TB21). | - |
+| `GET /healthz` | - | 200 `{ok, ts, version, node, uptime_s, auth_required}` | - |
+| `GET /catalog` | - | 200, section 3 | - |
+| `GET /window` | Query: `from`, `to` (Unix seconds), `measurements` (IDs with commas) | 200, section 4 | 410 `{error, oldest}`, 422 `{error}` |
+| `POST /experiment/start` | `{"label": "...", "meta": {...}, "measurements": [...]}`, all optional | 201 `{run_id, dir, gnb_config_archived, measurements}` | 400, 409, 422 `{error}` |
+| `POST /experiment/stop` | - | 200 with the content of `summary.json` | 409 if no run is active |
+| `GET /experiment/status` | - | 200, section 6 | - |
+| `GET /health` | - | 200, section 7 | 404 if health is off |
 
-If `label` is missing, the agent uses `run`. The agent stores `meta` without change in `manifest.json`.
+An unknown path gives 404. A wrong method gives 405. A request body of more than 64 KiB gives 413.
 
-## 3. Fields of the status response
+## 3. Catalog
+
+| Field | Meaning |
+|---|---|
+| `contract_version`, `node`, `clock_source` | 1, the node name, and the setting `CLOCK_SOURCE` |
+| `measurements[]` | `id`, `group`, `unit`, `scope`, `mode`, `window_query`, `available`, `reason` |
+
+`available` is the state now. `reason` says why an ID is not available. The IDs are in [metrics-catalog.md](metrics-catalog.md), section 8.
+
+## 4. Window
+
+| Field | Meaning |
+|---|---|
+| `from`, `to`, `duration_s` | The window of the request |
+| `energy[]` | `id`, `socket`, `domain`, `energy_j`, `mean_w` |
+| `samples`, `coverage` | Number of energy samples, and the covered share of the window |
+| `roles[]`, `role_coverage` | `id`, `role`, `socket`, `cpu_pct`, and the covered share |
+| `quality[]` | `low_coverage`, `low_role_coverage`, `short_window`, `clock_step`, `role_changed`, `role_missing`, `detailed_active` |
+
+`energy_j` is the energy of the covered time. `mean_w` is `energy_j` divided by the covered time.
+
+| Error | Cause |
+|---|---|
+| 410 | `from` is before the oldest sample. `oldest` gives its time. |
+| 422 | `to` is not after `from`, or is more than one interval in the future. Or an ID is missing, unknown, unavailable or has no window query. |
+
+If `to` is the present time, the call waits for the next sample.
+
+## 5. Start of a run
+
+- Without `measurements`, the run gets every light ID that the node can give. perf and uncore stay off.
+- With `measurements`, the run writes the tables of these IDs. It always writes `power.csv` and `cores.csv`, because the completeness check needs them.
+- If `label` is missing, the agent uses `run`. It stores `meta` without change in `manifest.json`.
+- The manifest records the IDs, the collectors that ran and the version of the agent.
+
+| Error | Cause |
+|---|---|
+| 400 | The body is not valid |
+| 409 | A run is active. Or a detailed ID is refused, because the gNB uses the PMU or its stack is unknown. |
+| 422 | An ID is unknown or not available on this node |
+
+If an OAI gNB starts in a detailed run, the agent stops perf and uncore. The run continues, and `detailed_stopped` in the summary gives the reason.
+
+## 6. Status
 
 | Field | Meaning |
 |---|---|
 | `active` | A run is in progress |
-| `run_id`, `label`, `offset_s`, `n_samples` | Values of the active run |
-| `collectors`, `skipped` | Active collectors, and skipped collectors with the reason |
+| `run_id`, `label`, `offset_s`, `n_samples`, `measurements` | Values of the active run. `n_samples` counts the energy samples. |
+| `collectors` | Collectors that sample now. perf and uncore are in this list only in a run that uses them. |
+| `skipped` | Collectors that are off or not available, with the reason |
 | `roles` | `resolved`, `missing`, `complete`, `churn`, `deployment` |
 | `health` | `true`, `false`, or `null` if health is off |
 
-## 4. Fields of the health response
+## 7. Health
 
 | Field | Meaning |
 |---|---|
 | `ts_utc`, `ok`, `issues` | Time, overall verdict, list of faults |
-| `ptp`, `time_offset`, `iptables`, `route`, `nic_vf` | One object per check |
+| `ptp`, `time_offset`, `iptables`, `route`, `nic_vf` | One object for each check |
 | `drift` | Change of firewall or routes since the first check |
 
 Possible `issues`: `ptp_out_of_sync`, `ptp4l_down`, `phc2sys_down`, `utc_offset_wrong`, `iptables_changed`, `route_changed`, `fh_link_down`, `vf_tx_drops`.
 
-The result is cached for `HEALTH_INTERVAL` (120 s). Health never stops a run.
+A check without its settings is skipped. If `ptp4l` gives no answer, `sync_ok` is `null`: the state is unknown, and it is not a fault. The result is cached for `HEALTH_INTERVAL` (120 s). Health never stops a run.
 
-## 5. Example
+## 8. Example
+
+Set the address and the header once. The token stays in the file:
 
 ```bash
-curl -X POST localhost:5010/experiment/start -H 'Content-Type: application/json' \
-     -d '{"label":"D-ocudu-iperf-test","meta":{"stack":"ocudu","condition":"D"}}'
-# {"dir": "<run folder>", "gnb_config_archived": true, "run_id": "<run_id>"}
+AGENT=http://<node-address>:5010
+# (no output)
 ```
 
 ```bash
-curl localhost:5010/experiment/status
-# {"active": true, "run_id": "<run_id>", ...}
+curl -s $AGENT/healthz
+# {"ok": true, "ts": <unix s>, "version": "<commit>", "node": "joule", ...}
 ```
 
 ```bash
-curl -X POST localhost:5010/experiment/stop
-# {"run_id": "<run_id>", "n_samples": <n>, ...}
+NOW=$(date +%s); curl -s -H "Authorization: Bearer $(cat <token-file>)" "$AGENT/window?from=$((NOW-60))&to=$NOW&measurements=energy.package,cpu.role_socket"
+# {"contract_version": 1, "node": "joule", "energy": [...], "coverage": 1.0, "quality": [], ...}
 ```
 
 ```bash
-curl localhost:5010/health
-# {"ok": true, "issues": [], ...}
+curl -s -H "Authorization: Bearer $(cat <token-file>)" -X POST $AGENT/experiment/start -d '{"label": "test", "meta": {"stack": "OCUDU"}}'
+# {"run_id": "<run_id>", "dir": "<run folder>", "gnb_config_archived": true, "measurements": [...]}
 ```
 
-The commands come from the older README. They were not run in this docs round. The expected output comes from the code.
+```bash
+curl -s -H "Authorization: Bearer $(cat <token-file>)" -X POST $AGENT/experiment/stop
+# {..., "run_id": "<run_id>", "n_samples": <n>, ...}
+```
 
-## 6. References
+The expected output comes from the code and from tests on the KVM, not from joule.
 
-- Code: `agent/api/rest.py`, `agent/main.py:231-324`.
-- Metrics: [metrics-catalog.md](metrics-catalog.md). Planned version 1 of this API: [telemetry-contract.md](telemetry-contract.md), section 6. Round: [plan.md](../1-overview/plan.md), R1b.
+## 9. References
+
+- Code: `agent/api/server.py`, `agent/api/auth.py`, `agent/service.py`, `agent/window.py`. Tests: `tests/test_api.py`.
+- Decisions TD50 to TD57 in [design.md](../1-overview/design.md). Modules: [agent-module-design.md](../1-overview/agent-module-design.md).

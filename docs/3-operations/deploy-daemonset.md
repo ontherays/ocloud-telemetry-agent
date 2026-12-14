@@ -1,115 +1,313 @@
-# DaemonSet manifests (not in use)
+# Agent as a DaemonSet
 
-**Purpose:** install, use and remove the agent on joule with Kustomize.
-**Status:** not in use. The manifests in `deploy/` exist, but the DaemonSet is not deployed (Ravi, 2026-12-14). The agent in use is the host service in [host-service.md](host-service.md). The manifests stay as the starting point for R2. The commands come from the older README and were not run in this docs round. Each block holds one command. A `# run from:` line gives the working folder. The lines after the command show the expected output. It comes from the code or from the normal output of the tool, not from a captured run.
+**Purpose:** install, check, roll back and configure the agent on joule and kepler (TD58).
+**Status:** prepared on 2026-12-14, **not deployed yet**. The image was built and tested on the KVM. The manifests were rendered, but no cluster received them. Ravi runs all steps. The lines after a command show the expected output, not a captured one.
 
-The target deployment is in [deployment-plan.md](../1-overview/deployment-plan.md).
+Addresses and names are in [lab-parameters.md](lab-parameters.md). The agent that is in use until step 4 is in [host-service.md](host-service.md).
 
-## 1. Content of the manifest
+## 1. Content
 
-| Object | Content |
+| File | Content |
 |---|---|
-| Namespace | `ocloud-telemetry`, pod security level `privileged` |
-| DaemonSet | One pod, fixed to joule by host name. It tolerates every taint. |
-| Service | ClusterIP, port 5010 |
-| RBAC | Read access to pods and nodes. The code does not use it yet. |
+| `deploy/base/namespace.yaml` | Namespace `ocloud-telemetry`, pod security level `privileged` |
+| `deploy/base/nodes.yaml` | ConfigMap with one settings file for each node |
+| `deploy/base/daemonset.yaml` | The DaemonSet, port 5010 |
+| `deploy/trial/` | The same DaemonSet on port 5011, to run beside the old agent |
+| `Dockerfile` | `python:3.9-slim` with perf, `pmc`, `ip` and `pgrep` |
 
-| Setting | Value | Reason |
-|---|---|---|
-| `hostPID` | true | `/proc` shows the host processes |
-| `runAsUser` | 0 | `energy_uj` is readable only by root (CVE-2020-8694) |
-| `SYS_PTRACE` | added | Read the threads of other processes |
-| `PERFMON` | added | Use perf when `perf_event_paranoid` is 2 |
-| `SYS_ADMIN` | added | Some perf event classes |
-| `/sys` | read-only | RAPL, cpuidle, topology |
-| `/mnt/debugging-logs` | read-write | Run files |
-| CPU and memory | request 100m and 128 Mi, limit 500m and 512 Mi | - |
-| Liveness | TCP connect inside the pod | A second network interface can break an HTTP probe |
+| Setting of the pod | Reason |
+|---|---|
+| `nodeSelector` `ocloud-telemetry=enabled` | Only labelled nodes get an agent |
+| `hostNetwork` | ETHOS uses the address of the node, as today |
+| `hostPID` | `/proc` shows the gNB processes |
+| User 0 | Only root can read `energy_uj` |
+| Capabilities: only `PERFMON` | perf with `perf_event_paranoid` 2. `/proc` needs no capability (tested on the KVM, 2026-12-14). |
+| Host `/sys` at `/host/sys`, read-only | A container runtime can hide the powercap folder of the pod's own `/sys` (assumed) |
+| `/mnt/debugging-logs` read-only, `runs` in it read-write | gNB configuration and run files |
+| `/var/run/ptp4l-ptp-fh`, only this socket | Health check of PTP |
+| No service account token | The agent does not use the Kubernetes API |
+| Label `app.starlingx.io/component: platform` | Run on platform CPUs (TD7, effect assumed) |
 
-Redfish is off in the manifest, because joule has no route to its BMC.
+## 2. Install on joule
 
-## 2. Before you start
-
-- Make sure that you have `kubectl` access to the cluster, with the right to create a namespace and a ClusterRole.
-- Do not install the DaemonSet while the host service runs. Both start an agent on joule.
-- Make sure that the image is in the registry. The name is in [lab-parameters.md](lab-parameters.md).
-- The API has no authentication (TB11). Use it only in the lab network.
-- Start the gNB before the agent. If no gNB runs at that time, the agent records no threads and no roles (TB2).
-
-## 3. Install
-
-1. Apply the manifests.
-
-   ```bash
-   # run from: ~/ocloud-telemetry-agent
-   kubectl apply -k deploy/
-   # namespace/ocloud-telemetry created
-   # ...
-   # daemonset.apps/ocloud-telemetry-agent created
-   ```
-
-2. Check that the pod runs.
-
-   ```bash
-   kubectl -n ocloud-telemetry get pods -o wide
-   # NAME                           READY   STATUS    ...   NODE
-   # ocloud-telemetry-agent-<id>    1/1     Running   ...   joule
-   ```
-
-3. Read the log. It lists the active and the skipped collectors.
-
-   ```bash
-   kubectl -n ocloud-telemetry logs daemonset/ocloud-telemetry-agent
-   # [<time>] collector <name> SKIPPED: <reason>
-   # [<time>] collectors active: <names>
-   # serving on 0.0.0.0:5010
-   ```
-
-## 4. Start and stop a run
-
-Use the REST API: see [agent-rest-api.md](../2-interfaces/agent-rest-api.md), section 5. The Service is reachable only inside the cluster.
-
-## 5. Change a setting
-
-1. Change the environment value in `deploy/daemonset.yaml`.
-2. Apply the manifests again.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `SAMPLE_INTERVAL` | 1.0 | Seconds between two readings |
-| `RUNS_DIR` | `/mnt/debugging-logs/runs` | Output folder |
-| `NODE_NAME` | empty | Node name in the manifest |
-| `GNB_COMM` | `gnb,nr-softmodem` | Process names of a monolithic gNB |
-| `GNB_ROLES` | empty | Roles of a split gNB: see [run-a-measurement.md](run-a-measurement.md), section 5 |
-| `ROLE_REFRESH_S` | 5 | Seconds between two searches for role processes |
-| `MIN_SAMPLES` | 3 | Minimum samples of a complete run |
-| `GNB_CONFIG_PATH` | `/mnt/gnb-runtime/gnb-config.yml` | Configuration file to archive (TB7) |
-| `ENABLE_PERF`, `ENABLE_UNCORE` | true | PMU collectors |
-| `PERF_WINDOW`, `UNCORE_WINDOW` | 1 | Seconds per PMU window |
-| `UNCORE_PROBE` | false | UPI and AVX-512 counters |
-| `ENABLE_THREADS`, `ENABLE_CPUFREQ`, `ENABLE_NUMA`, `ENABLE_HEALTH` | true | Other collectors |
-| `THREAD_MIN_PCT` | 0 | Hide threads below this CPU share |
-| `WATCH_PCI` | `0000:ca:01.3` | PCI device for the NUMA check |
-| `HEALTH_INTERVAL` | 120 | Seconds between two health checks |
-| `PTP_DOMAIN`, `PTP_SOCK`, `PTP_GM_IDENTITY`, `FH_IFACE`, `FH_VF` | joule values | Health targets |
-| `REDFISH_URL`, `REDFISH_USER`, `REDFISH_PASSWORD`, `REDFISH_CHASSIS` | empty, chassis 1 | Redfish on a node that reaches its BMC |
-| `API_HOST`, `API_PORT` | 0.0.0.0, 5010 | REST API |
-
-## 6. Remove
+### Step 1: image and manifests (KVM)
 
 ```bash
-# run from: ~/ocloud-telemetry-agent
-kubectl delete -k deploy/
-# namespace "ocloud-telemetry" deleted
+# run from: ~/ocloud-telemetry-agent, on main after the merge
+git status --short
+# (no output: the image then holds only committed code)
+```
+
+```bash
+TAG=$(git rev-parse --short HEAD); IMAGE=bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent; echo $TAG
+# <commit>
+```
+
+```bash
+docker build --build-arg VERSION=$TAG -t $IMAGE:$TAG .
+# ... naming to bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:<commit>
+```
+
+```bash
+docker login bmw.ece.ntust.edu.tw
+# Login Succeeded
+```
+
+```bash
+docker push $IMAGE:$TAG
+# <commit>: digest: sha256:...
+```
+
+Write the trial manifest and the final manifest with this tag:
+
+```bash
+for v in trial base; do docker run --rm -v "$PWD/deploy":/d:ro registry.k8s.io/kustomize/kustomize:v5.4.3 build /d/$v | sed "s/IMAGE_TAG/$TAG/" > ~/agent-$v.yaml; done; grep image: ~/agent-*.yaml
+# two lines, both with the tag <commit>
+```
+
+Make the token. This command does not print it:
+
+```bash
+(umask 077; openssl rand -hex 32 > ~/.ocloud-agent-token); wc -c ~/.ocloud-agent-token
+# 65 /home/<user>/.ocloud-agent-token
+```
+
+```bash
+scp ~/agent-trial.yaml ~/agent-base.yaml ~/.ocloud-agent-token <user>@<controller>:
+# three files copied
+```
+
+### Step 2: checks on the node (joule)
+
+The pod has no right to pass file permissions, so root must own these paths or they must be open to all.
+
+```bash
+stat -c '%U %a %n' /mnt/debugging-logs /mnt/debugging-logs/runs /mnt/debugging-logs/gnb-config.yml
+# root 755 /mnt/debugging-logs/runs (runs: owner root, or mode 777)
+```
+
+If another user owns `runs` and others cannot write there, stop. The pod then needs the capability `DAC_OVERRIDE`.
+
+```bash
+ls -l /var/run/ptp4l-ptp-fh
+# srw-rw---- ... /var/run/ptp4l-ptp-fh (a socket: without it, the pod does not start)
+```
+
+### Step 3: trial on port 5011 (controller)
+
+No node has the label yet, so the first command starts no pod.
+
+```bash
+kubectl apply -f agent-trial.yaml
+# namespace/ocloud-telemetry created
+# configmap/ocloud-telemetry-nodes created
+# daemonset.apps/ocloud-telemetry-agent created
+```
+
+Find a namespace that has the pull secret. The command shows names only:
+
+```bash
+kubectl get secret -A --field-selector metadata.name=regcred
+# <namespace>   regcred   kubernetes.io/dockerconfigjson   1   <age>
+```
+
+Copy the pull secret. The command does not print its content:
+
+```bash
+kubectl -n <namespace> get secret regcred -o yaml | sed -e 's/^  namespace: .*/  namespace: ocloud-telemetry/' -e '/^  uid:/d' -e '/^  resourceVersion:/d' -e '/^  creationTimestamp:/d' | kubectl apply -f -
+# secret/regcred created
+```
+
+Create the token Secret, then delete the copy of the token on the controller:
+
+```bash
+kubectl -n ocloud-telemetry create secret generic ocloud-telemetry-token --from-file=token=$HOME/.ocloud-agent-token && shred -u ~/.ocloud-agent-token
+# secret/ocloud-telemetry-token created
+```
+
+```bash
+kubectl label node joule ocloud-telemetry=enabled
+# node/joule labeled
+```
+
+```bash
+kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
+# daemon set "ocloud-telemetry-agent" successfully rolled out
+```
+
+```bash
+kubectl -n ocloud-telemetry logs ds/ocloud-telemetry-agent
+# ... version <commit>, node joule, sampling: rapl, threads
+# ... serving on 0.0.0.0:5011
+```
+
+The log must not contain `collector rapl SKIPPED`.
+
+```bash
+kubectl -n ocloud-telemetry exec ds/ocloud-telemetry-agent -- python3 -c "import os; print(sorted(os.sched_getaffinity(0)))"
+# the platform CPUs. An odd CPU from 3 to 31 means that the label does not pin the pod.
+```
+
+From the KVM:
+
+```bash
+curl -s -m 5 http://<joule-address>:5011/healthz
+# {"ok": true, ..., "version": "<commit>", "node": "joule", ...}
+```
+
+```bash
+curl -s -m 5 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://<joule-address>:5011/catalog | python3 -c 'import json,sys; [print(m["id"], m["available"], m["reason"]) for m in json.load(sys.stdin)["measurements"]]'
+# energy.package True
+# energy.dram True
 # ...
 ```
 
-This command also deletes the namespace. The run files stay on joule.
+If port 5011 does not answer, a firewall of the platform can be the cause (assumed). Then run the two commands on joule with `localhost`.
 
-## 7. Known limits of the container
+If `energy.package` is `False`, stop: remove the label as in section 3, step 1, and report the reason text. The old agent was not touched.
 
-The image has perf and procps, but no `pmc` and no `iptables-save`. The pod has no host network and no `/var/run`. The health result from the pod is therefore incomplete (TB19). The perf version must match the kernel of the node (`Dockerfile:3-5`).
+### Step 4: change to port 5010
 
-## 8. References
+On the KVM, check that the old agent has no active run:
 
-- `deploy/`, `Dockerfile`, `agent/config.py:20-60`.
+```bash
+curl -s -m 10 http://<joule-address>:5010/experiment/status | head -c 40
+# {"active":false, ...
+```
+
+On joule, stop the old agent. This is the only host change. Do not delete or edit the unit file or the code folder.
+
+```bash
+sudo systemctl disable --now ocloud-telemetry-agent
+# Removed /etc/systemd/system/multi-user.target.wants/ocloud-telemetry-agent.service.
+# (no output if the unit was already disabled)
+```
+
+On the controller:
+
+```bash
+kubectl apply -f agent-base.yaml
+# daemonset.apps/ocloud-telemetry-agent configured
+```
+
+```bash
+kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
+# daemon set "ocloud-telemetry-agent" successfully rolled out
+```
+
+### Step 5: final check (KVM)
+
+```bash
+curl -s -m 5 http://<joule-address>:5010/healthz
+# {"ok": true, ..., "version": "<commit>", "node": "joule", ..., "auth_required": false}
+```
+
+## 3. Rollback on joule
+
+1. On the controller, remove the label. The pod stops, and a run in progress gets its summary.
+
+   ```bash
+   kubectl label node joule ocloud-telemetry-
+   # node/joule unlabeled
+   ```
+
+   ```bash
+   kubectl -n ocloud-telemetry get pods -o wide
+   # no pod on joule
+   ```
+
+2. On joule, start the old agent again.
+
+   ```bash
+   sudo systemctl enable --now ocloud-telemetry-agent
+   # (no output, or "Created symlink ...")
+   ```
+
+3. On the KVM, check it. The old agent reports no version.
+
+   ```bash
+   curl -s -m 5 http://<joule-address>:5010/healthz
+   # {"ok":true,"ts":<unix s>}
+   ```
+
+## 4. kepler (separate and optional)
+
+kepler has no agent today (Ravi, 2026-12-14). Do these steps only when joule works.
+
+1. On kepler, check the paths. If one is missing, the pod does not start.
+
+   ```bash
+   ls -ld /mnt/debugging-logs/runs /var/run/ptp4l-ptp-fh
+   # drwx... /mnt/debugging-logs/runs
+   # srw-... /var/run/ptp4l-ptp-fh
+   ```
+
+2. On the controller, set the label.
+
+   ```bash
+   kubectl label node kepler ocloud-telemetry=enabled
+   # node/kepler labeled
+   ```
+
+3. On the KVM, check `http://<kepler-address>:5010/healthz`. It must show `"node": "kepler"`.
+
+The VF index, the PTP domain and the path of the gNB configuration are unknown. Their values are empty, and health is off. The token is required on kepler from the start.
+
+## 5. Change of a setting
+
+Change `deploy/base/nodes.yaml`, write the manifest again as in step 1, and apply it. Then start the pods again, because a pod reads its file only at the start:
+
+```bash
+kubectl -n ocloud-telemetry rollout restart ds/ocloud-telemetry-agent
+# daemonset.apps/ocloud-telemetry-agent restarted
+```
+
+A restart ends the active run and clears the 6 h in memory. Do not restart during a test run.
+
+Order of the sources: process environment, then the file `<NODE_CONFIG_DIR>/<NODE_NAME>.env`, then the default of the code.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NODE_NAME` | host name | Node name in the API and the manifest |
+| `NODE_CONFIG_DIR` | empty | Folder of the settings files |
+| `SAMPLE_INTERVAL` | 1.0 | Seconds between two samples |
+| `RETENTION_S` | 21600 | Seconds of data in memory |
+| `RUNS_DIR` | `/mnt/debugging-logs/runs` | Output folder |
+| `POWERCAP_ROOT` | `/sys/class/powercap` | Folder of the RAPL files |
+| `GNB_COMM` | `gnb,nr-softmodem` | Process names of a monolithic gNB |
+| `GNB_ROLES` | empty | Roles of a split gNB: see [run-a-measurement.md](run-a-measurement.md), section 5 |
+| `ROLE_REFRESH_S` | 5 | Seconds between two searches for role processes |
+| `PMU_OWNER_COMMS` | `nr-softmodem,nr-cuup` | gNB processes that use the PMU themselves |
+| `PMU_SHARED_COMMS` | `gnb,odu,ocuup,ocucp` | gNB processes that allow perf and uncore |
+| `MIN_SAMPLES` | 3 | Minimum samples of a complete run |
+| `GNB_CONFIG_PATH` | `/mnt/gnb-runtime/gnb-config.yml` | Configuration file to archive |
+| `ENABLE_PERF`, `ENABLE_UNCORE` | false | `serve`: a run can ask for them. `once`: they run. |
+| `PERF_WINDOW`, `UNCORE_WINDOW` | 1 | Seconds for each PMU window |
+| `UNCORE_PROBE` | false | UPI and AVX-512 counters |
+| `ENABLE_THREADS`, `ENABLE_CPUFREQ`, `ENABLE_NUMA`, `ENABLE_HEALTH` | true | Other collectors |
+| `THREAD_MIN_PCT` | 0 | Hide threads below this CPU share |
+| `WATCH_PCI` | empty | PCI device for the NUMA check |
+| `HEALTH_INTERVAL` | 120 | Seconds between two health checks |
+| `PTP_SOCK`, `PTP_DOMAIN`, `PTP_GM_IDENTITY` | empty | PTP check |
+| `PTP_CLIENT_DIR` | empty | Folder for the socket of `pmc` (TB45) |
+| `CLOCK_SOURCE` | `unknown` | Text for `/catalog` |
+| `FH_IFACE`, `FH_VF` | empty | Fronthaul port and VF index |
+| `REDFISH_URL`, `REDFISH_USER`, `REDFISH_PASSWORD`, `REDFISH_CHASSIS` | empty, chassis 1 | Redfish on a node that reaches its BMC |
+| `API_HOST`, `API_PORT` | 0.0.0.0, 5010 | REST API. A new port also needs a change of the probe. |
+| `AUTH_REQUIRED` | true | Token check (TD57) |
+| `AUTH_TOKEN_FILE` | empty | File with the token |
+
+## 6. Known limits
+
+| Limit | Effect |
+|---|---|
+| `ptp4l` cannot answer the pod (TB45) | The PTP offset is unknown in `/health`. The process check still works. |
+| The PTP socket is mounted as one file | After a restart of `ptp4l`, the mount is dead until the pod starts again (tested on the KVM, 2026-12-14). |
+| The image has no `iptables-save` | No check of the firewall rules |
+| perf in the image is version 6.12, joule has kernel 6.6 | Generic events are expected to work (assumed). A detailed trial run settles it. |
+| The read-only flag of `/sys` does not cover the file systems inside it (assumed) | The agent writes nothing there |
+
+## 7. References
+
+- `deploy/`, `Dockerfile`, `agent/config.py`.
+- API: [agent-rest-api.md](../2-interfaces/agent-rest-api.md). Long-term plan: [deployment-plan.md](../1-overview/deployment-plan.md).

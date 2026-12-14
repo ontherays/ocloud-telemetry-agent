@@ -1,7 +1,7 @@
 # Metrics catalog
 
-**Purpose:** every metric that the agent writes today, its name in the PM dictionary, and its measurement ID in the telemetry contract.
-**Status:** current on 2026-12-14, from the code. There is no Prometheus endpoint yet (TD5 in [design.md](../1-overview/design.md)).
+**Purpose:** every metric that the agent writes, its name in the PM dictionary, and its measurement ID in the telemetry contract.
+**Status:** current on 2026-12-14, from the code of branch `window-query-and-catalog`. A test compares section 8 with the code. There is no Prometheus endpoint yet (TD5 in [design.md](../1-overview/design.md)).
 
 ## 1. Common columns
 
@@ -11,8 +11,8 @@ Every table is a CSV file in the run folder. The schema is in `agent/sinks/files
 |---|---|---|
 | `t_utc` | UTC time, 1 s resolution | Time of the sample |
 | `t_offset_s` | s | Monotonic time since the run start. Use this column to correlate tables. |
-| `elapsed_s` | s | Measured length of the window, midpoint to midpoint |
-| `window_s` | s | Configured length of a perf or uncore window. These windows do not overlap `elapsed_s` (TB1). |
+| `elapsed_s` | s | Measured length of the interval, from the middle of one read to the middle of the next |
+| `window_s` | s | Configured length of a perf or uncore window. These windows have their own times. |
 
 The labels `node`, `run_id` and `label` are not columns. They are in `manifest.json`.
 
@@ -27,7 +27,7 @@ The labels `node`, `run_id` and `label` are not columns. They are in `manifest.j
 | `redfish` | `joules` | J per window | - | `avg_watts` x `elapsed_s` | `ECnodePlatform` |
 | `redfish` | `watts`, `capacity_watts` | W | - | Never filled by the agent (TB22) | `PowerConsumed`, `PowerCapacity` |
 
-The sum of `joules` is not the energy of the run when perf or uncore is on (TB1). Use the mean of `watts`. The Redfish table exists only if `REDFISH_URL` is set. `tools/redfish_probe.py` writes its own `redfish.csv` with `watts`, `avg_watts`, `max_watts`, `min_watts` and `capacity_watts`.
+The sum of `joules` is the energy between the first and the last sample. In runs of an older agent with perf or uncore on, it is not (TB1): use the mean of `watts` there. A manifest without `agent_version` shows an older agent. The Redfish table exists only if `REDFISH_URL` is set. `tools/redfish_probe.py` writes its own `redfish.csv` with `watts`, `avg_watts`, `max_watts`, `min_watts` and `capacity_watts`.
 
 ## 3. CPU
 
@@ -42,13 +42,13 @@ The sum of `joules` is not the energy of the run when perf or uncore is on (TB1)
 | `threads` | `last_cpu`, `migrated`, `allowed` | CPU, true or false, CPU list | same | same, and `status` | - |
 | `roles` | `cpu_pct` | percent of one CPU, sum | `role`, `socket` | Sum over the threads | - |
 | `roles` | `n_procs`, `n_threads` | count | same | same | - |
-| `roles` | `restarted` | true or false | same | Process start time changed (TB18) | - |
+| `roles` | `restarted` | true or false | same | A process of the role changed in this run | - |
 | `cpufreq` | `cur_freq_mhz` | MHz | `cpu` | cpufreq sysfs: the requested frequency | - |
 | `thermal` | `temp_c` | degrees C | `zone`, `type` | Thermal zones in sysfs | `cpuTemperature` |
 
 ## 4. PMU counters
 
-These tables exist only if perf is available. The capture script turns them off for OAI.
+These tables exist only in a run that asks for them, and never while OAI uses the PMU.
 
 | Table | Metric | Unit | Labels | Source | PM dictionary name |
 |---|---|---|---|---|---|
@@ -66,8 +66,8 @@ These tables exist only if perf is available. The capture script turns them off 
 
 | File | Content |
 |---|---|
-| `manifest.json` | Run ID, label, `meta`, start time, node facts, configuration, active and skipped collectors, resolved roles |
-| `summary.json` | `duration_s`, `n_samples`, `completeness`, `roles_complete`, `roles_missing`, `roles_restarted`, `sampler_errors` |
+| `manifest.json` | Run ID, label, `meta`, start time, agent version, measurement IDs, node facts, configuration, collectors that ran and skipped collectors, resolved roles |
+| `summary.json` | `duration_s`, `n_samples`, `completeness`, `roles_complete`, `roles_missing`, `roles_restarted`, `sampler_errors`, `measurements`, `detailed_stopped` |
 | `health.json` | One health snapshot at the run start |
 | `gnb-config.yml` | Copy of the gNB configuration, if the source file exists |
 
@@ -82,7 +82,7 @@ The run ID is `<UTC time>-<label>-<6 hex digits>`. The completeness check needs 
 | Firewall and routes | Same hash as the first reading | `iptables-save`, `/proc/net/route` |
 | Fronthaul link and VF | Link up, no TX drops | sysfs, `ip link` |
 
-One check takes about 40 ms. It runs at most every 120 s. A missing tool gives "unavailable", not a fault (TB19).
+One check takes about 40 ms. It runs at most every 120 s. A missing tool, a missing setting or no answer from `ptp4l` gives an unknown state, not a fault.
 
 ## 7. Mismatches with the PM dictionary (TB14)
 
@@ -102,7 +102,7 @@ File: `pm-dictionary/ocloud-du-pm-dictionary.json`.
 
 ## 8. Measurement IDs of the telemetry contract
 
-These IDs are for contract version 1: see [telemetry-contract.md](telemetry-contract.md), section 3. The agent does not serve them yet (planned for R1b). The columns behind each ID are in sections 2 to 6.
+These IDs are for contract version 1: see [telemetry-contract.md](telemetry-contract.md), section 3. The route `/catalog` serves them. The columns behind each ID are in sections 2 to 6.
 
 | ID | Group | Unit | Scope | Collector | Table and column | Mode | Window query | Stack limit | PM dictionary name |
 |---|---|---|---|---|---|---|---|---|---|
@@ -124,7 +124,7 @@ These IDs are for contract version 1: see [telemetry-contract.md](telemetry-cont
 Notes:
 
 - The `numa` collector has no ID. It writes facts of the node to `manifest.json`, not a measurement.
-- `cpu.role_socket` and `cpu.thread` need a gNB at the agent start until TB2 is fixed.
+- `cpu.role_socket` and `cpu.thread` give values from the time that the gNB starts.
 - `hw.ipc_mpki` is unavailable on a node without isolated CPUs (TB9).
 - "Not for OAI" applies when at least one function in the configuration is an OAI function.
 - The mismatches of section 7 also apply to the dictionary names in this table (TB14).

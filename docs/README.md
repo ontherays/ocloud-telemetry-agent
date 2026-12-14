@@ -11,7 +11,7 @@
 | **1-overview** | |
 | [PROJECT-STATE.md](1-overview/PROJECT-STATE.md) | What exists and works now, and what is unknown |
 | [architecture.md](1-overview/architecture.md) | Current and target architecture |
-| [agent-module-design.md](1-overview/agent-module-design.md) | Modules, threads, routes and packaging of the new agent (planned) |
+| [agent-module-design.md](1-overview/agent-module-design.md) | Modules, threads, rules and tests of the agent |
 | [design.md](1-overview/design.md) | All design decisions (TD) |
 | [workflows.md](1-overview/workflows.md) | Sequence diagrams |
 | [plan.md](1-overview/plan.md) | Rounds R0 to R6, split work, OSC contribution |
@@ -20,12 +20,12 @@
 | [osc-contribution.md](1-overview/osc-contribution.md) | OSC planning document of 2026-09-04 |
 | **2-interfaces** | |
 | [metrics-catalog.md](2-interfaces/metrics-catalog.md) | Every metric that the agent writes |
-| [agent-rest-api.md](2-interfaces/agent-rest-api.md) | REST routes of the agent today |
-| [telemetry-contract.md](2-interfaces/telemetry-contract.md) | Contract version 1 between the console, ETHOS and the agent (planned) |
+| [agent-rest-api.md](2-interfaces/agent-rest-api.md) | REST routes of the agent, version 1 |
+| [telemetry-contract.md](2-interfaces/telemetry-contract.md) | Contract version 1 between the console, ETHOS and the agent |
 | **3-operations** | |
 | [run-a-measurement.md](3-operations/run-a-measurement.md) | Capture a ladder or a single run |
-| [host-service.md](3-operations/host-service.md) | The agent service in use on joule |
-| [deploy-daemonset.md](3-operations/deploy-daemonset.md) | DaemonSet manifests (not in use), and all settings |
+| [host-service.md](3-operations/host-service.md) | The old agent service, in use on joule until the DaemonSet starts |
+| [deploy-daemonset.md](3-operations/deploy-daemonset.md) | Install, roll back and configure the DaemonSet |
 | [influx-shipper.md](3-operations/influx-shipper.md) | Shipper on galileo |
 | [lab-parameters.md](3-operations/lab-parameters.md) | All lab addresses, ports, names and paths |
 | **4-reports** | |

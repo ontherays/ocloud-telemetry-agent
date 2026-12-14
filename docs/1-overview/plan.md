@@ -1,7 +1,7 @@
 # Plan
 
 **Purpose:** the rounds of work, with their goal, done criteria and dependencies.
-**Status:** current on 2026-12-14. R0 and R1a are merged. The design of R1b is in review. The live status of each round is in [tracker.md](../tracker.md), section 1.
+**Status:** current on 2026-12-14. R0 and R1a are merged. Branch 1 of R1b is built and waits for the deployment on joule. The live status of each round is in [tracker.md](../tracker.md), section 1.
 
 ## 1. Round overview
 
@@ -27,7 +27,7 @@ flowchart LR
 |---|---|---|---|---|
 | R0 | this repository | Save the split work. Set up the docs structure, the decisions, the plan and the tracker. | `split-role-support`, `docs-structure-and-plan` | - |
 | R1a | this repository | Write the telemetry contract, the condition vocabulary and the measurement IDs. Correct the live state. Documents only. | `telemetry-contract-v1` | R0 merged |
-| R1b | this repository | Build the agent part of the contract: see section 4 and [agent-module-design.md](agent-module-design.md). Two branches: the first has the contract items, TB1 and TB2. The second has the smaller fixes. | `window-query-and-catalog`, then a branch for the fixes | R1a merged, TD58 decided |
+| R1b | this repository | Build the agent part of the contract: see section 4 and [agent-module-design.md](agent-module-design.md). Two branches: the first has the contract items, TB1 and TB2. The second has the smaller fixes. | `window-query-and-catalog`, then a branch for the fixes | R1a merged |
 | kepler onboarding | this repository, Ravi on the host | Install the agent on kepler in the form of TD58. | `kepler-onboarding` | R1b, TD58, the open checks for kepler |
 | ETHOS part | ETHOS (Main session) | Build the ETHOS part of the contract: see section 5. | chosen by the Main session | R1b runs on joule, the current CM step of ETHOS is finished |
 | Console part | console (Console session) | Build the console part of the contract: see section 5. | chosen by the Console session | ETHOS part, the current CM step of the console is finished |

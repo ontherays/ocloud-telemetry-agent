@@ -1,7 +1,7 @@
 # Agent as a host service on joule
 
-**Purpose:** read the state of the agent service on joule, and prepare an update of it.
-**Status:** in use. Ravi read the live state on 2026-12-14 (verified). The update steps in section 4 are planned and were not run. Each block holds one command. The lines after the command show the expected output.
+**Purpose:** read the state of the old agent service on joule, and keep it as the rollback.
+**Status:** in use until the DaemonSet replaces it (TD58). Ravi read the live state on 2026-12-14 (verified). Each block holds one command. The lines after the command show the expected output.
 
 ETHOS uses this service: see its decision D10 in `DESIGN_DECISIONS.md:160-168` (repository `ravi-ethos-rApp-doc`). Addresses and paths are in [lab-parameters.md](lab-parameters.md).
 
@@ -24,14 +24,14 @@ ETHOS uses this service: see its decision D10 in `DESIGN_DECISIONS.md:160-168` (
 | Code folder | `/var/home/sysadmin/ocloud-telemetry-agent`, without git | Ravi, 2026-12-14 |
 | Python | 3.9.2 | Ravi, 2026-12-14 |
 | Running since | 2026-11-11 06:23:10 UTC | Ravi, 2026-12-14 |
-| Code version | It matches no commit of this repository (fingerprint of `agent/*.py`). It is older than the split support, because its text "no process matching" is not in the newer code. | Comparison with all commits, 2026-12-14 |
+| Code version | Commit `05da550`, with one difference in `agent/`: the default of `GNB_CONFIG_PATH` in `agent/config.py`. The unit sets this value, so the difference has no effect. | Comparison of the saved copy with git, 2026-12-14 |
 | Settings | `NODE_NAME=joule`, `GNB_COMM=gnb,nr-softmodem`, `API_HOST=0.0.0.0`, `API_PORT=5010`, `WATCH_PCI=0000:ca:01.3`. perf, uncore, numa, cpufreq and health are on. | Ravi, 2026-12-14 |
 | Run folder and gNB configuration | `/mnt/debugging-logs/runs` and `/mnt/debugging-logs/gnb-config.yml` | Ravi, 2026-12-14 |
 | Start after a reboot | unknown (open check) | - |
 
 perf and uncore are on, so every capture has the gap of TB1. ETHOS refuses an OAI capture in this state (TB40).
 
-The service runs on the host. It is not a pod, and the DaemonSet is not deployed: see [deploy-daemonset.md](deploy-daemonset.md).
+The service runs on the host. It is not a pod.
 
 ## 2. Service state
 
@@ -72,28 +72,21 @@ curl -s -m 5 localhost:5010/experiment/status
 # {"active":false,"collectors":[...],"skipped":{...},...}
 ```
 
-The fields are in [agent-rest-api.md](../2-interfaces/agent-rest-api.md), section 3.
+This agent has no version in `/healthz`, no `/catalog` and no `/window`. [agent-rest-api.md](../2-interfaces/agent-rest-api.md) describes the new agent.
 
-## 4. Update (planned)
+## 4. Replacement and rollback
 
-**Ravi runs these steps, with Ravi's OK for each update.** An update changes the host. R1b prepares the exact commands after the open checks of section 1 are answered.
+The steps are in [deploy-daemonset.md](deploy-daemonset.md), sections 2 and 3. Rules for the old agent:
 
-1. Check that no run is active: `active` must be `false`.
-2. Record the installed code version and keep a copy of the code folder.
-3. Put the new code version into the code folder.
-4. Restart the service:
+- Only stop and disable the unit. Never delete or change the unit file or the code folder.
+- The rollback starts the unit again after the pod has left joule.
 
-   ```bash
-   sudo systemctl restart ocloud-telemetry-agent
-   # (no output on success)
-   ```
-
-5. Repeat the checks of sections 2 and 3.
-6. If a check fails, put the old code folder back and restart the service again.
-
-A restart ends the active run and clears the data in memory. Do not restart during a test run.
+| Rollback copy | Place |
+|---|---|
+| First | The code folder on joule |
+| Second | On the KVM: archive `~/joule-agent-copy-2026-12-14.tgz`, unpacked in `~/joule-agent-copy-2026-12-14/`. It is identical to the code on joule: the fingerprint of `agent/*.py` is equal (2026-12-14). Read only. Never commit it. |
 
 ## 5. References
 
-- `agent/main.py`, `agent/config.py`, `agent/api/rest.py`.
-- Decisions TD4, TD49 and TD58 in [design.md](../1-overview/design.md). Bugs: [tracker.md](../tracker.md). Planned replacement: [agent-module-design.md](../1-overview/agent-module-design.md).
+- Code of this agent: commit `05da550`.
+- Decisions TD4, TD49 and TD58 in [design.md](../1-overview/design.md). Bugs: [tracker.md](../tracker.md). New agent: [agent-module-design.md](../1-overview/agent-module-design.md).

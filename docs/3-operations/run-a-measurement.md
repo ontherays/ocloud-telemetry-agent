@@ -154,6 +154,8 @@ You must check these points yourself:
 
 For OAI the script turns perf and uncore off, because OAI uses the PMU itself.
 
+The PTP, fronthaul and NUMA values of the node have no default. Without them, `health.json` skips these checks. To include them, give the script the settings file of the node: `sudo env NODE_CONFIG_DIR=<folder> NODE_NAME=joule bash scripts/capture.sh ...`. The folder holds `joule.env` with the lines from `deploy/base/nodes.yaml`.
+
 ## 4. Validity checks
 
 | Check | Meaning of a failure |
@@ -268,7 +270,7 @@ The probe asks for the password, or reads it from the variable `REDFISH_PASSWORD
 
 ```bash
 # run from: ~/ocloud-telemetry-agent
-sudo python3 -m agent.main health
+sudo env NODE_CONFIG_DIR=<folder> NODE_NAME=joule python3 -m agent.main health
 # { "ts_utc": "<time>", "ok": true, "issues": [], ... }
 ```
 
@@ -294,8 +296,8 @@ bash toolview/after_capture.sh
 |---|---|
 | `agent dir not found` | The script cannot find the repository. Set `AGENT_DIR` to its path. |
 | `No module named 'agent'` | Wrong folder. Change to the repository folder. |
-| The agent hangs at start on OAI | perf processes of OAI block the PMU (TB20). Use the stack argument `oai`. If needed, stop the hanging OAI `perf stat` processes. |
-| `threads SKIPPED` | No process matched. Check the stack argument or `GNB_ROLES`. |
+| `no detailed measurements in this run` | The gNB uses the PMU itself, or its stack is unknown. The run continues as a light run. |
+| `roles incomplete` | No process matched. Check the stack argument or `GNB_ROLES`. |
 | `capture failed` without a reason | The script hides the agent error (TB23). Run the command of section 6. |
 | Two conditions give the same watts | The state did not change. Check it and capture again. |
 | `no gnb-config.yml` | The configuration file was not found. Set `GNB_CONFIG_PATH`. |
@@ -304,4 +306,4 @@ A controlled ladder uses its own `once` process. The agent service on joule is s
 
 ## 12. References
 
-- `scripts/capture.sh`, `scripts/analyze.sh`, `tools/run_campaign.sh`, `agent/main.py:400-428`, `agent/roles.py`.
+- `scripts/capture.sh`, `scripts/analyze.sh`, `tools/run_campaign.sh`, `agent/main.py`, `agent/roles.py`.

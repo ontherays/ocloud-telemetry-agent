@@ -29,7 +29,7 @@ sequenceDiagram
     end
 ```
 
-The sample loop starts again as soon as a sample is written. The perf and uncore collectors run inside this loop, after the energy window (TB1 in [tracker.md](../tracker.md)).
+In the agent that runs on joule, perf and uncore run inside the sample loop, after the energy window (TB1 in [tracker.md](../tracker.md)). In the new agent, they have their own thread: see [agent-module-design.md](agent-module-design.md), section 3.
 
 ## 2. Test run with a report over O2 (target, R5)
 
@@ -85,7 +85,7 @@ sequenceDiagram
     PR-->>AD: joules for the deployment
 ```
 
-The agent already records the container of a process (`agent/collectors/threads.py:64`). The DaemonSet already has read access to pods (`deploy/rbac.yaml`). No code uses that access today.
+The agent already records the container of a process (`agent/collectors/threads.py`). The pod has no access to the Kubernetes API. This target needs read access to pods.
 
 ## 4. Detailed capture as a lab control (target)
 
@@ -107,9 +107,9 @@ sequenceDiagram
     Note over AG: back to light mode
 ```
 
-This control stays outside O2 (TD6). PMU reads on isolated CPUs can raise the scheduling latency, so light mode never makes them (TD7). Today, perf and uncore are on by default, and the API has no authentication (TB11).
+This control stays outside O2 (TD6). PMU reads on isolated CPUs can raise the scheduling latency, so light mode never makes them (TD7). The new agent implements this control (built, not deployed).
 
 ## 5. References
 
-- Code of section 1: `agent/main.py:231-307`, `agent/core/sampler.py:48-90`, `influxDB/influx.py`.
+- Code: `agent/service.py`, `agent/sampling/`, `influxDB/influx.py`.
 - API: [agent-rest-api.md](../2-interfaces/agent-rest-api.md). Shipper: [influx-shipper.md](../3-operations/influx-shipper.md).

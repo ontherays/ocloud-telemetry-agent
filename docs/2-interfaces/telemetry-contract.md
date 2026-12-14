@@ -1,7 +1,7 @@
 # Telemetry contract, version 1
 
 **Purpose:** the agreement between the testbed console, ETHOS and the telemetry agent for telemetry in a test run.
-**Status:** version 1, written on 2026-12-14, in review by Ravi. **Nothing in sections 2 to 8 is built yet.** The current API of the agent is in [agent-rest-api.md](agent-rest-api.md).
+**Status:** version 1, 2026-12-14. The agent part is built, but not deployed: see [agent-rest-api.md](agent-rest-api.md). The ETHOS part and the console part are not built.
 
 ETHOS is the test application that runs the energy campaigns. Line references to ETHOS are for `ravi-ethos-rApp` at commit `5b4991e`. Line references to the console are for `testbed-console` at commit `2340e8b`. ETHOS decisions (D) and gaps (GAP) are in `docs/DESIGN_DECISIONS.md` and `docs/review/gap-analysis.md` of `ravi-ethos-rApp-doc`. A TD number is a decision in [design.md](../1-overview/design.md). A TB number is a bug in [tracker.md](../tracker.md).
 
@@ -74,7 +74,7 @@ The first delivery to ETHOS and the console has only light IDs.
 
 ## 4. Catalog
 
-### 4.1 Agent route (planned, not built)
+### 4.1 Agent route (built, not deployed)
 
 `GET /catalog` returns each ID and its state on this node now. `available` is `false` when the collector cannot run. `reason` then says why.
 
@@ -162,7 +162,7 @@ An archive that covers more than one condition uses the label `multi-<job_id>`. 
 
 ## 6. Agent API version 1
 
-**Planned for R1b, not built.** The module design is in [agent-module-design.md](../1-overview/agent-module-design.md).
+**Built in R1b, not deployed.** The module design is in [agent-module-design.md](../1-overview/agent-module-design.md).
 
 ### 6.1 Continuous sampling
 
@@ -396,7 +396,7 @@ Detailed IDs stay on the agent REST API (TD6).
 
 | # | Point | Tracked in |
 |---|---|---|
-| 1 | Form of the agent on joule and kepler | TD58 (Proposed) |
+| 1 | Form of the agent on joule and kepler: answered, one DaemonSet | TD58 (Agreed) |
 | 2 | Remove the switch `AUTH_REQUIRED` after ETHOS sends the token | TB43 |
 | 3 | Deployment ID: the agent finds it, or ETHOS sends it | TD9 (Proposed) |
 | 4 | PMU owner in a mixed configuration of OAI and OCUDU functions. Until it is measured, one OAI function blocks all detailed IDs. | Tracker, section 3 |
@@ -406,7 +406,7 @@ Detailed IDs stay on the agent REST API (TD6).
 
 ## 12. References
 
-- Agent: `agent/api/rest.py`, `agent/main.py`, `agent/core/sampler.py`, `agent/collectors/`.
+- Agent: `agent/api/server.py`, `agent/service.py`, `agent/window.py`, `agent/catalog.py`.
 - Scripts: `scripts/capture.sh`, `tools/run_campaign.sh`.
 - ETHOS: `api/jobs.py:438-470`, `campaign/runner.py:978-1060`, `execution/capture_client.py`, `analysis/ee_kpi.py`.
 - Console: `console/rapps/ethos/plan.py:243-262` (request), `console/rapps/ethos/models.py:499-600` (run record).

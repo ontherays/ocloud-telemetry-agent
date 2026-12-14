@@ -17,13 +17,13 @@ The agent runs on the server that runs the gNB. It measures the energy of each C
 
 | Part | State |
 |---|---|
-| Collectors, run files, REST API | in use on joule, as a systemd service |
-| DaemonSet manifests | not deployed |
+| Collectors, run files, REST API | in use on joule, as a systemd service with older code |
+| New version with window queries, catalog and token check, as a DaemonSet | built, not deployed |
 | InfluxDB shipper | in use |
 | Roles of a split gNB | in the code, not yet run on a deployed split gNB |
 | Prometheus endpoint, StarlingX application, O2 performance service | planned |
 
-Known bugs and open checks are in [docs/tracker.md](docs/tracker.md). The REST API has no authentication, so use it only in a lab network.
+Known bugs and open checks are in [docs/tracker.md](docs/tracker.md). The REST API uses plain HTTP, so use it only in a lab network.
 
 ## Prerequisites
 

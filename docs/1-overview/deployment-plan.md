@@ -1,9 +1,9 @@
 # Deployment plan
 
 **Purpose:** the target deployment of the agent, Prometheus and the adapter on StarlingX.
-**Status:** plan, 2026-12-14. Nothing here is built. Every command is **planned, not yet run**, so its expected output is unknown.
+**Status:** plan, 2026-12-14. The image and the DaemonSet exist, but are not deployed. The StarlingX application, Prometheus and the adapter are not built. Every command here is **planned, not yet run**, so its expected output is unknown.
 
-The deployment in use today is the systemd service on joule: see [host-service.md](../3-operations/host-service.md). The manifests in `deploy/` are not deployed. They are the starting point for this plan: see [deploy-daemonset.md](../3-operations/deploy-daemonset.md).
+The deployment in use today is the systemd service on joule: see [host-service.md](../3-operations/host-service.md). The next form is the DaemonSet of TD58: see [deploy-daemonset.md](../3-operations/deploy-daemonset.md). Its image and manifests are the starting point for this plan.
 
 ## 1. StarlingX system application
 
@@ -74,23 +74,11 @@ system host-label-assign <host> <label>=enabled
 # planned, not yet run: output unknown
 ```
 
-The proposed label is `ocloud-telemetry=enabled` (TD58). The DaemonSet uses this label in `nodeSelector`, in place of the fixed host name joule (`deploy/daemonset.yaml:19-20`). The chart must tolerate the planned radio taint. The current manifest tolerates every taint (`deploy/daemonset.yaml:21-22`).
+The label is `ocloud-telemetry=enabled` (TD58). The DaemonSet uses it in `nodeSelector`. The chart must tolerate the planned radio taint. The DaemonSet tolerates every taint.
 
 ## 3. Namespace, pod security and capabilities
 
-The namespace needs the pod security level `privileged`, because StarlingX enforces Pod Security Admission (`deploy/namespace.yaml`).
-
-| Setting | Reason | Light mode | Detailed mode |
-|---|---|---|---|
-| `hostPID: true` | `/proc` shows the host processes | needed | needed |
-| `runAsUser: 0` | `energy_uj` is readable only by root | needed | needed |
-| `SYS_PTRACE` | Read the threads of other processes | needed (assumed) | needed |
-| `PERFMON` | Use perf events | not needed (assumed) | needed |
-| `SYS_ADMIN` | Some perf event classes | not needed (assumed) | open |
-| `/sys`, read-only | RAPL, cpuidle, topology | needed | needed |
-| `/mnt/debugging-logs`, read-write | Run files | only for run files | needed |
-
-R1b tests the light mode without `PERFMON` and `SYS_ADMIN`. That test settles the assumptions.
+The settings of the pod and their reasons are in [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 1. The pod has only the capability `PERFMON`. A light-only deployment can remove it (assumed).
 
 ## 4. Placement on platform cores
 
@@ -100,20 +88,9 @@ In light mode the agent makes no perf or MSR read on the isolated CPUs.
 
 ## 5. Configuration per node
 
-A ConfigMap holds one entry per node. Secrets (Redfish credentials, REST credentials) go into a Kubernetes Secret, never into the ConfigMap.
+A ConfigMap holds one settings file for each node: `deploy/base/nodes.yaml`. Secrets (agent token, Redfish credentials) go into a Kubernetes Secret, never into the ConfigMap.
 
-| Key | joule (from the code) | kepler |
-|---|---|---|
-| `WATCH_PCI` | `0000:ca:01.3` | `0000:ca:11.2` |
-| `FH_IFACE` | `enp202s0f0` | `enp202s0f1` |
-| `FH_VF` | `3` | unknown |
-| `PTP_SOCK` | `/var/run/ptp4l-ptp-fh` | same (assumed) |
-| `PTP_DOMAIN` | `24` | unknown |
-| Redfish BMC | not set: joule has no route to its BMC | unknown |
-| Isolated CPUs | odd CPUs 3 to 31, read from sysfs at start | odd CPUs 3 to 31, read from sysfs at start |
-| OCUDU DPDK cores | odd CPUs 3 to 31 | odd CPUs 3 to 31 |
-
-Sources for joule: `agent/config.py:52`, `agent/collectors/health.py:52-58`. The unknown kepler values are open checks in [tracker.md](../tracker.md), section 3. All node facts are in [lab-parameters.md](../3-operations/lab-parameters.md), section 4.
+The unknown kepler values are open checks in [tracker.md](../tracker.md), section 3. All node facts are in [lab-parameters.md](../3-operations/lab-parameters.md), section 4.
 
 ## 6. Prometheus
 

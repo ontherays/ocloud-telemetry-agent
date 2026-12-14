@@ -1,7 +1,7 @@
 # Agent module design
 
 **Purpose:** the module structure, the threads and the interfaces of the agent that implements [telemetry contract version 1](../2-interfaces/telemetry-contract.md).
-**Status:** design of 2026-12-14, in review by Ravi. **No code exists yet.** The file and line references describe the code at commit `fb6f44c`.
+**Status:** built on branch `window-query-and-catalog`, 2026-12-14. It is tested on the KVM, but not deployed. "Before" means the code at commit `fb6f44c`.
 
 TD numbers are in [design.md](design.md). TB numbers are in [tracker.md](../tracker.md). RAPL is the energy counter of the CPU. The PMU is the counter hardware that perf reads.
 
@@ -17,7 +17,7 @@ TD numbers are in [design.md](design.md). TB numbers are in [tracker.md](../trac
 
 Limits: Python 3.9, standard library only, the same CSV files and columns, and the same request format that ETHOS sends today.
 
-**Flask goes away.** Today the API needs Flask (`agent/api/rest.py:13-20`). The new API uses `http.server.ThreadingHTTPServer` of the standard library. The tests can then run in `python:3.9-slim` without a network.
+The API uses `http.server.ThreadingHTTPServer` of the standard library, in place of Flask. The tests thus run in `python:3.9-slim` without a network.
 
 ## 2. Module map
 
@@ -36,7 +36,7 @@ flowchart TD
   stack --> detailed
   energy --> store["store.py<br/>6 h in memory"]
   light --> store
-  energy --> archive["runs/archive.py<br/>CSV run"]
+  energy --> archive["core/archive.py<br/>CSV run"]
   light --> archive
   detailed --> archive
   store --> window["window.py"]
@@ -46,19 +46,20 @@ flowchart TD
   service --> api
 ```
 
-| Module | Owns | State today |
+| Module | Owns | Change |
 |---|---|---|
-| `config.py` | Reads the settings of one node. Holds no lab address, interface or PCI default. | Exists, has joule defaults |
+| `config.py` | Reads the settings of one node. Holds no lab address, interface or PCI default. | The joule defaults are gone |
 | `version.py` | The version text (section 8) | New |
-| `collectors/` | One file per source. Declares measurement IDs and reads values. | Exists, gets one interface |
+| `collectors/` | One file per source. Declares measurement IDs and reads values. | One interface |
 | `sampling/grid.py` | The tick times that all loops share | New |
 | `sampling/energy.py`, `light.py`, `detailed.py` | One thread each | Replace `core/sampler.py` |
 | `store.py` | Ring buffers of cumulative values, with wall time and monotonic time | New |
 | `window.py` | The window calculation. Pure functions, no thread and no clock. | New |
 | `catalog.py` | Joins the declarations with the state of this node | New |
 | `stack.py` | Decides if a detailed ID is allowed (section 6) | New |
-| `roles.py` | Finds the role processes. Keeps the times of role changes. | Exists, small change |
-| `runs/archive.py` | One run: routes rows to the files, checks completeness, writes the summary | From `main.py:156-307` |
+| `roles.py` | Finds the role processes. Keeps the times of role changes. | Restarts belong to one run |
+| `core/rows.py` | Collector results to CSV rows. Pure functions. | From `main.py` |
+| `core/archive.py` | One run: which samples it takes, its files, its summary | From `main.py` |
 | `core/run.py`, `sinks/filesink.py` | Run folder, manifest, CSV schema | No change of the format |
 | `service.py` | Wires the parts. Start and stop of a run. | From the class `Agent` in `main.py` |
 | `api/server.py`, `api/auth.py` | Routes, errors, token check | Replace `api/rest.py` |
@@ -68,14 +69,13 @@ flowchart TD
 | Member | Meaning |
 |---|---|
 | `name` | Collector name, as today |
-| `measurements` | List of declarations: ID, group, unit, scope, mode, window query (yes or no), PM dictionary name |
+| `measurements` | List of declarations: ID, group, unit, scope, mode, window query (yes or no), CSV tables, PM dictionary name |
 | `available()`, `unavailable_reason()` | Cheap check of this node. It never reads the PMU. |
 | `static()` | Facts for the manifest, as today |
-| `sample()` | Values since the last call, with the measured time. The first call only sets the start point. |
+| `snapshot()`, `delta()` | Light collectors: raw values, and the difference of two snapshots. The sampling loop keeps the last snapshot. |
+| `probe()`, `measure()` | Detailed collectors: one short PMU test, and one measured window |
 
-`snapshot()` and `delta()` stay as the pure parts behind `sample()`. The existing tests use them.
-
-Today, the start of the agent runs perf as a test (`collectors/perf.py:38-41`, `collectors/uncore.py:143-151`). It does this also when OAI owns the PMU (TB44). In the new design, perf is tested only at the start of a detailed run, after the stack rule, and with a time limit (TB20).
+perf is tested only at the start of a detailed run, after the stack rule and with a time limit (TB20, TB44).
 
 ## 3. Threads and timing
 
@@ -114,9 +114,9 @@ sequenceDiagram
     DE->>AR: perf and uncore rows with their own window
 ```
 
-Each energy interval starts where the last one ended. The sum of `joules` in `power.csv` is then the energy between the first and the last tick of the run. Today perf and uncore run after the energy window, in the same loop (`core/sampler.py:74-85`).
+Each energy interval starts where the last one ended. The sum of `joules` in `power.csv` is then the energy between the first and the last tick of the run. Before, perf and uncore ran after the energy window, in the same loop.
 
-Effect on the data: an OCUDU run of 30 s had 6 power samples with perf on. It will have about 29. The mean of `watts` then covers the whole run.
+Effect on the data: an OCUDU run of 30 s had 6 power samples with perf on. It will have about 29 (calculated). The mean of `watts` then covers the whole run.
 
 ## 4. Store and window query
 
@@ -135,7 +135,7 @@ The retention is 6 h, which is 21,600 entries at 1 s. The energy series with 4 d
 1. Check `from` and `to`. If `to` is newer than the last sample by one interval or less, wait for the next sample.
 2. Convert both times to monotonic time with the clock pair of the nearest sample.
 3. Find the samples around each edge. Calculate the counter value at the edge with a straight line between them.
-4. Mark each pair of samples that is more than 3 intervals apart as a gap (proposed). A gap is not covered.
+4. Mark each pair of samples that is more than 3 intervals apart as a gap. A gap is not covered.
 5. Add the energy of the covered parts. `mean_w` is this energy divided by the covered time.
 6. `coverage` is the covered time divided by the window length. Below 0.95, set `low_coverage` (TD54).
 7. Do the same for the role CPU.
@@ -144,8 +144,8 @@ The retention is 6 h, which is 21,600 entries at 1 s. The energy series with 4 d
 |---|---|
 | `low_coverage` | RAPL coverage is below 0.95 |
 | `low_role_coverage` | Role coverage is below 0.95 |
-| `short_window` | The window is shorter than 10 intervals (proposed). The error of the two edges is then large. |
-| `clock_step` | The difference between wall time and monotonic time changed by more than 0.1 s inside the window (proposed) |
+| `short_window` | The window is shorter than 10 intervals. The error of the two edges is then large. |
+| `clock_step` | The difference between wall time and monotonic time changed by more than 0.1 s inside the window |
 | `role_changed`, `role_missing` | A role process changed, or no process was found |
 | `detailed_active` | perf or uncore ran in the window |
 
@@ -157,68 +157,11 @@ ETHOS reads `/healthz` before each window query. The offset is the agent time mi
 
 ## 5. Routes of version 1
 
-Every route except `/healthz` needs the token when `AUTH_REQUIRED` is true. A value in angle brackets is a placeholder.
+The routes, fields and errors are in [agent-rest-api.md](../2-interfaces/agent-rest-api.md).
 
-| Route | Change for ETHOS today |
-|---|---|
-| `GET /healthz` | New fields. `ok` and `ts` stay. |
-| `GET /catalog` | New |
-| `GET /window` | New |
-| `POST /experiment/start` | Same request works. `measurements` is optional. |
-| `POST /experiment/stop` | Same answer, but faster |
-| `GET /experiment/status` | Same fields. `collectors` lists only what samples now. |
-| `GET /health` | Same answer. Not used by ETHOS. |
-| `GET /snapshot` | Removed. No code in this repository or in the ETHOS agent client uses it. `/window` replaces it (TB21). |
+### 5.1 Compatibility with ETHOS
 
-```text
-GET /healthz
-200 {"ok": true, "ts": <unix s>, "version": "<commit>", "node": "joule",
-     "uptime_s": <s>, "auth_required": true}
-```
-
-```text
-GET /catalog
-200 {"contract_version": 1, "node": "joule", "clock_source": "PTP",
-     "measurements": [
-       {"id": "energy.package", "group": "energy", "unit": "J", "scope": "socket",
-        "mode": "light", "window_query": true, "available": true, "reason": ""},
-       {"id": "hw.ipc_mpki", "group": "hw", "unit": "ratio", "scope": "isolated CPUs",
-        "mode": "detailed", "window_query": false, "available": false,
-        "reason": "OAI uses the PMU (process nr-softmodem)"}]}
-```
-
-```text
-GET /window?from=<unix s>&to=<unix s>&measurements=energy.package,cpu.role_socket
-200 the answer of contract section 6.2
-410 {"error": "window starts before the oldest sample", "oldest": <unix s>}
-422 {"error": "measurement cpu.core_busy has no window query"}
-```
-
-```text
-POST /experiment/start
-{"label": "D_iperf-<run_id>", "meta": {"stack": "OCUDU", "condition": "D_iperf"}}
-201 {"run_id": "<agent run ID>", "dir": "<folder>", "gnb_config_archived": true,
-     "measurements": ["energy.package", "energy.dram", "..."]}
-409 {"error": "run <agent run ID> already active"}
-409 {"error": "hw.ipc_mpki refused: OAI uses the PMU (process nr-softmodem)"}
-```
-
-```text
-POST /experiment/stop
-200 the content of summary.json, with run_id, n_samples, duration_s, completeness
-409 {"error": "no active run"}
-```
-
-```text
-GET /experiment/status
-200 {"active": true, "run_id": "<agent run ID>", "label": "<label>", "offset_s": <s>,
-     "n_samples": <n>, "collectors": ["rapl", "threads", "cpuidle", "..."],
-     "skipped": {}, "roles": {}, "health": true}
-```
-
-### 5.1 Compatibility with ETHOS today
-
-ETHOS sends `label` and `meta` only (`RestAgentClient.start_capture` in `execution/agent_client.py`). That request starts a light run.
+ETHOS sends `label` and `meta` only (`RestAgentClient.start_capture` in `execution/agent_client.py`). That request starts a light run. ETHOS does not use the route `/health`.
 
 | ETHOS reads | Result with the new agent |
 |---|---|
@@ -226,9 +169,11 @@ ETHOS sends `label` and `meta` only (`RestAgentClient.start_capture` in `executi
 | `run_id`, `dir`, `gnb_config_archived` | Same |
 | The summary of the stop call | Same fields. `n_samples` is now the number of energy samples. |
 
-**One effect to accept:** an OCUDU capture that ETHOS starts today gets perf data. With the new agent it does not, until ETHOS asks for a detailed ID. ETHOS then adds its warning that the PMU collectors are off.
+**One effect, accepted by Ravi on 2026-12-14:** an OCUDU capture from ETHOS has no perf data until ETHOS asks for a detailed ID. ETHOS then adds its warning that the PMU collectors are off. The manifest records which collectors ran.
 
-**Stop:** today the stop call waits up to 8 s (`main.py:291`). The new stop call ends a running perf command, closes the files and answers. A late row cannot open a file again (TB8).
+`/snapshot` is gone. No code in this repository, ETHOS or the console used it (search of 2026-12-14). `/window` replaces it.
+
+**Stop:** before, the stop call waited up to 8 s. Now it closes the files and answers at once. The result of a perf window that still runs is dropped. A late row cannot open a file again (TB8). `SIGTERM` also ends an active run with a summary.
 
 ## 6. Stack rule for detailed measurements
 
@@ -248,29 +193,15 @@ OAI uses the PMU for itself. A second perf user can block on an OAI node (findin
 | A role process runs, but its name is in neither list | Refused, 409, "stack unknown" |
 | An OAI process starts during a detailed run | The worker stops before its next perf call. The run continues as a light run, and the summary says so. |
 
-Both name lists are settings with these defaults. The check looks at all processes, not only at the configured roles.
+Both name lists are settings with these defaults (`PMU_OWNER_COMMS`, `PMU_SHARED_COMMS`). The check looks at all processes, not only at the configured roles.
 
 ## 7. Configuration for each node
 
-The keys keep their names of today where they exist. Order: process environment, then node file, then the default of the code.
+Order: process environment, then node file, then the default of the code. All keys are in [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 5.
 
-| Key | Meaning | Default in the code |
-|---|---|---|
-| `NODE_NAME` | Node name in the API and the manifest | Host name |
-| `NODE_CONFIG_DIR` | Folder with one file `<NODE_NAME>.env` | Empty: only the environment |
-| `RUNS_DIR` | Run folder | `/mnt/debugging-logs/runs` |
-| `GNB_COMM`, `GNB_ROLES`, `GNB_CONFIG_PATH` | Role processes and the gNB configuration | As today |
-| `WATCH_PCI`, `FH_IFACE`, `FH_VF` | Fronthaul VF, parent port and VF index | Empty: the check is skipped |
-| `PTP_SOCK`, `PTP_DOMAIN`, `CLOCK_SOURCE` | PTP instance and the clock source text | Empty: the check is skipped, `unknown` |
-| `RETENTION_S`, `SAMPLE_INTERVAL` | Memory and tick | 21600, 1 |
-| `ENABLE_PERF`, `ENABLE_UNCORE` | `serve`: a run can ask for them. `once`: they run, as today. | false (today: true) |
-| `POWERCAP_ROOT` | Folder of the RAPL files | `/sys/class/powercap` |
-| `API_HOST`, `API_PORT` | Listening address | All interfaces, 5010 |
-| `AUTH_REQUIRED`, `AUTH_TOKEN_FILE` | Token check (TD57) | true, empty |
+Lab values have no default in the code. A check without its settings is skipped. `scripts/capture.sh` uses `once` and sets both perf switches itself, so it needs no change.
 
-`scripts/capture.sh` uses `once` and sets both perf switches itself (`capture.sh:44-54`). It needs no change.
-
-| Topic | Form B: DaemonSet | Form A: host release |
+| Topic | Form B: DaemonSet (chosen) | Form A: host release (fallback) |
 |---|---|---|
 | Node values | ConfigMap with the files `joule.env` and `kepler.env`, mounted as `NODE_CONFIG_DIR` | One `EnvironmentFile` in the same format |
 | Node name | Downward API, `spec.nodeName` | In the file |
@@ -284,11 +215,11 @@ Lab values stay in the manifests and in [lab-parameters.md](../3-operations/lab-
 
 The build writes the short commit hash into `agent/VERSION`. The image tag is the same hash. The agent reports it in `/healthz`, in the manifest and in its first log line. Without the file, the version is `unknown`.
 
-## 9. Test plan
+## 9. Tests
 
-All tests use `unittest` or the existing correctness suite, with a fake clock and fake files. They run on Python 3.12 (KVM) and in `python:3.9-slim`.
+The commands `python3 -m tests.test_correctness` and `python3 -m unittest discover -s tests -t .` run all tests. They pass on Python 3.12 (KVM) and in `python:3.9-slim`. `tests/fake_node.py` makes a node with growing RAPL files.
 
-| Module | Main tests |
+| Subject | Main tests |
 |---|---|
 | config | Order of the sources, empty values, no lab default |
 | collectors | Each ID is declared once. The documented ID table and `/catalog` agree. |
@@ -300,9 +231,9 @@ All tests use `unittest` or the existing correctness suite, with a fake clock an
 | API | Each status code, request of ETHOS today, token accepted and refused, no token in any output |
 | archive | Golden test, see below |
 
-**Golden test for the CSV files.** Fixed input samples go through the code of commit `fb6f44c` once. The result files become the fixture. The new code must write the same bytes from the same samples, for all 11 tables. A second test compares file names and headers of a full run.
+**Golden test for the CSV files.** Fixed samples went through the code of commit `fb6f44c`. The result files are the fixture in `tests/fixtures/`. The new code writes the same bytes from the same samples, for all 11 tables.
 
-`tests/test_correctness.py` makes `HealthCollector` without a port and a VF. With empty defaults, its constructor calls need explicit values. The expected results do not change.
+One constructor call in `tests/test_correctness.py` now gives the PTP and fronthaul values, because they have no default. The expected results did not change.
 
 ## 10. Packaging
 
@@ -315,46 +246,25 @@ Read from the gNB charts and values in `o2-focom-nfo`, commit `b3079fc`, without
 | Registry of the gNB images | `bmw.ece.ntust.edu.tw/ravi/`, for OCUDU, OAI and the O1 adapters |
 | Other registries | `docker.io` (helper images), `registry.gitlab.com` and `registry.k8s.io` |
 | Pull secret name | `regcred`, in 15 of the values and chart files. Some files for images from the same registry set no pull secret. |
-| Agent image today | `bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:0.1.0` in `deploy/daemonset.yaml:25`. It is unknown whether the image exists. |
+| Agent image | `bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:<commit>` |
 
 The agent image can use the same registry and project. A pull secret belongs to one namespace, so the namespace `ocloud-telemetry` needs its own copy of `regcred`.
 
-### 10.2 Form B: DaemonSet on both nodes (TD58)
+### 10.2 Form B: DaemonSet on both nodes (TD58, agreed)
 
-| Item | Design |
-|---|---|
-| Image | Base `python:3.9-slim`, with perf, `pmc` (package linuxptp), `ip` (iproute2) and `pgrep` (procps) |
-| Network | `hostNetwork`, port 5010. No Service object. |
-| Nodes | `nodeSelector` with `ocloud-telemetry=enabled` |
-| Placement | Label `app.starlingx.io/component: platform` (TD7, effect assumed) |
-| Namespace | Pod security level `privileged` |
-| Process view | `hostPID` |
-| API access to Kubernetes | None. The account token is not mounted, and the cluster role goes away. |
-| Capabilities | Drop all. Add `PERFMON`. `DAC_OVERRIDE` only if the run folder or the gNB configuration does not belong to root. |
-| Files | Host `/sys` read-only, run folder read-write |
+The content and the steps are in [deploy-daemonset.md](../3-operations/deploy-daemonset.md).
 
-Points to prove on the node before the old agent stops:
-
-| Point | Reason | Test |
+| Point | Result on the KVM, 2026-12-14 | Open on joule |
 |---|---|---|
-| RAPL files in the container | A container runtime can hide the powercap folder (assumed). `POWERCAP_ROOT` then points to a second mount of `/sys`. | `/catalog` shows `energy.package` as available |
-| `pmc` in the container | `ptp4l` answers to a socket path. Both sides must see the same path (assumed). | `/health` shows a PTP offset |
-| perf in the container | The perf version of the image differs from the kernel of the node | One short detailed run on OCUDU |
-| Pod placement | The effect of the platform label is assumed | CPU affinity of the pod |
+| RAPL files in the container | The KVM has no RAPL. The pod reads a second mount of `/sys`. | `/catalog` shows `energy.package` as available |
+| `pmc` in the container | `ptp4l` cannot answer if only its socket file is mounted. With one shared folder for the client socket, it answers (TB45). | Decision of Ravi |
+| perf in the container | Works with only `PERFMON`, for generic events | Uncore events, and perf 6.12 with kernel 6.6 |
+| `/proc` of other processes | Readable without `SYS_PTRACE` | - |
+| Pod placement | - | CPU affinity of the pod |
 
 ### 10.3 Form A: versioned host release
 
 A release is the folder `releases/<commit>` with the code and `agent/VERSION`. The link `current` points to one release. The systemd unit starts from `current` and reads one `EnvironmentFile`. A rollback moves the link back. Python 3.9.2, perf, `pmc` and `ip` are on both nodes (Ravi, 2026-12-14).
-
-### 10.4 Recommendation
-
-**Form B**, with form A as the fallback.
-
-- One object serves both nodes, and the controller manages it.
-- The registry and the pull secret are in use for the gNB images already.
-- R2 can put the same image and manifests into the StarlingX application.
-
-The risk of form B is the four points of section 10.2. A trial pod on port 5011 can prove them while the old agent still runs on port 5010. If RAPL fails there, use form A.
 
 ## 11. Migration on joule
 
@@ -365,7 +275,7 @@ flowchart LR
   C -- yes --> S["Ravi stops and disables<br/>the old systemd unit"]
   S --> N["DaemonSet on port 5010"]
   N --> V["Check from the ETHOS host"]
-  V -- fails --> R["Delete the DaemonSet<br/>enable the old unit again"]
+  V -- fails --> R["Remove the label from joule<br/>enable the old unit again"]
 ```
 
 1. Both agents cannot use port 5010 together. The old unit must stop first.
@@ -387,17 +297,7 @@ The shipper on galileo copies the run folder from joule with rsync. The folder p
 - No function from Python 3.10 or later, for example `zip(strict=)`, `datetime.UTC`, `tomllib` or `dataclass(slots=True)`.
 - `python:3.9-slim` compiles all files and runs the full suite.
 
-## 13. Questions for Ravi
-
-| # | Question | Recommendation |
-|---|---|---|
-| 1 | Form B or form A (TD58)? | B |
-| 2 | Trial pod on port 5011 before the old unit stops? | Yes |
-| 3 | Remove `/snapshot`? | Yes |
-| 4 | Accept that ETHOS captures of OCUDU have no perf data until ETHOS asks for it? | Yes |
-| 5 | Refuse detailed IDs when the stack is unknown? | Yes |
-
-## 14. References
+## 13. References
 
 - Code: `agent/`, `deploy/`, `tests/test_correctness.py`.
 - ETHOS at commit `5b4991e`: `execution/agent_client.py`, `execution/capture_client.py`.

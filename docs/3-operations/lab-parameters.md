@@ -13,7 +13,7 @@ Other documents use the names in this table, not the addresses. This file holds 
 | kepler | unknown in this repository | Second gNB node (planned) | - |
 | galileo | 192.168.8.35 | Runs the InfluxDB shipper. Reaches joule and InfluxDB. | older shipper guide |
 | SMO host (InfluxDB) | 192.168.8.69 | Runs InfluxDB | `influxDB/influx.py:20` |
-| Host that reaches the BMC | 192.168.8.78 | Runs `tools/redfish_probe.py` | `deploy/daemonset.yaml` |
+| Host that reaches the BMC | 192.168.8.78 | Runs `tools/redfish_probe.py` | older manifest, commit `fb6f44c` |
 | BMC in the probe example | 192.168.8.222 | Redfish | `tools/redfish_probe.py:7` |
 
 Addresses of StarlingX, FOCOM and the NFO belong to the `o2-focom-nfo` repository.
@@ -39,7 +39,10 @@ The agent objects are not deployed: the namespace `ocloud-telemetry` holds no re
 | Namespace of the agent | `ocloud-telemetry` |
 | Namespace of the gNB (campaign script) | `ravi-ns` |
 | Pod label of the gNB (campaign script) | `app.kubernetes.io/name=ocudu-gnb` |
-| Agent image | `bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:0.1.0` |
+| Agent image | `bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:<commit>` |
+| Node label of the agent | `ocloud-telemetry=enabled` |
+| Port of the trial pod | 5011 |
+| ConfigMap, Secrets | `ocloud-telemetry-nodes`, `ocloud-telemetry-token`, `regcred` |
 
 ## 4. Node hardware
 
@@ -73,7 +76,8 @@ The kepler values without "unknown" come from Ravi (2026-12-14), except the DPDK
 | joule, galileo | Clone of this repository | `~/ocloud-telemetry-agent/` (a clone of the lab copy: `~/ravi-ocloud-telemetry-agent/`) |
 | joule | Run folders | `/mnt/debugging-logs/runs/<run_id>/` |
 | joule | OCUDU configuration, code default | `/mnt/gnb-runtime/gnb-config.yml` |
-| joule | OCUDU configuration, DaemonSet value | `/mnt/debugging-logs/gnb-config.yml` (TB7) |
+| joule | OCUDU configuration, value of the unit and of the DaemonSet | `/mnt/debugging-logs/gnb-config.yml` (TB7) |
+| ETHOS host (KVM) | Copy of the old agent code of joule | `~/joule-agent-copy-2026-12-14.tgz` |
 | joule | OAI DU configuration, inside the container | `/tmp/du.conf` |
 | galileo | Shipper settings, mode 600 | `/etc/ocloud-shipper.env` |
 | galileo | systemd unit | `/etc/systemd/system/ocloud-shipper.service` |
@@ -82,4 +86,4 @@ The kepler values without "unknown" come from Ravi (2026-12-14), except the DPDK
 
 ## 6. References
 
-- `agent/config.py`, `agent/collectors/health.py:52-61`, `deploy/`, `influxDB/`, `tools/run_campaign.sh:27-31`.
+- `deploy/base/nodes.yaml`, `agent/config.py`, `influxDB/`, `tools/run_campaign.sh:27-31`.
