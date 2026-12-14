@@ -24,8 +24,10 @@ sequenceDiagram
     AG-->>OP: summary with run_id
     loop every 60 s
         SH->>FS: rsync pull of new run folders
-        SH->>IDB: write line protocol
-        SH->>SH: mark the run as shipped
+        opt the run has its summary.json
+            SH->>IDB: write line protocol
+            SH->>SH: mark the run as shipped
+        end
     end
 ```
 
@@ -111,5 +113,5 @@ This control stays outside O2 (TD6). PMU reads on isolated CPUs can raise the sc
 
 ## 5. References
 
-- Code: `agent/service.py`, `agent/sampling/`, `influxDB/influx.py`.
+- Code: `agent/service.py`, `agent/sampling/`, `influxDB/influx_ship.py`.
 - API: [agent-rest-api.md](../2-interfaces/agent-rest-api.md). Shipper: [influx-shipper.md](../3-operations/influx-shipper.md).

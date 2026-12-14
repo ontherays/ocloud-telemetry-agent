@@ -126,7 +126,9 @@ This list is the only one for labels, scripts, ETHOS and windows (TD56). It keep
 
 Three facts are not part of the condition. They have their own fields: the stack, the deployment (`monolithic` or `split`) and the offered rate.
 
-### 5.1 Mapping of the names in use
+### 5.1 Mapping of the older names
+
+Since R1b branch 2, `scripts/capture.sh` and `tools/run_campaign.sh` write the canonical IDs. The line numbers in this table are those of commit `74dd246`. `scripts/analyze.sh` and the shipper apply the table when they read an older run.
 
 | Source | Name today | Canonical ID | Note |
 |---|---|---|---|
@@ -156,7 +158,7 @@ Rules for the mapping:
 
 ### 5.2 Label
 
-The label is `<condition ID>-<free text>`. The shipper takes the text before the first hyphen as the condition (`influxDB/influx.py:102-106`). A condition ID therefore never contains a hyphen.
+The label is `<condition ID>-<free text>`. The shipper takes the text before the first hyphen as the condition, after it maps the old names (`condition_of` in `influxDB/influx_ship.py`). A condition ID therefore never contains a hyphen.
 
 An archive that covers more than one condition uses the label `multi-<job_id>`. `multi` is not a condition. The conditions of its windows are in the ETHOS run record.
 

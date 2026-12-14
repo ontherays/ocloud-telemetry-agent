@@ -29,7 +29,7 @@
 | TD9 | Join key: the agent resolves the pods on its own node to the label `o2dms.nfDeploymentId`. Each role and socket row then carries the deployment ID. | Proposed | 2026-12-14 | The agent already knows the role and the socket. The label is already on the pods. | Not rejected yet: ETHOS passes the ID in the `meta` of `/experiment/start`; the NFO adds the pod `nodeName` to its status |
 | TD10 | The O2ims specification version for the adapter (v10 or v13). | Open | 2026-12-14 | The specification text must be read before R3. The older conformance statement of this repository cites v12 ([standards.md](standards.md), section 3). | - |
 | TD11 | The place where Prometheus runs. Proposal: the StarlingX controllers, with persistent storage. | Open | 2026-12-14 | - | - |
-| TD12 | The InfluxDB shipper on galileo stays until the Prometheus path works (R2). Then it is retired. | Proposed | 2026-12-14 | It is the only path to dashboards today. | - |
+| TD12 | InfluxDB stays the analysis store for the full run detail. The shipper on galileo is kept and fixed, and gets kepler as a second source. R2 decides whether Prometheus feeds InfluxDB later. The run fields of ETHOS come only from `/window` (contract), never from InfluxDB. | Agreed | 2026-12-14 | Prometheus does not hold the detail of a run (threads, cores, C-states). ETHOS must have one source for its values. | Retire the shipper after the Prometheus path works (the proposal before) |
 | TD13 | Threshold alarms through StarlingX FM wait until the O2ims alarm feed is fixed. | Deferred | 2026-12-14 | The feed has been silent since 2026-11-12. | - |
 | TD14 | Tracking rule: a bug found outside the current task gets a tracker row. It is fixed only in a planned round, on its own branch. | Agreed | 2026-12-14 | It keeps each task small and each fix reviewable. | - |
 | TD15 | The licence is Apache-2.0. The copyright holder is National Taiwan University of Science and Technology (NTUST). The `NOTICE` file names the holder. | Agreed | 2026-12-14 | OSC and the related repositories use Apache-2.0. The lab copy already had this `NOTICE` (2026-11-19). | None recorded |
@@ -61,7 +61,7 @@ Source: `docs/BLUEPRINT.md`, `docs/architecture.md`, `docs/ics.md` and `docs/spl
 | TD34 | A controlled capture checks the state of the node before it starts, and stops on a mismatch. | Agreed (historic) | 2026-07-24 | Wrong labels caused one retracted finding. | `scripts/capture.sh:65-102` |
 | TD35 | Capture at 1 s intervals for research. | Agreed (historic) | 2026-07-18 | The O2ims default is 300 s, which is too coarse for short traffic windows. | `agent/config.py:21` |
 | TD36 | Write our own PM dictionary for the resource type `ocloud-node-odu-7.2x`. | Agreed (historic) | 2026-07-17 | The specification leaves the dictionary to the vendor, and none exists for this type. | `pm-dictionary/ocloud-du-pm-dictionary.json` |
-| TD37 | Keep the O-Cloud metrics in their own InfluxDB bucket, separate from the RAN metrics. | Agreed (historic) | 2026-07-20 | The two data sets have different owners and schemas. | `influxDB/influx.py:22` |
+| TD37 | Keep the O-Cloud metrics in their own InfluxDB bucket, separate from the RAN metrics. | Agreed (historic) | 2026-07-20 | The two data sets have different owners and schemas. | `influxDB/influx.py:22` in commit `74dd246` |
 
 ## 4. Historic ideas that the code does not implement
 
@@ -97,6 +97,7 @@ The contract is in [telemetry-contract.md](../2-interfaces/telemetry-contract.md
 | TD58 | joule and kepler run the agent as one DaemonSet with `hostNetwork` on port 5010. The label `ocloud-telemetry=enabled` selects the nodes. The controller manages it. Fallback: a versioned host release with a systemd unit. | Agreed | 2026-12-14 | One object serves both nodes, and ETHOS reaches both in the same way. | See [agent-module-design.md](agent-module-design.md), section 10 |
 | TD59 | The in-run baseline on a held gNB is `C_ue_noTraffic` only in version 1. `B_gnb_noUE` through airplane mode can come later. | Agreed | 2026-12-14 | The UE is attached on a held gNB. | - |
 | TD60 | The `/metrics` endpoint stays in R2. | Agreed | 2026-12-14 | `/window` covers the need of ETHOS. | `/metrics` in R1b |
+| TD61 | Run retention on the node is a safety net for the `/var` volume of StarlingX, not a way to save space. Defaults: `RUNS_MAX_MB=2048` and `RUNS_COMPRESS_AFTER_DAYS=30`. Above the limit, the oldest archives are deleted first, then the oldest closed runs. An active run, a run younger than 7 days and a foreign file are never touched. 0 turns a limit off. Each action is in the log and in `/health`. | Proposed | 2026-12-14 | A full `/var` stops platform services (assumed). On joule, 122 runs use 17 MB, so the limit is far away. | A clean-up job outside the agent |
 
 ## 6. References
 

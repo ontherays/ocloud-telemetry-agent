@@ -47,7 +47,7 @@ flowchart LR
 | InfluxDB shipper (`influxDB/`) | In use | galileo | systemd on galileo |
 | O2 data model (`o2/`) | Data model only, no service | nowhere | - |
 
-The shipper runs on galileo because joule cannot reach the SMO.
+The shipper runs on galileo because joule cannot reach the SMO. It stays the path to the analysis store (TD12). The agent compresses old runs and limits the size of the run folder (TD61).
 
 ## 3. Target architecture (not built)
 
@@ -155,4 +155,4 @@ It complements this agent: it measures the traffic, and this agent measures the 
 
 - Workflows: [workflows.md](workflows.md). Deployment: [deployment-plan.md](deployment-plan.md). Metrics: [metrics-catalog.md](../2-interfaces/metrics-catalog.md).
 - Specifications: [standards.md](standards.md).
-- Code: `agent/service.py`, `agent/roles.py`, `influxDB/influx.py`, `deploy/`.
+- Code: `agent/service.py`, `agent/roles.py`, `influxDB/influx_ship.py`, `deploy/`.

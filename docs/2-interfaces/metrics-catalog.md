@@ -1,7 +1,7 @@
 # Metrics catalog
 
 **Purpose:** every metric that the agent writes, its name in the PM dictionary, and its measurement ID in the telemetry contract.
-**Status:** current on 2026-12-14, from the code of branch `window-query-and-catalog`. A test compares section 8 with the code. There is no Prometheus endpoint yet (TD5 in [design.md](../1-overview/design.md)).
+**Status:** current on 2026-12-14, from the code of branch `run-retention-and-shipper-fixes`. A test compares section 8 with the code. There is no Prometheus endpoint yet (TD5 in [design.md](../1-overview/design.md)).
 
 ## 1. Common columns
 
@@ -35,7 +35,7 @@ The sum of `joules` is the energy between the first and the last sample. In runs
 |---|---|---|---|---|---|
 | `cores` | `ps_busy_pct` | percent | `cpu`, `isolated` | `/proc/stat` | `cpuAverageUtilization` |
 | `cores` | `ps_user`, `ps_system`, `ps_irq`, `ps_softirq`, `ps_iowait`, `ps_steal` | percent | same | `/proc/stat` | - |
-| `cores` | `idle_total_s` | s | same | cpuidle `time`, all states added | `cpuCStateResidency` (closest match) |
+| `cores` | `idle_total_s` | s | same | cpuidle `time`, all states added | `cpuCStateResidency` |
 | `cores` | `idle_busy_pct` | percent | same | 100 % minus the idle share | `c0Residency` |
 | `cores` | `idle_stale` | true or false | same | The counter did not advance. Do not use this row for idle values. | - |
 | `threads` | `cpu_pct` | percent of one CPU | `role`, `pid`, `tid`, `comm`, `socket` | `/proc/<pid>/task/<tid>/stat` | `cpuTime` (closest match) |
@@ -84,21 +84,16 @@ The run ID is `<UTC time>-<label>-<6 hex digits>`. The completeness check needs 
 
 One check takes about 40 ms. It runs at most every 120 s. A missing tool, a missing setting or no answer from `ptp4l` gives an unknown state, not a fault.
 
-## 7. Mismatches with the PM dictionary (TB14)
+## 7. PM dictionary
 
-File: `pm-dictionary/ocloud-du-pm-dictionary.json`.
+File: `pm-dictionary/ocloud-du-pm-dictionary.json`, version 0.2.0. A test compares it with section 8: each measurement ID except `health.ptp_vf` has an entry, with the same unit. The field `agentMeasurementId` holds the ID.
 
-| Dictionary entry | Mismatch |
+| Dictionary entry | Status in the dictionary |
 |---|---|
-| `runDelay`, `pollBusyness` | The agent does not collect them. |
-| `cpuTemperature` | The dictionary names Redfish as the source. The agent reads sysfs. |
-| `cpuFrequencyDelivered` | The dictionary says MHz. The agent writes a ratio. |
-| `cpuCStateResidency` | The dictionary says percent per state. The agent writes seconds, with all states added. |
-| `cpuTime` | The dictionary says microseconds per container. The agent writes percent per thread. |
-| `AveragePowerConsumed`, `MaxPowerConsumed`, `MinPowerConsumed` | The agent does not compute them. |
-| `ECnodeOther` | The dictionary derives it from Redfish and RAPL. No code computes it. |
-| `ECnodeCore`, `ECnodeUncore`, `ECnodeAcc` | Correctly marked as unavailable |
-| (missing) | The dictionary has no entry for memory bandwidth, hardware C-states or role CPU. |
+| `runDelay`, `pollBusyness` | `not-collected` |
+| `AveragePowerConsumed`, `MaxPowerConsumed`, `MinPowerConsumed`, `ECnodeOther` | `not-computed` |
+| `ECnodePlatform`, `PowerConsumed`, `PowerCapacity` | `available-offnode`: from Redfish on another host |
+| `ECnodeCore`, `ECnodeUncore`, `ECnodeAcc` | `UNAVAILABLE` on this hardware |
 
 ## 8. Measurement IDs of the telemetry contract
 
@@ -109,27 +104,26 @@ These IDs are for contract version 1: see [telemetry-contract.md](telemetry-cont
 | `energy.package` | energy | J | socket | rapl | `power`, name `package-N` | light | yes | none | `ECnodePackage` |
 | `energy.dram` | energy | J | socket | rapl | `power`, name `dram` | light | yes | none | `ECnodeDram` |
 | `cpu.core_busy` | cpu | percent | CPU | procstat | `cores`, `ps_busy_pct` | light | no | none | `cpuAverageUtilization` |
-| `cpu.idle_residency` | cpu | s | CPU | cpuidle | `cores`, `idle_total_s` | light | no | none | `cpuCStateResidency` (closest match) |
-| `cpu.role_socket` | cpu | percent of one CPU | role and socket | threads | `roles`, `cpu_pct` | light | yes | none. A gNB must run. | none |
-| `cpu.thread` | cpu | percent of one CPU | thread | threads | `threads`, `cpu_pct` | light | no | none. A gNB must run. | `cpuTime` (closest match) |
-| `platform.frequency` | platform | MHz, requested | CPU | cpufreq | `cpufreq`, `cur_freq_mhz` | light | no | none | none |
+| `cpu.idle_residency` | cpu | s | CPU | cpuidle | `cores`, `idle_total_s` | light | no | none | `cpuCStateResidency` |
+| `cpu.role_socket` | cpu | percent of one CPU | role and socket | threads | `roles`, `cpu_pct` | light | yes | none. A gNB must run. | `roleCpuTime` |
+| `cpu.thread` | cpu | percent of one CPU | thread | threads | `threads`, `cpu_pct` | light | no | none. A gNB must run. | `cpuTime` |
+| `platform.frequency` | platform | MHz, requested | CPU | cpufreq | `cpufreq`, `cur_freq_mhz` | light | no | none | `cpuFrequencyRequested` |
 | `platform.thermal` | platform | degrees C | thermal zone | cpufreq | `thermal`, `temp_c` | light | no | none | `cpuTemperature` |
 | `health.ptp_vf` | health | state | node | health | `health.json` | light | no | none | none |
 | `hw.ipc_mpki` | hw | ratio, and misses per 1000 instructions | isolated CPUs | perf | `perf`, all columns | detailed | no | not for OAI | `instructionsPerCycle`, `mpki` |
-| `hw.delivered_freq` | hw | ratio | all CPUs | uncore | `freq_delivered`, `delivered_ratio` | detailed | no | not for OAI | `cpuFrequencyDelivered` (closest match) |
-| `hw.cstate` | hw | count per window | isolated CPUs | uncore | `cstate_hw` | detailed | no | not for OAI | none |
-| `hw.membw` | hw | MiB per window | socket | uncore | `membw_socket` | detailed | no | not for OAI | none |
-| `power.platform_redfish` | power | W | node | redfish | `redfish`, `avg_watts` | light | no | Out of scope in version 1 | `PowerConsumed` (closest match) |
+| `hw.delivered_freq` | hw | ratio | all CPUs | uncore | `freq_delivered`, `delivered_ratio` | detailed | no | not for OAI | `cpuFrequencyDelivered` |
+| `hw.cstate` | hw | count per window | isolated CPUs | uncore | `cstate_hw` | detailed | no | not for OAI | `cpuCStateHardwareCount` |
+| `hw.membw` | hw | MiB per window | socket | uncore | `membw_socket` | detailed | no | not for OAI | `memoryBandwidth` |
+| `power.platform_redfish` | power | W | node | redfish | `redfish`, `avg_watts` | light | no | Out of scope in version 1 | `PowerConsumed` |
 
 Notes:
 
 - The `numa` collector has no ID. It writes facts of the node to `manifest.json`, not a measurement.
 - `cpu.role_socket` and `cpu.thread` give values from the time that the gNB starts.
-- `hw.ipc_mpki` is unavailable on a node without isolated CPUs (TB9).
+- `hw.ipc_mpki` and `hw.cstate` are unavailable on a node without isolated CPUs.
 - "Not for OAI" applies when at least one function in the configuration is an OAI function.
-- The mismatches of section 7 also apply to the dictionary names in this table (TB14).
 
 ## 9. References
 
-- Collectors: `agent/collectors/`. InfluxDB names: [influx-shipper.md](../3-operations/influx-shipper.md), section 5.
+- Collectors: `agent/collectors/`. InfluxDB names: [influx-shipper.md](../3-operations/influx-shipper.md), section 6.
 - Specifications: [standards.md](../1-overview/standards.md).

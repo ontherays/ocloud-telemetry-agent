@@ -28,7 +28,7 @@ python3 -m tests.test_correctness
 # run from: ~/ocloud-telemetry-agent
 bash tools/test_classify.sh
 # ...
-# pass=7 fail=0
+# pass=9 fail=0
 ```
 
 The guides assume a clone in `~/ocloud-telemetry-agent`. Use your own path if it differs. A clone of the lab copy has the folder name `ravi-ocloud-telemetry-agent`.
@@ -37,27 +37,18 @@ The capture scripts are not executable in the repository (TB34). Start them with
 
 ## 2. Condition labels
 
-`scripts/capture.sh` uses these conditions. Each one changes one thing.
+The scripts use the condition IDs of the telemetry contract (TD56). Each condition of the ladder changes one thing.
 
-| Condition | State | Label | Difference gives |
+| Argument of `capture.sh` | State | Label | Difference gives |
 |---|---|---|---|
-| A | No gNB | `A-<stack>-no-gnb` | Platform floor |
-| B | gNB up, no UE | `B-<stack>-noUE` | B - A = static DU cost |
-| C | gNB up, UE attached, no traffic | `C-<stack>-ue-noTraffic` | C - B = UE attach cost |
-| D | gNB up, UE and iperf | `D-<stack>-iperf-<rate>` | D - C = traffic cost |
+| A | No gNB | `A_no_gnb-<stack>` | Platform floor |
+| B | gNB up, no UE | `B_gnb_noUE-<stack>` | B - A = static DU cost |
+| C | gNB up, UE attached, no traffic | `C_ue_noTraffic-<stack>` | C - B = UE attach cost |
+| D | gNB up, UE and iperf | `D_iperf-<stack>-<rate>` | D - C = traffic cost |
 
-**Warning:** `tools/run_campaign.sh` uses other labels. There, C means iperf.
+`tools/run_campaign.sh` uses the same IDs without a stack. It makes no run if the UE count is unknown, or if iperf runs without a UE.
 
-| Label of `run_campaign.sh` | State |
-|---|---|
-| `A-idle-no-gnb` | No gNB |
-| `B-gnb-idle` | gNB up, no UE |
-| `B-ue-gnb-attached` | gNB up, UE attached, no traffic |
-| `C-iperf` | gNB up, iperf runs |
-
-`run_campaign.sh` also writes `B-gnb-idle` when it cannot read the UE count (TB42). InfluxDB keeps only the first letter. Do not compare the letter C between the two scripts (TB4).
-
-One list for all tools is proposed, with a mapping for each old label: see [telemetry-contract.md](../2-interfaces/telemetry-contract.md), section 5. The scripts do not use it yet.
+Runs of the older scripts keep their names. `analyze.sh` and the shipper read them as condition IDs: see [telemetry-contract.md](../2-interfaces/telemetry-contract.md), section 5.1. An old `B-gnb-idle` or `C-iperf` run keeps the note `UE_not_verified` in `analyze.sh`.
 
 ## 3. Controlled ladder
 
@@ -67,7 +58,7 @@ Deploy only one stack at a time. Start each condition with the matching state.
 # run from: ~/ocloud-telemetry-agent
 # no gNB runs
 sudo bash scripts/capture.sh ocudu A
-# [capture] stack=ocudu condition=A label=A-ocudu-no-gnb runs=3 window=30s
+# [capture] stack=ocudu condition=A label=A_no_gnb-ocudu runs=3 window=30s
 # ...
 # MEAN of 3 runs   <package-1 W>   <package-0 W>
 ```
@@ -76,7 +67,7 @@ sudo bash scripts/capture.sh ocudu A
 # run from: ~/ocloud-telemetry-agent
 # gNB up, UE detached
 sudo bash scripts/capture.sh ocudu B
-# [capture] stack=ocudu condition=B label=B-ocudu-noUE runs=3 window=30s
+# [capture] stack=ocudu condition=B label=B_gnb_noUE-ocudu runs=3 window=30s
 # ...
 # MEAN of 3 runs   <package-1 W>   <package-0 W>
 ```
@@ -85,7 +76,7 @@ sudo bash scripts/capture.sh ocudu B
 # run from: ~/ocloud-telemetry-agent
 # UE attached, no traffic
 sudo bash scripts/capture.sh ocudu C
-# [capture] stack=ocudu condition=C label=C-ocudu-ue-noTraffic runs=3 window=30s
+# [capture] stack=ocudu condition=C label=C_ue_noTraffic-ocudu runs=3 window=30s
 # ...
 # MEAN of 3 runs   <package-1 W>   <package-0 W>
 ```
@@ -102,7 +93,7 @@ iperf3 -c <ue-address> -p 8889 -u -b 100M -t 150 -l 1200
 # run from: ~/ocloud-telemetry-agent
 # traffic flows at the rate in the label
 sudo bash scripts/capture.sh ocudu D 100M
-# [capture] stack=ocudu condition=D label=D-ocudu-iperf-100M runs=3 window=30s
+# [capture] stack=ocudu condition=D label=D_iperf-ocudu-100M runs=3 window=30s
 # ...
 # MEAN of 3 runs   <package-1 W>   <package-0 W>
 ```
@@ -214,7 +205,7 @@ With the `once` mode:
 
 ```bash
 # run from: ~/ocloud-telemetry-agent
-sudo -E python3 -m agent.once --label B-gnb-idle --window 30 --require-complete
+sudo -E python3 -m agent.once --label B_gnb_noUE-ocudu --window 30 --require-complete
 # { ... "run_id": "<run_id>" ... }
 # run dir: /mnt/debugging-logs/runs/<run_id>
 ```
@@ -252,7 +243,7 @@ sudo bash tools/run_campaign.sh --watch
 
 The first command detects the state and makes one run. The second repeats until you press Ctrl-C. Stop it when the test ends. Without a gNB it makes an idle run about every 30 s and fills the InfluxDB bucket.
 
-If the pod is Running but the gNB process is absent, the script reports this and makes no run.
+If the pod is Running without a gNB process, the script reports this and makes no run. It does the same for an unknown UE count, and for iperf without a UE.
 
 ## 8. Platform power from Redfish
 
@@ -260,11 +251,13 @@ Run the probe on a host that reaches the BMC. Use the run ID of the agent.
 
 ```bash
 # run from: ~/ocloud-telemetry-agent
-python3 tools/redfish_probe.py --url https://<bmc> --run-id <run_id> --window 30 --out redfish.csv
+python3 tools/redfish_probe.py --url https://<bmc> --ca-file <bmc-certificate.pem> --run-id <run_id> --window 30 --out redfish.csv
 # wrote <n> samples -> redfish.csv
 ```
 
 The probe asks for the password, or reads it from the variable `REDFISH_PASSWORD`.
+
+The probe verifies the TLS certificate of the BMC. `--ca-file` names the certificate of the BMC or of its CA. `--insecure` turns the check off. Another host can then read the password, so use it only in the closed lab network.
 
 ## 9. Health check
 
@@ -290,7 +283,39 @@ bash toolview/after_capture.sh
 
 `analyze.sh` first takes the mean of all samples in a run. Then it takes the mean of the runs. The shipper copies the runs to InfluxDB: see [influx-shipper.md](influx-shipper.md).
 
-## 11. Troubleshooting
+## 11. Run retention
+
+The agent service protects the file system of the run folder (TD61). It checks the folder one minute after its start and then every hour. The `once` mode does not do this.
+
+| Rule | Default | Setting |
+|---|---|---|
+| A closed run becomes `<run_id>.tar.gz` this number of days after its end | 30 | `RUNS_COMPRESS_AFTER_DAYS` |
+| If all runs together use more than this number of MB, the oldest archives are deleted first, then the oldest closed runs | 2048 | `RUNS_MAX_MB` |
+
+The value 0 turns a rule off. These runs and files are never touched:
+
+- an active run, and every run without `summary.json`;
+- for the size rule, a run that ended less than 7 days ago;
+- a file or folder whose name is not a run ID, and a link.
+
+The agent does no retention work while a run is active. It deletes a folder only after it compared the archive with the folder, byte for byte. Each action is in the log and in `GET /health`: see [agent-rest-api.md](../2-interfaces/agent-rest-api.md), section 7.
+
+If the rules can free no more space, the log has a warning and `above_limit` is `true`.
+
+`analyze.sh` and `toolview/` read folders only. To read a compressed run, unpack it into another folder:
+
+```bash
+mkdir -p ~/old-runs && tar -xzf /mnt/debugging-logs/runs/<run_id>.tar.gz -C ~/old-runs
+# (no output on success)
+```
+
+```bash
+# run from: ~/ocloud-telemetry-agent
+RUNS_DIR=~/old-runs bash scripts/analyze.sh
+# ... LADDER SUMMARY (group means, sorted by energy) ...
+```
+
+## 12. Troubleshooting
 
 | Symptom | Cause and action |
 |---|---|
@@ -304,6 +329,6 @@ bash toolview/after_capture.sh
 
 A controlled ladder uses its own `once` process. The agent service on joule is separate: see [host-service.md](host-service.md). It is unknown whether that service starts after a reboot (open check).
 
-## 12. References
+## 13. References
 
-- `scripts/capture.sh`, `scripts/analyze.sh`, `tools/run_campaign.sh`, `agent/main.py`, `agent/roles.py`.
+- `scripts/capture.sh`, `scripts/analyze.sh`, `tools/run_campaign.sh`, `agent/main.py`, `agent/roles.py`, `agent/retention.py`.

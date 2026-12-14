@@ -15,6 +15,9 @@ patches:
               - name: agent
                 env:
                   - {name: API_PORT, value: "5011"}
+                  # the trial does not change old runs
+                  - {name: RUNS_MAX_MB, value: "0"}
+                  - {name: RUNS_COMPRESS_AFTER_DAYS, value: "0"}
                 ports:
                   - {name: api, containerPort: 5010, $patch: delete}
                   - {name: api, containerPort: 5011, hostPort: 5011}

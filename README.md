@@ -44,7 +44,7 @@ The DaemonSet is not in use. Its pod needs host access and extra capabilities: s
 
    ```bash
    # run from: ~/ocloud-telemetry-agent
-   sudo python3 -m agent.once --label B-gnb-idle --window 30
+   sudo python3 -m agent.once --label B_gnb_noUE-ocudu --window 30
    # { ... "run_id": "<run_id>" ... }
    ```
 

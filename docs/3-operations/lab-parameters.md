@@ -9,10 +9,10 @@ Other documents use the names in this table, not the addresses. This file holds 
 
 | Name | Address | Role | Source |
 |---|---|---|---|
-| joule | 192.168.206.82 (user `sysadmin`) | StarlingX worker, gNB node, runs the agent as a host service | `influxDB/influx.py:24` |
+| joule | 192.168.206.82 (user `sysadmin`) | StarlingX worker, gNB node, runs the agent as a host service | older shipper, `influxDB/influx.py:24` in commit `74dd246` |
 | kepler | unknown in this repository | Second gNB node (planned) | - |
 | galileo | 192.168.8.35 | Runs the InfluxDB shipper. Reaches joule and InfluxDB. | older shipper guide |
-| SMO host (InfluxDB) | 192.168.8.69 | Runs InfluxDB | `influxDB/influx.py:20` |
+| SMO host (InfluxDB) | 192.168.8.69 | Runs InfluxDB | older shipper, `influxDB/influx.py:20` in commit `74dd246` |
 | Host that reaches the BMC | 192.168.8.78 | Runs `tools/redfish_probe.py` | older manifest, commit `fb6f44c` |
 | BMC in the probe example | 192.168.8.222 | Redfish | `tools/redfish_probe.py:7` |
 
@@ -75,13 +75,13 @@ The kepler values without "unknown" come from Ravi (2026-12-14), except the DPDK
 |---|---|---|
 | joule, galileo | Clone of this repository | `~/ocloud-telemetry-agent/` (a clone of the lab copy: `~/ravi-ocloud-telemetry-agent/`) |
 | joule | Run folders | `/mnt/debugging-logs/runs/<run_id>/` |
-| joule | OCUDU configuration, code default | `/mnt/gnb-runtime/gnb-config.yml` |
-| joule | OCUDU configuration, value of the unit and of the DaemonSet | `/mnt/debugging-logs/gnb-config.yml` (TB7) |
+| joule | OCUDU configuration: code default, unit and DaemonSet | `/mnt/debugging-logs/gnb-config.yml` |
 | ETHOS host (KVM) | Copy of the old agent code of joule | `~/joule-agent-copy-2026-12-14.tgz` |
 | joule | OAI DU configuration, inside the container | `/tmp/du.conf` |
 | galileo | Shipper settings, mode 600 | `/etc/ocloud-shipper.env` |
 | galileo | systemd unit | `/etc/systemd/system/ocloud-shipper.service` |
 | galileo | Shipper folder in the unit file | `/root/ocloud-influx-shipper/` |
+| galileo | Mirror of the runs, one folder for each node | `/root/ocloud-influx-shipper/runs-mirror/<node>/` |
 | galileo | SSH key for joule | `/root/.ssh/joule_key` |
 
 ## 6. References

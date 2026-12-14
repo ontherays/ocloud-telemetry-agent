@@ -197,7 +197,7 @@ Both name lists are settings with these defaults (`PMU_OWNER_COMMS`, `PMU_SHARED
 
 ## 7. Configuration for each node
 
-Order: process environment, then node file, then the default of the code. All keys are in [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 5.
+Order: process environment, then node file, then the default of the code. All keys are in [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 6.
 
 Lab values have no default in the code. A check without its settings is skipped. `scripts/capture.sh` uses `once` and sets both perf switches itself, so it needs no change.
 
@@ -289,7 +289,7 @@ flowchart LR
 The shipper on galileo copies the run folder from joule with rsync. The folder path, the file names and the columns stay the same. The pod writes to the same host folder.
 
 - The number of `power` points for an OCUDU run with perf rises from 6 to about 29 for each 30 s.
-- TB38 stays until the second branch of R1b: a run that is active for more than one shipper cycle can be cut short in InfluxDB. The CSV files on joule are complete.
+- The older shipper can cut a run short in InfluxDB if the run is active for more than one cycle (TB38). The shipper of branch 2 waits for `summary.json`. The agent writes this file last and in one step. The CSV files on joule are complete in both cases.
 
 ## 12. Rules for Python 3.9
 

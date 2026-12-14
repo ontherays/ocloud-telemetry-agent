@@ -12,7 +12,7 @@ Addresses and names are in [lab-parameters.md](lab-parameters.md). The agent tha
 | `deploy/base/namespace.yaml` | Namespace `ocloud-telemetry`, pod security level `privileged` |
 | `deploy/base/nodes.yaml` | ConfigMap with one settings file for each node |
 | `deploy/base/daemonset.yaml` | The DaemonSet, port 5010 |
-| `deploy/trial/` | The same DaemonSet on port 5011, to run beside the old agent |
+| `deploy/trial/` | The same DaemonSet on port 5011, to run beside the old agent. Run retention is off. |
 | `Dockerfile` | `python:3.9-slim` with perf, `pmc`, `ip` and `pgrep` |
 
 | Setting of the pod | Reason |
@@ -260,7 +260,67 @@ kepler has no agent today (Ravi, 2026-12-14). Do these steps only when joule wor
 
 The VF index, the PTP domain and the path of the gNB configuration are unknown. Their values are empty, and health is off. The token is required on kepler from the start.
 
-## 5. Change of a setting
+## 5. Update to a new image
+
+Use these steps when the DaemonSet already runs. A trial on port 5011 is not necessary. The update ends an active run and clears the 6 h in memory, so do not start it during a test run.
+
+**Before the first version with run retention:** one minute after its start, the agent compresses every run that ended more than 30 days ago. On joule this includes the runs of July and August 2026. Read the rules in [run-a-measurement.md](run-a-measurement.md), section 11. To keep the folders, set `RUNS_COMPRESS_AFTER_DAYS=0` in `deploy/base/nodes.yaml` before step 1.
+
+1. On the KVM, build and push the image and write the manifest: section 2, step 1, without the token commands. Then copy the manifest:
+
+   ```bash
+   scp ~/agent-base.yaml <user>@<controller>:
+   # agent-base.yaml  100% ...
+   ```
+
+2. On the KVM, check that no run is active:
+
+   ```bash
+   curl -s -m 10 http://<joule-address>:5010/experiment/status | head -c 40
+   # {"active": false, ...
+   ```
+
+3. On the controller, save the manifest in use and show the tag. Keep this file for the rollback.
+
+   ```bash
+   kubectl -n ocloud-telemetry get ds/ocloud-telemetry-agent cm/ocloud-telemetry-nodes -o yaml > ~/agent-before-update.yaml; grep 'image: ' ~/agent-before-update.yaml
+   # image: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:<old commit>
+   ```
+
+4. On the controller, apply the new manifest. It changes the ConfigMap and the image, and the pods start again.
+
+   ```bash
+   kubectl apply -f ~/agent-base.yaml && kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
+   # configmap/ocloud-telemetry-nodes configured
+   # daemonset.apps/ocloud-telemetry-agent configured
+   # daemon set "ocloud-telemetry-agent" successfully rolled out
+   ```
+
+5. On the KVM, check the version, and after two minutes the retention:
+
+   ```bash
+   curl -s -m 5 http://<joule-address>:5010/healthz
+   # {"ok": true, ..., "version": "<new commit>", "node": "joule", ...}
+   ```
+
+   ```bash
+   curl -s -m 10 http://<joule-address>:5010/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["run_retention"])'
+   # {'enabled': True, 'max_mb': 2048.0, 'compress_after_days': 30.0, 'actions': [...], 'last_pass_utc': '<time>', ...}
+   ```
+
+If `AUTH_REQUIRED` is true on the node, add the token header as in section 2, step 3.
+
+**Rollback.** On the controller, set the old image tag. The old agent ignores the new settings.
+
+```bash
+kubectl -n ocloud-telemetry set image ds/ocloud-telemetry-agent agent=bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:<old commit> && kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
+# daemonset.apps/ocloud-telemetry-agent image updated
+# daemon set "ocloud-telemetry-agent" successfully rolled out
+```
+
+Compressed runs stay compressed. Unpack them with `tar` if you need them.
+
+## 6. Change of a setting
 
 Change `deploy/base/nodes.yaml`, write the manifest again as in step 1, and apply it. Then start the pods again, because a pod reads its file only at the start:
 
@@ -278,7 +338,7 @@ Order of the sources: process environment, then the file `<NODE_CONFIG_DIR>/<NOD
 | `NODE_NAME` | host name | Node name in the API and the manifest |
 | `NODE_CONFIG_DIR` | empty | Folder of the settings files |
 | `SAMPLE_INTERVAL` | 1.0 | Seconds between two samples |
-| `RETENTION_S` | 21600 | Seconds of data in memory |
+| `RETENTION_S` | 21600 | Seconds of energy data in memory. It has no effect on run files. |
 | `RUNS_DIR` | `/mnt/debugging-logs/runs` | Output folder |
 | `POWERCAP_ROOT` | `/sys/class/powercap` | Folder of the RAPL files |
 | `GNB_COMM` | `gnb,nr-softmodem` | Process names of a monolithic gNB |
@@ -287,7 +347,9 @@ Order of the sources: process environment, then the file `<NODE_CONFIG_DIR>/<NOD
 | `PMU_OWNER_COMMS` | `nr-softmodem,nr-cuup` | gNB processes that use the PMU themselves |
 | `PMU_SHARED_COMMS` | `gnb,odu,ocuup,ocucp` | gNB processes that allow perf and uncore |
 | `MIN_SAMPLES` | 3 | Minimum samples of a complete run |
-| `GNB_CONFIG_PATH` | `/mnt/gnb-runtime/gnb-config.yml` | Configuration file to archive |
+| `RUNS_MAX_MB` | 2048 | Size limit of the run folder in MB. 0 turns it off. |
+| `RUNS_COMPRESS_AFTER_DAYS` | 30 | Days from the end of a run to its compression. 0 turns it off. |
+| `GNB_CONFIG_PATH` | `/mnt/debugging-logs/gnb-config.yml` | Configuration file to archive |
 | `ENABLE_PERF`, `ENABLE_UNCORE` | false | `serve`: a run can ask for them. `once`: they run. |
 | `PERF_WINDOW`, `UNCORE_WINDOW` | 1 | Seconds for each PMU window |
 | `UNCORE_PROBE` | false | UPI and AVX-512 counters |
@@ -300,20 +362,22 @@ Order of the sources: process environment, then the file `<NODE_CONFIG_DIR>/<NOD
 | `CLOCK_SOURCE` | `unknown` | Text for `/catalog` |
 | `FH_IFACE`, `FH_VF` | empty | Fronthaul port and VF index |
 | `REDFISH_URL`, `REDFISH_USER`, `REDFISH_PASSWORD`, `REDFISH_CHASSIS` | empty, chassis 1 | Redfish on a node that reaches its BMC |
+| `REDFISH_VERIFY_TLS` | true | Verify the certificate of the BMC |
+| `REDFISH_CA_FILE` | empty | Certificate of the BMC or of its CA |
 | `API_HOST`, `API_PORT` | 0.0.0.0, 5010 | REST API. A new port also needs a change of the probe. |
 | `AUTH_REQUIRED` | true | Token check (TD57) |
 | `AUTH_TOKEN_FILE` | empty | File with the token |
 
-## 6. Known limits
+## 7. Known limits
 
 | Limit | Effect |
 |---|---|
 | The PTP socket is mounted as one file | After a restart of `ptp4l`, the mount is dead until the pod starts again (tested on the KVM, 2026-12-14). Until then, the PTP offset is unknown in `/health`. |
-| The image has no `iptables-save` | No check of the firewall rules |
+| The image has no `iptables-save`. The program also needs the capability `NET_ADMIN`, which can change the firewall (tested on the KVM, 2026-12-14). | No check of the firewall rules (TB19) |
 | perf in the image is version 6.12, joule has kernel 6.6 | Generic events are expected to work (assumed). A detailed trial run settles it. |
 | The read-only flag of `/sys` does not cover the file systems inside it (assumed) | The agent writes nothing there |
 
-## 7. References
+## 8. References
 
 - `deploy/`, `Dockerfile`, `agent/config.py`.
 - API: [agent-rest-api.md](../2-interfaces/agent-rest-api.md). Long-term plan: [deployment-plan.md](../1-overview/deployment-plan.md).

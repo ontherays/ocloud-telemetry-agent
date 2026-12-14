@@ -28,7 +28,7 @@ If the token is required and its file is missing or empty, the agent does not st
 | `POST /experiment/start` | `{"label": "...", "meta": {...}, "measurements": [...]}`, all optional | 201 `{run_id, dir, gnb_config_archived, measurements}` | 400, 409, 422 `{error}` |
 | `POST /experiment/stop` | - | 200 with the content of `summary.json` | 409 if no run is active |
 | `GET /experiment/status` | - | 200, section 6 | - |
-| `GET /health` | - | 200, section 7 | 404 if health is off |
+| `GET /health` | - | 200, section 7 | 404 `{error, run_retention}` if health is off |
 
 An unknown path gives 404. A wrong method gives 405. A request body of more than 64 KiB gives 413.
 
@@ -93,6 +93,16 @@ If an OAI gNB starts in a detailed run, the agent stops perf and uncore. The run
 | `ts_utc`, `ok`, `issues` | Time, overall verdict, list of faults |
 | `ptp`, `time_offset`, `iptables`, `route`, `nic_vf` | One object for each check |
 | `drift` | Change of firewall or routes since the first check |
+| `run_retention` | State of the run retention. It does not change `ok`. |
+
+| Field of `run_retention` | Meaning |
+|---|---|
+| `enabled`, `max_mb`, `compress_after_days` | The settings |
+| `last_pass_utc` | Time of the last check of the run folder, or `null` before the first one |
+| `used_mb`, `above_limit`, `runs`, `archives` | Result of the last check. Missing before the first one. |
+| `actions[]` | The last 20 actions since the start of the agent: `t_utc`, `action` (`compressed`, `deleted` or `failed`), `run` |
+
+The rules are in [run-a-measurement.md](../3-operations/run-a-measurement.md), section 11.
 
 Possible `issues`: `ptp_out_of_sync`, `ptp4l_down`, `phc2sys_down`, `utc_offset_wrong`, `iptables_changed`, `route_changed`, `fh_link_down`, `vf_tx_drops`.
 
