@@ -1,0 +1,106 @@
+# Metrics catalog
+
+**Purpose:** every metric that the agent writes today, and its name in the PM dictionary.
+**Status:** current on 2026-12-14, from the code. There is no Prometheus endpoint yet (TD5 in [design.md](../1-overview/design.md)).
+
+## 1. Common columns
+
+Every table is a CSV file in the run folder. The schema is in `agent/sinks/filesink.py:13-39`.
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `t_utc` | UTC time, 1 s resolution | Time of the sample |
+| `t_offset_s` | s | Monotonic time since the run start. Use this column to correlate tables. |
+| `elapsed_s` | s | Measured length of the window, midpoint to midpoint |
+| `window_s` | s | Configured length of a perf or uncore window. These windows do not overlap `elapsed_s` (TB1). |
+
+The labels `node`, `run_id` and `label` are not columns. They are in `manifest.json`.
+
+## 2. Energy and power
+
+| Table | Metric | Unit | Labels | Source | PM dictionary name |
+|---|---|---|---|---|---|
+| `power` | `joules` | J per window | `domain`, `name`, `socket` | RAPL `energy_uj`, difference over the window | `ECnodePackage` (name `package-N`), `ECnodeDram` (name `dram`) |
+| `power` | `watts` | W | same | `joules` / `elapsed_s` | not in the dictionary per socket |
+| `power` | `wrapped` | true or false | same | Counter wrapped in this window | - |
+| `redfish` | `avg_watts` | W | - | Mean of two Redfish power readings | `PowerConsumed` (closest match) |
+| `redfish` | `joules` | J per window | - | `avg_watts` x `elapsed_s` | `ECnodePlatform` |
+| `redfish` | `watts`, `capacity_watts` | W | - | Never filled by the agent (TB22) | `PowerConsumed`, `PowerCapacity` |
+
+The sum of `joules` is not the energy of the run when perf or uncore is on (TB1). Use the mean of `watts`. The Redfish table exists only if `REDFISH_URL` is set. `tools/redfish_probe.py` writes its own `redfish.csv` with `watts`, `avg_watts`, `max_watts`, `min_watts` and `capacity_watts`.
+
+## 3. CPU
+
+| Table | Metric | Unit | Labels | Source | PM dictionary name |
+|---|---|---|---|---|---|
+| `cores` | `ps_busy_pct` | percent | `cpu`, `isolated` | `/proc/stat` | `cpuAverageUtilization` |
+| `cores` | `ps_user`, `ps_system`, `ps_irq`, `ps_softirq`, `ps_iowait`, `ps_steal` | percent | same | `/proc/stat` | - |
+| `cores` | `idle_total_s` | s | same | cpuidle `time`, all states added | `cpuCStateResidency` (closest match) |
+| `cores` | `idle_busy_pct` | percent | same | 100 % minus the idle share | `c0Residency` |
+| `cores` | `idle_stale` | true or false | same | The counter did not advance. Do not use this row for idle values. | - |
+| `threads` | `cpu_pct` | percent of one CPU | `role`, `pid`, `tid`, `comm`, `socket` | `/proc/<pid>/task/<tid>/stat` | `cpuTime` (closest match) |
+| `threads` | `last_cpu`, `migrated`, `allowed` | CPU, true or false, CPU list | same | same, and `status` | - |
+| `roles` | `cpu_pct` | percent of one CPU, sum | `role`, `socket` | Sum over the threads | - |
+| `roles` | `n_procs`, `n_threads` | count | same | same | - |
+| `roles` | `restarted` | true or false | same | Process start time changed (TB18) | - |
+| `cpufreq` | `cur_freq_mhz` | MHz | `cpu` | cpufreq sysfs: the requested frequency | - |
+| `thermal` | `temp_c` | degrees C | `zone`, `type` | Thermal zones in sysfs | `cpuTemperature` |
+
+## 4. PMU counters
+
+These tables exist only if perf is available. The capture script turns them off for OAI.
+
+| Table | Metric | Unit | Labels | Source | PM dictionary name |
+|---|---|---|---|---|---|
+| `perf` | `ipc` | ratio | isolated CPUs | perf instructions / cycles | `instructionsPerCycle` |
+| `perf` | `mpki` | misses per 1000 instructions | same | perf cache-misses | `mpki` |
+| `perf` | `instructions` | count per window | same | perf | `instructionsRetired` |
+| `perf` | `cycles`, `cache_misses` | count per window | same | perf | - |
+| `perf` | `context_switches`, `cpu_migrations` | count per window | same | perf | `contextSwitches`, `cpuMigrations` |
+| `freq_delivered` | `delivered_ratio` | ratio to the base frequency | all CPUs | `aperf` / `mperf` | `cpuFrequencyDelivered` (closest match) |
+| `freq_delivered` | `aperf`, `mperf`, `tsc` | count per window | all CPUs | msr PMU | - |
+| `cstate_hw` | `c1_residency`, `c6_residency` | count per window | isolated CPUs | cstate_core PMU | - |
+| `membw_socket` | `read_mib`, `write_mib`, `total_mib` | MiB per window | `socket` | uncore IMC counters, perf `--per-node` | - |
+
+## 5. Run files
+
+| File | Content |
+|---|---|
+| `manifest.json` | Run ID, label, `meta`, start time, node facts, configuration, active and skipped collectors, resolved roles |
+| `summary.json` | `duration_s`, `n_samples`, `completeness`, `roles_complete`, `roles_missing`, `roles_restarted`, `sampler_errors` |
+| `health.json` | One health snapshot at the run start |
+| `gnb-config.yml` | Copy of the gNB configuration, if the source file exists |
+
+The run ID is `<UTC time>-<label>-<6 hex digits>`. The completeness check needs `power.csv` and `cores.csv` with data, at least `MIN_SAMPLES` samples, and 80 % of the requested window (`agent/core/run.py:68-118`).
+
+## 6. Health values
+
+| Check | Healthy value | Source |
+|---|---|---|
+| PTP | `ptp4l` and `phc2sys` run. Offset below 100 ns. A grandmaster is present. | `pgrep`, `pmc` |
+| Time offset | TAI minus UTC is about 37 s | kernel clocks |
+| Firewall and routes | Same hash as the first reading | `iptables-save`, `/proc/net/route` |
+| Fronthaul link and VF | Link up, no TX drops | sysfs, `ip link` |
+
+One check takes about 40 ms. It runs at most every 120 s. A missing tool gives "unavailable", not a fault (TB19).
+
+## 7. Mismatches with the PM dictionary (TB14)
+
+File: `pm-dictionary/ocloud-du-pm-dictionary.json`.
+
+| Dictionary entry | Mismatch |
+|---|---|
+| `runDelay`, `pollBusyness` | The agent does not collect them. |
+| `cpuTemperature` | The dictionary names Redfish as the source. The agent reads sysfs. |
+| `cpuFrequencyDelivered` | The dictionary says MHz. The agent writes a ratio. |
+| `cpuCStateResidency` | The dictionary says percent per state. The agent writes seconds, with all states added. |
+| `cpuTime` | The dictionary says microseconds per container. The agent writes percent per thread. |
+| `AveragePowerConsumed`, `MaxPowerConsumed`, `MinPowerConsumed` | The agent does not compute them. |
+| `ECnodeOther` | The dictionary derives it from Redfish and RAPL. No code computes it. |
+| `ECnodeCore`, `ECnodeUncore`, `ECnodeAcc` | Correctly marked as unavailable |
+| (missing) | The dictionary has no entry for memory bandwidth, hardware C-states or role CPU. |
+
+## 8. References
+
+- Collectors: `agent/collectors/`. InfluxDB names: [influx-shipper.md](../3-operations/influx-shipper.md), section 5.
+- Specifications: [standards.md](../1-overview/standards.md).
