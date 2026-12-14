@@ -40,6 +40,7 @@ spec:
             - {name: RUNS_DIR, value: /mnt/debugging-logs/runs}
             # The runtime can hide the powercap folder of the own /sys.
             - {name: POWERCAP_ROOT, value: /host/sys/class/powercap}
+            - {name: PTP_CLIENT_DIR, value: /run/ocloud-telemetry}
             - {name: API_PORT, value: "5010"}
           ports:
             - {name: api, containerPort: 5010, hostPort: 5010}
@@ -48,6 +49,8 @@ spec:
             - {name: logs, mountPath: /mnt/debugging-logs, readOnly: true}
             - {name: runs, mountPath: /mnt/debugging-logs/runs}
             - {name: ptp-socket, mountPath: /var/run/ptp4l-ptp-fh}
+            # ptp4l answers to this path, so it is the same on the host
+            - {name: ptp-client, mountPath: /run/ocloud-telemetry}
             - {name: nodes, mountPath: /etc/ocloud-telemetry/nodes, readOnly: true}
             - {name: token, mountPath: /etc/ocloud-telemetry/auth, readOnly: true}
           resources:
@@ -67,6 +70,8 @@ spec:
           hostPath: {path: /mnt/debugging-logs/runs, type: Directory}
         - name: ptp-socket
           hostPath: {path: /var/run/ptp4l-ptp-fh, type: Socket}
+        - name: ptp-client
+          hostPath: {path: /run/ocloud-telemetry, type: DirectoryOrCreate}
         - name: nodes
           configMap: {name: ocloud-telemetry-nodes}
         - name: token

@@ -48,7 +48,7 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | TB16 | review | Threads: the socket comes from the last CPU at the end of the window. Threads that start in the window are dropped. | `agent/collectors/threads.py:140-149` | low | planned R1b | R1b | - |
 | TB17 | review | The documents disagreed with the code: InfluxDB shipper listed as not built, wrong bucket name, 10 collectors in place of 11, missing folders, wrong script path, an OCUDU result stated as general. | old `README.md`, `docs/BLUEPRINT.md`, `docs/architecture.md` | medium | fixed | R0 | branch `docs-structure-and-plan` |
 | TB18 | R0 | Roles: the restart record is kept for the life of the agent. After one gNB restart, every later run reports `roles_restarted`. | `agent/roles.py:251-252`, `agent/main.py:231-283` | medium | fixed | R1b | branch `window-query-and-catalog`: restarts belong to one run |
-| TB19 | R0 | Health in the pod: the image has no `iptables-save`, so there is no check of the firewall. R1b branch 1 added `pmc` and the host network. The PTP part is TB45. | `Dockerfile`, `agent/collectors/health.py` | medium | planned R1b | R1b | - |
+| TB19 | R0 | Health in the pod: the image has no `iptables-save`, so there is no check of the firewall. R1b branch 1 added `pmc` and the host network. The PTP part is fixed in TB45. | `Dockerfile`, `agent/collectors/health.py` | medium | planned R1b | R1b | - |
 | TB20 | R0 | perf: the start probe has no timeout. A hang on OAI is on record (findings F7). | `agent/collectors/perf.py:38-41` | medium | fixed | R1b | branch `window-query-and-catalog`: perf test only at the start of a detailed run, with a time limit |
 | TB21 | R0 | `/snapshot` always blocks for about 6 s and samples several times. Its description says one sample. | `agent/api/rest.py:54-62` | low | fixed | R1b | branch `window-query-and-catalog`: route removed |
 | TB22 | R0 | Redfish: the columns `watts` and `capacity_watts` are always empty in the agent output. | `agent/collectors/redfish.py:105-110`, `agent/sinks/filesink.py:29-30` | low | planned R1b | R1b | - |
@@ -74,7 +74,7 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | TB42 | R1a, 2026-12-14 | `run_campaign.sh` uses the label `B-gnb-idle` when it cannot read the UE count. A run with an attached UE can then look like a run without a UE. `C-iperf` also does not prove an attached UE. | `tools/run_campaign.sh:133-146` | medium | planned R1b | R1b | - |
 | TB43 | R1b, 2026-12-14 | Remove the switch `AUTH_REQUIRED` after ETHOS sends the token (TD57). | `agent/config.py`, `deploy/base/nodes.yaml` | medium | open | after the ETHOS part | - |
 | TB44 | R1b, 2026-12-14 | The agent runs perf as a test when it starts, before any request. It does this also when OAI uses the PMU. | `agent/collectors/perf.py:38-41`, `agent/collectors/uncore.py:143-151` | medium | fixed | R1b | branch `window-query-and-catalog`: no PMU access at the agent start |
-| TB45 | R1b, 2026-12-14 | PTP check in the pod: `ptp4l` sends its answer to the socket path of `pmc`. That path exists only in the pod, so the offset stays unknown. After a restart of `ptp4l`, the mounted socket file is also dead until the pod starts again. Both effects were tested on the KVM. Fix: one shared host folder for `PTP_CLIENT_DIR`. | `deploy/base/daemonset.yaml`, `agent/collectors/health.py` | medium | open | Ravi decides | - |
+| TB45 | R1b, 2026-12-14 | PTP check in the pod: `ptp4l` sends its answer to the socket path of `pmc`. That path existed only in the pod, so the offset stayed unknown. | `deploy/base/daemonset.yaml`, `agent/collectors/health.py` | medium | fixed | R1b | branch `window-query-and-catalog`: host folder `/run/ocloud-telemetry` for the client socket. A restart of `ptp4l` still needs a pod restart: see [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 6 |
 
 ## 3. Open checks
 
@@ -85,6 +85,7 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | joule | Does the old service start after a reboot? | Read `UnitFileState` as in [host-service.md](3-operations/host-service.md), section 2. |
 | joule | Who owns the run folder and the gNB configuration? | Step 2 in [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 2 |
 | joule | Does the pod read RAPL, and do perf and uncore work in it? | `/catalog` of the trial pod, and one short detailed run without an OAI gNB |
+| joule | Does the pod get the PTP offset (TB45)? | `master_offset_ns` in the answer of `GET /health` of the trial pod |
 | joule | Which check makes the health verdict `false`? | Read `issues` in the answer of `GET /health`, before the old agent stops |
 | kepler | VF index, PTP domain, path of the gNB configuration, and whether the run folder exists | Read the VF list of the parent port, the PTP service settings and the folder list |
 | StarlingX | Version of `oran-o2` | Show the application on the active controller |

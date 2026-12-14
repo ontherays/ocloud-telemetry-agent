@@ -257,7 +257,7 @@ The content and the steps are in [deploy-daemonset.md](../3-operations/deploy-da
 | Point | Result on the KVM, 2026-12-14 | Open on joule |
 |---|---|---|
 | RAPL files in the container | The KVM has no RAPL. The pod reads a second mount of `/sys`. | `/catalog` shows `energy.package` as available |
-| `pmc` in the container | `ptp4l` cannot answer if only its socket file is mounted. With one shared folder for the client socket, it answers (TB45). | Decision of Ravi |
+| `pmc` in the container | `ptp4l` cannot answer if only its socket file is mounted. With the host folder `/run/ocloud-telemetry` for the client socket, it answers (TB45). | `/health` shows a value in `master_offset_ns` |
 | perf in the container | Works with only `PERFMON`, for generic events | Uncore events, and perf 6.12 with kernel 6.6 |
 | `/proc` of other processes | Readable without `SYS_PTRACE` | - |
 | Pod placement | - | CPU affinity of the pod |

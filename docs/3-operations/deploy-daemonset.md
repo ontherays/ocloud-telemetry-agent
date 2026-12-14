@@ -25,6 +25,7 @@ Addresses and names are in [lab-parameters.md](lab-parameters.md). The agent tha
 | Host `/sys` at `/host/sys`, read-only | A container runtime can hide the powercap folder of the pod's own `/sys` (assumed) |
 | `/mnt/debugging-logs` read-only, `runs` in it read-write | gNB configuration and run files |
 | `/var/run/ptp4l-ptp-fh`, only this socket | Health check of PTP |
+| `/run/ocloud-telemetry`, same path in the pod and on the host, read-write | Client socket of `pmc`: `ptp4l` sends its answer there (TB45). Kubernetes makes the folder if it is missing. |
 | No service account token | The agent does not use the Kubernetes API |
 | Label `app.starlingx.io/component: platform` | Run on platform CPUs (TD7, effect assumed) |
 
@@ -162,7 +163,13 @@ curl -s -m 5 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://<jou
 # ...
 ```
 
-If port 5011 does not answer, a firewall of the platform can be the cause (assumed). Then run the two commands on joule with `localhost`.
+```bash
+curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://<joule-address>:5011/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["ptp"])'
+# {..., 'master_offset_ns': <number>, ...}
+# "no answer from ptp4l" means that the PTP offset is unknown. It does not stop the trial.
+```
+
+If port 5011 does not answer, a firewall of the platform can be the cause (assumed). Then run these commands on joule with `localhost`.
 
 If `energy.package` is `False`, stop: remove the label as in section 3, step 1, and report the reason text. The old agent was not touched.
 
@@ -289,7 +296,7 @@ Order of the sources: process environment, then the file `<NODE_CONFIG_DIR>/<NOD
 | `WATCH_PCI` | empty | PCI device for the NUMA check |
 | `HEALTH_INTERVAL` | 120 | Seconds between two health checks |
 | `PTP_SOCK`, `PTP_DOMAIN`, `PTP_GM_IDENTITY` | empty | PTP check |
-| `PTP_CLIENT_DIR` | empty | Folder for the socket of `pmc` (TB45) |
+| `PTP_CLIENT_DIR` | empty | Folder for the socket of `pmc`. The DaemonSet sets `/run/ocloud-telemetry`. |
 | `CLOCK_SOURCE` | `unknown` | Text for `/catalog` |
 | `FH_IFACE`, `FH_VF` | empty | Fronthaul port and VF index |
 | `REDFISH_URL`, `REDFISH_USER`, `REDFISH_PASSWORD`, `REDFISH_CHASSIS` | empty, chassis 1 | Redfish on a node that reaches its BMC |
@@ -301,8 +308,7 @@ Order of the sources: process environment, then the file `<NODE_CONFIG_DIR>/<NOD
 
 | Limit | Effect |
 |---|---|
-| `ptp4l` cannot answer the pod (TB45) | The PTP offset is unknown in `/health`. The process check still works. |
-| The PTP socket is mounted as one file | After a restart of `ptp4l`, the mount is dead until the pod starts again (tested on the KVM, 2026-12-14). |
+| The PTP socket is mounted as one file | After a restart of `ptp4l`, the mount is dead until the pod starts again (tested on the KVM, 2026-12-14). Until then, the PTP offset is unknown in `/health`. |
 | The image has no `iptables-save` | No check of the firewall rules |
 | perf in the image is version 6.12, joule has kernel 6.6 | Generic events are expected to work (assumed). A detailed trial run settles it. |
 | The read-only flag of `/sys` does not cover the file systems inside it (assumed) | The agent writes nothing there |

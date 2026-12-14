@@ -82,7 +82,6 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | Unknown | Tracked in |
 |---|---|
 | RAPL, perf and the CPU placement of the pod on joule | tracker, section 3 |
-| PTP offset in the pod | TB45 |
 | VF index, PTP domain and gNB configuration path of kepler | tracker, section 3 |
 | Unit and file names of the shipper on galileo | tracker, section 3 |
 | O2ims specification version for the adapter | TD10 in [design.md](design.md) |
