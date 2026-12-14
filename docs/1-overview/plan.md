@@ -91,7 +91,7 @@ The first resource set is: create, list, read and delete a measurement job, and 
 
 | Item | Note |
 |---|---|
-| Fixed DPDK core list for the DU | The thread placement changes between restarts today (`agent/collectors/threads.py:10-14`). This is a setting of the gNB, not of the agent. |
+| Fixed DPDK core list for the DU | The thread placement changes between restarts today (`agent/collectors/threads.py:11-15`). This is a setting of the gNB, not of the agent. |
 | UPI and AVX-512 counters | The code has them as a probe, off by default (`agent/config.py:49`). Switch them on during a load sweep. |
 | Achieved data rate in the run folder | TD45. It makes Mbit/s per watt reproducible. |
 | Split functions on several nodes | Not planned (TD42). It needs one run ID for all nodes and a common time base. |
