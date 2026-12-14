@@ -11,8 +11,8 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 |---|---|---|---|---|
 | R0 | merged | `split-role-support`, `docs-structure-and-plan`, follow-up `port-lab-doc-updates` | `9edb53d` | The follow-up moved in the lab document work of 2026-11-19 and added `NOTICE`. |
 | R1a | merged | `telemetry-contract-v1` | `fb6f44c` | Documents only: contract, condition vocabulary, live state |
-| R1b, branch 1 | merged, deployment not confirmed | `window-query-and-catalog` | `74dd246` | RAPL thread, window query, catalog, measurements for each run, token check, DaemonSet. |
-| R1b, branch 2 | built, waits for merge and deployment | `run-retention-and-shipper-fixes` | - | Run retention, shipper fixes, smaller agent fixes |
+| R1b, branch 1 | merged, in use on joule | `window-query-and-catalog` | `74dd246` | RAPL thread, window query, catalog, measurements for each run, token check, DaemonSet. |
+| R1b, branch 2 | merged, agent in use on joule, shipper update pending | `run-retention-and-shipper-fixes` | `b97eceb` | Run retention, shipper fixes, smaller agent fixes. Smoke test passed on 2026-12-14. |
 | kepler onboarding | not started | - | - | Needs the agent on joule and the checks for kepler. The steps are in [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 4. |
 | ETHOS part | not started | - | - | Main session, in the ETHOS repository |
 | Console part | not started | - | - | Console session, in the console repository |
@@ -26,7 +26,7 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 
 Statuses: open, planned R\<n\>, fixed, won't fix (with the reason). An ID is never used again. Planned rounds are proposals until Ravi confirms them.
 
-Sources: **review** = review of 2026-12-10. **split plan** = split support plan of 2026-09-02. **R0** = found in this round on 2026-12-14. **R1a** = found in the contract round on 2026-12-14. **R1b** = found while branch 1 was built on 2026-12-14. Every line reference was checked on the branch of its round. Rows that are "fixed" in R1b take effect on joule only after the deployment. References to `influxDB/influx.py` mean commit `74dd246`.
+Sources: **review** = review of 2026-12-10. **split plan** = split support plan of 2026-09-02. **R0** = found in this round on 2026-12-14. **R1a** = found in the contract round on 2026-12-14. **R1b** = found while branch 1 was built on 2026-12-14. Every line reference was checked on the branch of its round. The agent rows that are "fixed" in R1b are in use on joule since 2026-12-14. The shipper rows take effect only after the update on galileo. References to `influxDB/influx.py` mean commit `74dd246`.
 
 | ID | Found | Component and bug | File:line | Severity | Status | Planned round | Fixed in |
 |---|---|---|---|---|---|---|---|
@@ -74,7 +74,7 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | TB42 | R1a, 2026-12-14 | `run_campaign.sh` uses the label `B-gnb-idle` when it cannot read the UE count. A run with an attached UE can then look like a run without a UE. `C-iperf` also does not prove an attached UE. | `tools/run_campaign.sh:133-146` | medium | fixed | R1b | branch `run-retention-and-shipper-fixes`: an unknown UE count, or iperf without a UE, stops `run_campaign.sh`. |
 | TB43 | R1b, 2026-12-14 | Remove the switch `AUTH_REQUIRED` after ETHOS sends the token (TD57). | `agent/config.py`, `deploy/base/nodes.yaml` | medium | open | after the ETHOS part | - |
 | TB44 | R1b, 2026-12-14 | The agent runs perf as a test when it starts, before any request. It does this also when OAI uses the PMU. | `agent/collectors/perf.py:38-41`, `agent/collectors/uncore.py:143-151` | medium | fixed | R1b | branch `window-query-and-catalog`: no PMU access at the agent start |
-| TB45 | R1b, 2026-12-14 | PTP check in the pod: `ptp4l` sends its answer to the socket path of `pmc`. That path existed only in the pod, so the offset stayed unknown. | `deploy/base/daemonset.yaml`, `agent/collectors/health.py` | medium | fixed | R1b | branch `window-query-and-catalog`: host folder `/run/ocloud-telemetry` for the client socket. A restart of `ptp4l` still needs a pod restart: see [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 6 |
+| TB45 | R1b, 2026-12-14 | PTP check in the pod: `ptp4l` sends its answer to the socket path of `pmc`. That path existed only in the pod, so the offset stayed unknown. | `deploy/base/daemonset.yaml`, `agent/collectors/health.py` | medium | fixed | R1b | branch `window-query-and-catalog`: host folder `/run/ocloud-telemetry` for the client socket. A restart of `ptp4l` still needs a pod restart: see [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 8 |
 | TB46 | sideloader comparison, row A3, 2026-12-14 | Redfish: if a BMC has only `PowerSubsystem`, `watts` is the number of power supplies. This is the same fault as TB3. | `ocloud-telemetry-agent-vs-sideloader.md:645`, `agent/collectors/redfish.py` | high | fixed | R1b | with TB3 |
 | TB47 | R1b, 2026-12-14 | Update the sideloader comparison document with the R1b corrections (optional). | `ocloud-telemetry-agent-vs-sideloader.md` | low | open | Ravi decides | - |
 
@@ -85,18 +85,16 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | Topic | Question | How to check |
 |---|---|---|
 | joule, galileo | Confirm the galileo mirror holds every old joule run, then set `RUNS_COMPRESS_AFTER_DAYS=30` (TD61) | Compare the list of run folders on joule with the list in the mirror on galileo. Then change `deploy/base/nodes.yaml`. |
-| joule | Does the old service start after a reboot? | Read `UnitFileState` as in [host-service.md](3-operations/host-service.md), section 2. |
-| joule | Who owns the run folder and the gNB configuration? | Step 2 in [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 2 |
-| joule | Does the pod read RAPL, and do perf and uncore work in it? | `/catalog` of the trial pod, and one short detailed run without an OAI gNB |
-| joule | Does the pod get the PTP offset (TB45)? | `master_offset_ns` in the answer of `GET /health` of the trial pod |
-| joule | Which check makes the health verdict `false`? | Read `issues` in the answer of `GET /health`, before the old agent stops |
+| joule | Remove the old joule folder and unit file after about one week of runs and a comparison of old and new runs (Ravi runs it) | Compare the watts of old and new runs of the same condition. Until then, both stay as the rollback. |
+| joule | The smoke run has no gNB configuration (`gnb_config_archived` is `false`). Is the file missing, or can the pod not read it? | `ls -l /mnt/debugging-logs/gnb-config.yml` on joule, and the next run with a gNB |
+| joule | Do perf and uncore work in the pod? | One short detailed run without an OAI gNB |
 | kepler | Which user and key does the shipper use? Is the run folder empty? | Section 3, step 1 in [influx-shipper.md](3-operations/influx-shipper.md) |
 | kepler | VF index, PTP domain, path of the gNB configuration, and whether the run folder exists | Read the VF list of the parent port, the PTP service settings and the folder list |
 | StarlingX | Version of `oran-o2` | Show the application on the active controller |
 | StarlingX | CPU assignment of joule and kepler | List the host CPUs and their functions on the active controller |
 | StarlingX | Which taints do the nodes have (a radio taint is planned)? | Describe the nodes |
-| StarlingX | Does the platform label pin our pod to platform cores (TD7)? | Start the pod with the label and read its CPU affinity |
-| galileo | Unit name, installed file name and last results of the shipper | Steps 1 and 2 in [influx-shipper.md](3-operations/influx-shipper.md), section 4 |
+| kepler | Does the platform label pin the pod to platform cores (TD7)? On joule it does. | Read the CPU affinity of the pod |
+| galileo | Update the shipper (pending). Unit name, installed file name, and is there a clone? | [influx-shipper.md](3-operations/influx-shipper.md), section 4 |
 | galileo | Which older runs in InfluxDB are cut short (TB38)? | Compare the number of points of some runs with the rows in their CSV files |
 | Publication | Do the energy numbers in the August conference paper equal the numbers of the campaign reports? The reports use the mean of `watts`, not summed joules: see [PROJECT-STATE.md](1-overview/PROJECT-STATE.md), section 6. The paper is not on this host. | Ravi compares the energy table of the paper with the reports |
 | Contract | Settling time after a deploy or an attach before a baseline window opens | Capture the power after a deploy and find when it is stable |
@@ -114,6 +112,7 @@ These items have no TB number here.
 |---|---|
 | `o2-focom-nfo` | The example RAPL sidecar |
 | `o2-focom-nfo` | The FOCOM kubeconfig route |
+| StarlingX cluster | The `regcred` secrets in `ravi-ns` and `nfo` probably hold the same out-of-date registry password (assumed). Ravi replaces them. |
 | ETHOS | `t_traffic_start` is set before ETHOS starts the iperf server (`execution/iperf_runner.py:1182-1210`). The traffic window then has some seconds without traffic. |
 | ETHOS | The KPI reads InfluxDB before the run record (`o1/correlate.py:594-621`). It can replace a window value with the mean of the whole capture. |
 

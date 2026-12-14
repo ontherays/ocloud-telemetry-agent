@@ -1,21 +1,21 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-14, after the rounds R0 and R1a and branch 1 of R1b (merged). Branch 2 of R1b is built and waits for the merge and the deployment. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-14, after the rounds R0, R1a and R1b (merged). The new agent is in use on joule. The shipper update on galileo is pending. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
 ## 1. Summary
 
-The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule as a systemd service with older code. A new version is ready as a DaemonSet: it keeps 6 h of energy data in memory and answers window queries. The agent writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB. The new version compresses old runs and limits the size of the run folder. No O2 interface and no Prometheus endpoint exist yet.
+The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule as a DaemonSet, version `b97eceb`. It keeps 6 h of energy data in memory and answers window queries. The agent writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB. The agent limits the size of the run folder. It can also compress old runs, but this is off at the start. No O2 interface and no Prometheus endpoint exist yet.
 
 ## 2. Repository state
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `74dd246`, with branch 1 of R1b | V |
-| `bmwlab/main` | `60fde13`, a merge of `main` into the lab branch. It still removes the sideloader comparison. | V |
-| Branch `run-retention-and-shipper-fixes` | From `main`. It holds the run retention, the shipper fixes and the smaller agent fixes. Not merged. | V |
+| `main`, `origin/main` | `b97eceb`, with all R1b work | V |
+| `bmwlab/main` | `5a05ff2`, a merge of `main` into the lab branch. It still removes the sideloader comparison. | V |
+| Branch `record-the-joule-deployment` | From `main`. Documents only. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 96 unit tests pass, on Python 3.12 and 3.9. One of them needs rsync and is skipped in the 3.9 image. `tools/test_classify.sh`: 9 pass. | V |
@@ -28,17 +28,15 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Role model (`GNB_ROLES`) and role CPU per socket | In the code, tested with recorded process names | gNB node | V |
 | Role model on a deployed split gNB | Not run by 2026-09-04 | - | R |
 | Run folder, manifest, completeness check | In the code | gNB node | V |
-| Old agent service `ocloud-telemetry-agent.service` | Running, code of commit `05da550`. perf and uncore are on, threads is skipped, health is `false`. | joule | L |
-| REST API of the old agent, port 5010 | In use, no authentication. The ETHOS host reaches it. | joule | L |
-| New agent: RAPL loop, `/window`, `/catalog`, chosen measurements, token check | Built and tested on the KVM. Not deployed. | - | V |
-| Newest run folders | 2026-08-27 | joule | L |
+| Agent: DaemonSet `b97eceb`, port 5010. RAPL loop, `/window`, `/catalog`, chosen measurements | In use since 2026-12-14 11:58:43 UTC. The token check is off until ETHOS sends the token (TB43). | joule | V |
+| Old agent service, code of commit `05da550` | Disabled. The folder and the unit file stay for the rollback. | joule | L |
+| Run folders | 123: 122 older ones and the smoke run of 2026-12-14 | joule | V |
 | `once` mode | In the code | gNB node | V |
-| DaemonSet in namespace `ocloud-telemetry` | Image built on the KVM, manifests rendered. Not pushed, not deployed. | - | V |
 | Capture scripts | Monolithic conditions only | joule | V |
 | Run viewer (`toolview/`), pandas loader (`analysis/`) | In the code | any host with run files | V |
 | InfluxDB shipper `ocloud-shipper.service`, older version, source joule | Running | galileo | L |
 | New shipper: closed runs only, exact times, joule and kepler | Built and tested on the KVM. Not installed. | - | V |
-| Run retention (TD61) | Built and tested on the KVM. Not deployed. Compression starts as off on joule and kepler. | - | V |
+| Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
 | Prometheus, `o2ims-perf` adapter, StarlingX application | Do not exist | - | V |
@@ -64,6 +62,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Sockets | DU on socket 1, control on socket 0 (R) | 2. All isolated CPUs are on socket 1 (L). |
 | RAPL domains | package and DRAM per socket (R) | package and DRAM per socket (L) |
 | OCUDU DPDK cores | odd CPUs 3 to 31 (R) | odd CPUs 3 to 31 (R) |
+| CPUs of the agent pod | 0, 1, 4, 8, 12. CPU 1 is on the DU socket (L). | unknown |
 | Fronthaul VF | `0000:ca:01.3` (V, code default) | `0000:ca:11.2`, NUMA node 1 (L) |
 
 Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md).
@@ -75,6 +74,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | Energy ladders for OCUDU and OAI monolithic, and for the OCUDU split (July 2026) | [findings.md](../4-reports/findings.md) |
 | Platform facts, method rules and standards findings | [findings-ledger.md](../4-reports/findings-ledger.md) |
 | August 2026 campaign: the split runs recorded the O1 sidecar, not the DU. The energy values are not affected. | [osc-contribution.md](osc-contribution.md), section 11.2 |
+| Smoke test of the new agent on joule, 2026-12-14, no monolithic gNB process. 30 s window: package-0 64.26 W, package-1 66.45 W, coverage 1.0, clock offset -0.002 s. | `~/o2-evidence/2026-12-14-telemetry-r1b/smoke/` on the KVM |
 | In the same 30 s window, OCUDU runs had 6 samples and OAI runs had 29. | [osc-contribution.md](osc-contribution.md), section 10.6 |
 | Energy method of July and August 2026: the mean of the sample `watts`, not summed joules. TB1 does not change these values. | `scripts/analyze.sh:25-26`, and `parse_telemetry.py:286-308` of the analysis folder `telemetry-analysis` |
 | perf and uncore were on for OCUDU and off for OAI. The OCUDU means thus come from fewer samples. | `scripts/capture.sh:48-54` |
@@ -83,7 +83,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 
 | Unknown | Tracked in |
 |---|---|
-| RAPL, perf and the CPU placement of the pod on joule | tracker, section 3 |
+| perf and uncore in the pod, and the gNB configuration file on joule | tracker, section 3 |
 | VF index, PTP domain and gNB configuration path of kepler | tracker, section 3 |
 | Unit and file names of the shipper on galileo | tracker, section 3 |
 | O2ims specification version for the adapter | TD10 in [design.md](design.md) |
@@ -98,6 +98,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-14 | R1b: TD54, TD56, TD57, TD59 and TD60 agreed. Module design written. Settings of the agent service on joule recorded. |
 | 2026-12-14 | R1b branch 1: new agent, tests, image and DaemonSet built (TD58 agreed). The code on joule is commit `05da550` with one changed default. Next step: Ravi merges and deploys. |
 | 2026-12-14 | R1b branch 2: run retention (TD61 agreed, compression off at the start), shipper fixed (TD12 changed and agreed), one condition vocabulary in the scripts, smaller agent fixes. joule: the run folder is on `/var`, 122 runs use 17 MB (Ravi). Next step: Ravi merges, updates the image and the shipper. |
+| 2026-12-14 | Agent `b97eceb` deployed on joule as a DaemonSet (Ravi), old unit disabled. Smoke test passed. Deployment guide rewritten: all `kubectl` steps run on the KVM. Next step: the shipper update on galileo. |
 
 ## 9. References
 

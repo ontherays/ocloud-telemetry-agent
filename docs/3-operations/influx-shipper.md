@@ -113,7 +113,44 @@ Run all commands on galileo as root, because the service uses the SSH key of roo
 
 ## 4. Update from the older version
 
-Run all commands on galileo as root, in this order. The steps change only the files of the shipper. They delete nothing.
+**Pending on 2026-12-14.** Run all commands on galileo as root, in this order, except where a block names the KVM. The steps change only the files of the shipper. They delete nothing.
+
+First, get the three new files. Look for a clone of this repository:
+
+**galileo**
+
+```bash
+ls -d /root/ocloud-telemetry-agent /root/ravi-ocloud-telemetry-agent /home/*/ocloud-telemetry-agent /home/*/ravi-ocloud-telemetry-agent 2>/dev/null
+# <clone>, or no output
+```
+
+**Case A: a clone exists.** Update it and set `SRC`:
+
+**galileo**
+
+```bash
+git -C <clone> pull --ff-only && SRC=<clone>/influxDB && ls $SRC
+# influx_ship.py  ocloud-shipper.service  ship_influx.sh
+```
+
+**Case B: no clone.** Copy the files from the KVM, then set `SRC` on galileo:
+
+**KVM**
+
+```bash
+# run from: ~/ocloud-telemetry-agent, on main after the merge
+ssh root@<galileo-address> mkdir -p /root/ocloud-shipper-new && scp influxDB/influx_ship.py influxDB/ship_influx.sh influxDB/ocloud-shipper.service root@<galileo-address>:/root/ocloud-shipper-new/
+# three files copied
+```
+
+**galileo**
+
+```bash
+SRC=/root/ocloud-shipper-new && ls $SRC
+# influx_ship.py  ocloud-shipper.service  ship_influx.sh
+```
+
+Then do these steps in the same shell on galileo:
 
 1. Show the installed unit. It names the program, the settings file and the working folder. Stop here if they differ from section 2, because the next steps use these names.
 
@@ -158,8 +195,7 @@ Run all commands on galileo as root, in this order. The steps change only the fi
 6. Install the new files. The old program stays in the folder for the rollback.
 
    ```bash
-   # run from: ~/ocloud-telemetry-agent/influxDB, with the merged version
-   install -m 755 -t /root/ocloud-influx-shipper influx_ship.py ship_influx.sh && install -m 644 ocloud-shipper.service /etc/systemd/system/ && systemctl daemon-reload
+   cd "$SRC" && install -m 755 -t /root/ocloud-influx-shipper influx_ship.py ship_influx.sh && install -m 644 ocloud-shipper.service /etc/systemd/system/ && systemctl daemon-reload
    # (no output on success)
    ```
 
@@ -177,7 +213,7 @@ Run all commands on galileo as root, in this order. The steps change only the fi
    # (nothing, or lines as in the next step)
    ```
 
-9. Start the service, make a short run on joule, and follow the log.
+9. Start the service, make a short run on joule (30 s), and follow the log.
 
    ```bash
    systemctl start ocloud-shipper && journalctl -u ocloud-shipper -f

@@ -1,7 +1,7 @@
 # Agent module design
 
 **Purpose:** the module structure, the threads and the interfaces of the agent that implements [telemetry contract version 1](../2-interfaces/telemetry-contract.md).
-**Status:** built on branch `window-query-and-catalog`, 2026-12-14. It is tested on the KVM, but not deployed. "Before" means the code at commit `fb6f44c`.
+**Status:** in use on joule since 2026-12-14, as a DaemonSet. "Before" means the code at commit `fb6f44c`.
 
 TD numbers are in [design.md](design.md). TB numbers are in [tracker.md](../tracker.md). RAPL is the energy counter of the CPU. The PMU is the counter hardware that perf reads.
 

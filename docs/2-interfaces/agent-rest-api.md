@@ -1,7 +1,7 @@
 # Agent REST API
 
 **Purpose:** the routes of the agent in `serve` mode.
-**Status:** version 1, 2026-12-14, from `agent/api/server.py`. It is tested on the KVM, but not deployed. Until the update, joule runs the older agent, which has no `/catalog`, no `/window` and no token check.
+**Status:** version 1, 2026-12-14, from `agent/api/server.py`. It is in use on joule since 2026-12-14. A smoke test from the KVM passed on that day.
 
 The meaning of the values and flags is in [telemetry-contract.md](telemetry-contract.md), sections 3 and 6.
 
@@ -137,7 +137,7 @@ curl -s -H "Authorization: Bearer $(cat <token-file>)" -X POST $AGENT/experiment
 # {..., "run_id": "<run_id>", "n_samples": <n>, ...}
 ```
 
-The expected output comes from the code and from tests on the KVM, not from joule.
+The expected output shows the form of the answers, not captured values.
 
 ## 9. References
 

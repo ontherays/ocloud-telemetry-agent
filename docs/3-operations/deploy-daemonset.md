@@ -1,9 +1,11 @@
 # Agent as a DaemonSet
 
 **Purpose:** install, check, roll back and configure the agent on joule and kepler (TD58).
-**Status:** prepared on 2026-12-14, **not deployed yet**. The image was built and tested on the KVM. The manifests were rendered, but no cluster received them. Ravi runs all steps. The lines after a command show the expected output, not a captured one.
+**Status:** in use on joule since 2026-12-14 11:58:43 UTC, version `b97eceb`, port 5010 (verified over REST). kepler has no agent. Ravi ran the steps. The lines after a command show the expected output, not a captured one.
 
-Addresses and names are in [lab-parameters.md](lab-parameters.md). The agent that is in use until step 4 is in [host-service.md](host-service.md).
+Addresses and names are in [lab-parameters.md](lab-parameters.md). The old agent is the rollback on joule: see [host-service.md](host-service.md).
+
+Each command block starts with the host that runs it. All `kubectl` steps run on the KVM, because its context `ravi-context` reaches the StarlingX cluster. Nothing goes to a controller.
 
 ## 1. Content
 
@@ -27,210 +29,189 @@ Addresses and names are in [lab-parameters.md](lab-parameters.md). The agent tha
 | `/var/run/ptp4l-ptp-fh`, only this socket | Health check of PTP |
 | `/run/ocloud-telemetry`, same path in the pod and on the host, read-write | Client socket of `pmc`: `ptp4l` sends its answer there (TB45). Kubernetes makes the folder if it is missing. |
 | No service account token | The agent does not use the Kubernetes API |
-| Label `app.starlingx.io/component: platform` | Run on platform CPUs (TD7, effect assumed) |
+| Label `app.starlingx.io/component: platform` | Run on platform CPUs (TD7). Confirmed on joule: see [architecture.md](../1-overview/architecture.md), section 6. |
 
 ## 2. Install on joule
 
-### Step 1: image and manifests (KVM)
+### Step 1: image and manifests
+
+**KVM**
 
 ```bash
 # run from: ~/ocloud-telemetry-agent, on main after the merge
 git status --short
 # (no output: the image then holds only committed code)
-```
-
-```bash
 TAG=$(git rev-parse --short HEAD); IMAGE=bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent; echo $TAG
 # <commit>
-```
-
-```bash
 docker build --build-arg VERSION=$TAG -t $IMAGE:$TAG .
-# ... naming to bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:<commit>
+# ... naming to <image>:<commit>
+docker login bmw.ece.ntust.edu.tw
+# Login Succeeded (it can ask for the password first)
 ```
 
-```bash
-docker login bmw.ece.ntust.edu.tw
-# Login Succeeded
-```
+**KVM** (the same shell)
 
 ```bash
 docker push $IMAGE:$TAG
 # <commit>: digest: sha256:...
-```
-
-Write the trial manifest and the final manifest with this tag:
-
-```bash
 for v in trial base; do docker run --rm -v "$PWD/deploy":/d:ro registry.k8s.io/kustomize/kustomize:v5.4.3 build /d/$v | sed "s/IMAGE_TAG/$TAG/" > ~/agent-$v.yaml; done; grep image: ~/agent-*.yaml
 # two lines, both with the tag <commit>
+kubectl config current-context
+# ravi-context
 ```
 
-Make the token. This command does not print it:
+Make the token once. The command does not print it:
+
+**KVM**
 
 ```bash
 (umask 077; openssl rand -hex 32 > ~/.ocloud-agent-token); wc -c ~/.ocloud-agent-token
 # 65 /home/<user>/.ocloud-agent-token
 ```
 
-```bash
-scp ~/agent-trial.yaml ~/agent-base.yaml ~/.ocloud-agent-token <user>@<controller>:
-# three files copied
-```
-
-### Step 2: checks on the node (joule)
+### Step 2: checks on the node
 
 The pod has no right to pass file permissions, so root must own these paths or they must be open to all.
+
+**joule**
 
 ```bash
 stat -c '%U %a %n' /mnt/debugging-logs /mnt/debugging-logs/runs /mnt/debugging-logs/gnb-config.yml
 # root 755 /mnt/debugging-logs/runs (runs: owner root, or mode 777)
-```
-
-If another user owns `runs` and others cannot write there, stop. The pod then needs the capability `DAC_OVERRIDE`.
-
-```bash
 ls -l /var/run/ptp4l-ptp-fh
 # srw-rw---- ... /var/run/ptp4l-ptp-fh (a socket: without it, the pod does not start)
 ```
 
-### Step 3: trial on port 5011 (controller)
+If another user owns `runs` and others cannot write there, stop. The pod then needs the capability `DAC_OVERRIDE`.
 
-No node has the label yet, so the first command starts no pod.
+### Step 3: trial on port 5011
+
+No node has the label yet, so the first command starts no pod. It makes the namespace for the two secrets.
+
+**KVM**
 
 ```bash
-kubectl apply -f agent-trial.yaml
+kubectl apply -f ~/agent-trial.yaml
 # namespace/ocloud-telemetry created
 # configmap/ocloud-telemetry-nodes created
 # daemonset.apps/ocloud-telemetry-agent created
+kubectl -n ocloud-telemetry create secret generic ocloud-telemetry-token --from-file=token=$HOME/.ocloud-agent-token
+# secret/ocloud-telemetry-token created
 ```
 
-Find a namespace that has the pull secret. The command shows names only:
+Make the pull secret from the registry password. Do not copy `regcred` from another namespace: the password in `ravi-ns` was out of date on 2026-12-14.
+
+**KVM**
 
 ```bash
-kubectl get secret -A --field-selector metadata.name=regcred
-# <namespace>   regcred   kubernetes.io/dockerconfigjson   1   <age>
+read -rs -p "Registry password: " P; echo
+# Registry password: (type it and press Enter: the input is not shown)
 ```
 
-Copy the pull secret. The command does not print its content:
+**KVM** (the same shell, after the password)
 
 ```bash
-kubectl -n <namespace> get secret regcred -o yaml | sed -e 's/^  namespace: .*/  namespace: ocloud-telemetry/' -e '/^  uid:/d' -e '/^  resourceVersion:/d' -e '/^  creationTimestamp:/d' | kubectl apply -f -
+kubectl -n ocloud-telemetry create secret docker-registry regcred --docker-server=bmw.ece.ntust.edu.tw --docker-username=ravi --docker-password="$P"; unset P
 # secret/regcred created
 ```
 
-Create the token Secret, then delete the copy of the token on the controller:
+Start the trial pod:
 
-```bash
-kubectl -n ocloud-telemetry create secret generic ocloud-telemetry-token --from-file=token=$HOME/.ocloud-agent-token && shred -u ~/.ocloud-agent-token
-# secret/ocloud-telemetry-token created
-```
+**KVM**
 
 ```bash
 kubectl label node joule ocloud-telemetry=enabled
 # node/joule labeled
-```
-
-```bash
 kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
 # daemon set "ocloud-telemetry-agent" successfully rolled out
-```
-
-```bash
 kubectl -n ocloud-telemetry logs ds/ocloud-telemetry-agent
 # ... version <commit>, node joule, sampling: rapl, threads
 # ... serving on 0.0.0.0:5011
-```
-
-The log must not contain `collector rapl SKIPPED`.
-
-```bash
 kubectl -n ocloud-telemetry exec ds/ocloud-telemetry-agent -- python3 -c "import os; print(sorted(os.sched_getaffinity(0)))"
-# the platform CPUs. An odd CPU from 3 to 31 means that the label does not pin the pod.
+# [0, 1, 4, 8, 12] on joule: platform CPUs, no isolated DU CPU
 ```
 
-From the KVM:
+The log must not contain `collector rapl SKIPPED`. An odd CPU from 3 to 31 in the last line means that the platform label does not pin the pod.
+
+Check the API:
+
+**KVM**
 
 ```bash
 curl -s -m 5 http://<joule-address>:5011/healthz
 # {"ok": true, ..., "version": "<commit>", "node": "joule", ...}
-```
-
-```bash
 curl -s -m 5 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://<joule-address>:5011/catalog | python3 -c 'import json,sys; [print(m["id"], m["available"], m["reason"]) for m in json.load(sys.stdin)["measurements"]]'
 # energy.package True
 # energy.dram True
 # ...
-```
-
-```bash
 curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://<joule-address>:5011/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["ptp"])'
 # {..., 'master_offset_ns': <number>, ...}
-# "no answer from ptp4l" means that the PTP offset is unknown. It does not stop the trial.
 ```
 
-If port 5011 does not answer, a firewall of the platform can be the cause (assumed). Then run these commands on joule with `localhost`.
-
-If `energy.package` is `False`, stop: remove the label as in section 3, step 1, and report the reason text. The old agent was not touched.
+If `energy.package` is `False`, stop: remove the label as in section 3, and report the reason text. The trial does not touch the old agent.
 
 ### Step 4: change to port 5010
 
-On the KVM, check that the old agent has no active run:
+**Keep this order.** The old agent must free port 5010 before you apply the base manifest. Section 7 gives the recovery.
 
-```bash
-curl -s -m 10 http://<joule-address>:5010/experiment/status | head -c 40
-# {"active":false, ...
-```
+1. Check that the old agent has no active run.
 
-On joule, stop the old agent. This is the only host change. Do not delete or edit the unit file or the code folder.
+   **KVM**
 
-```bash
-sudo systemctl disable --now ocloud-telemetry-agent
-# Removed /etc/systemd/system/multi-user.target.wants/ocloud-telemetry-agent.service.
-# (no output if the unit was already disabled)
-```
+   ```bash
+   curl -s -m 10 http://<joule-address>:5010/experiment/status | head -c 40
+   # {"active":false, ...
+   ```
 
-On the controller:
+2. Stop the old agent. Do not delete or edit its unit file or its code folder.
 
-```bash
-kubectl apply -f agent-base.yaml
-# daemonset.apps/ocloud-telemetry-agent configured
-```
+   **joule**
 
-```bash
-kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
-# daemon set "ocloud-telemetry-agent" successfully rolled out
-```
+   ```bash
+   sudo systemctl disable --now ocloud-telemetry-agent
+   # Removed /etc/systemd/system/multi-user.target.wants/ocloud-telemetry-agent.service.
+   sudo ss -ltn 'sport = :5010'
+   # only the header line: the port is free
+   ```
 
-### Step 5: final check (KVM)
+3. Apply the base manifest.
 
-```bash
-curl -s -m 5 http://<joule-address>:5010/healthz
-# {"ok": true, ..., "version": "<commit>", "node": "joule", ..., "auth_required": false}
-```
+   **KVM**
+
+   ```bash
+   kubectl apply -f ~/agent-base.yaml
+   # daemonset.apps/ocloud-telemetry-agent configured
+   kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
+   # daemon set "ocloud-telemetry-agent" successfully rolled out
+   curl -s -m 5 http://<joule-address>:5010/healthz
+   # {"ok": true, ..., "version": "<commit>", "node": "joule", ..., "auth_required": false}
+   ```
 
 ## 3. Rollback on joule
 
-1. On the controller, remove the label. The pod stops, and a run in progress gets its summary.
+1. Remove the label. The pod stops, and a run in progress gets its summary.
+
+   **KVM**
 
    ```bash
    kubectl label node joule ocloud-telemetry-
    # node/joule unlabeled
-   ```
-
-   ```bash
    kubectl -n ocloud-telemetry get pods -o wide
    # no pod on joule
    ```
 
-2. On joule, start the old agent again.
+2. Start the old agent again.
+
+   **joule**
 
    ```bash
    sudo systemctl enable --now ocloud-telemetry-agent
    # (no output, or "Created symlink ...")
    ```
 
-3. On the KVM, check it. The old agent reports no version.
+3. Check it. The old agent reports no version.
+
+   **KVM**
 
    ```bash
    curl -s -m 5 http://<joule-address>:5010/healthz
@@ -239,9 +220,9 @@ curl -s -m 5 http://<joule-address>:5010/healthz
 
 ## 4. kepler (separate and optional)
 
-kepler has no agent today (Ravi, 2026-12-14). Do these steps only when joule works.
+1. Check the paths. If one is missing, the pod does not start.
 
-1. On kepler, check the paths. If one is missing, the pod does not start.
+   **kepler**
 
    ```bash
    ls -ld /mnt/debugging-logs/runs /var/run/ptp4l-ptp-fh
@@ -249,68 +230,57 @@ kepler has no agent today (Ravi, 2026-12-14). Do these steps only when joule wor
    # srw-... /var/run/ptp4l-ptp-fh
    ```
 
-2. On the controller, set the label.
+2. Set the label and check the agent.
+
+   **KVM**
 
    ```bash
    kubectl label node kepler ocloud-telemetry=enabled
    # node/kepler labeled
+   kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
+   # daemon set "ocloud-telemetry-agent" successfully rolled out
+   curl -s -m 5 http://<kepler-address>:5010/healthz
+   # {"ok": true, ..., "node": "kepler", ...}
    ```
-
-3. On the KVM, check `http://<kepler-address>:5010/healthz`. It must show `"node": "kepler"`.
 
 The VF index, the PTP domain and the path of the gNB configuration are unknown. Their values are empty, and health is off. The token is required on kepler from the start.
 
 ## 5. Update to a new image
 
-Use these steps when the DaemonSet already runs. A trial on port 5011 is not necessary. The update ends an active run and clears the 6 h in memory, so do not start it during a test run.
+A trial on port 5011 is not necessary. The update ends an active run and clears the 6 h in memory, so do not start it during a test run.
 
 Compression is off on both nodes at the start (TD61). Before you set `RUNS_COMPRESS_AFTER_DAYS=30`, do the check of the mirror in [tracker.md](../tracker.md), section 3. One minute after the next start, the agent then compresses every closed run that ended more than 30 days ago. The shipper does not copy archives. The rules are in [run-a-measurement.md](run-a-measurement.md), section 11.
 
-1. On the KVM, build and push the image and write the manifest: section 2, step 1, without the token commands. Then copy the manifest:
+1. Build and push the image and write the manifests: section 2, step 1, without the token.
 
-   ```bash
-   scp ~/agent-base.yaml <user>@<controller>:
-   # agent-base.yaml  100% ...
-   ```
+2. Save the state in use, then apply the new manifest.
 
-2. On the KVM, check that no run is active:
+   **KVM**
 
    ```bash
    curl -s -m 10 http://<joule-address>:5010/experiment/status | head -c 40
    # {"active": false, ...
-   ```
-
-3. On the controller, save the manifest in use and show the tag. Keep this file for the rollback.
-
-   ```bash
    kubectl -n ocloud-telemetry get ds/ocloud-telemetry-agent cm/ocloud-telemetry-nodes -o yaml > ~/agent-before-update.yaml; grep 'image: ' ~/agent-before-update.yaml
-   # image: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:<old commit>
-   ```
-
-4. On the controller, apply the new manifest. It changes the ConfigMap and the image, and the pods start again.
-
-   ```bash
+   # image: <image>:<old commit>
    kubectl apply -f ~/agent-base.yaml && kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
-   # configmap/ocloud-telemetry-nodes configured
    # daemonset.apps/ocloud-telemetry-agent configured
    # daemon set "ocloud-telemetry-agent" successfully rolled out
    ```
 
-5. On the KVM, check the version, and after two minutes the retention:
+3. Check the version, and after two minutes the retention.
+
+   **KVM**
 
    ```bash
    curl -s -m 5 http://<joule-address>:5010/healthz
    # {"ok": true, ..., "version": "<new commit>", "node": "joule", ...}
-   ```
-
-   ```bash
-   curl -s -m 10 http://<joule-address>:5010/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["run_retention"])'
+   curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://<joule-address>:5010/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["run_retention"])'
    # {'enabled': True, 'max_mb': 2048.0, 'compress_after_days': 0.0, 'actions': [], 'last_pass_utc': '<time>', ...}
    ```
 
-If `AUTH_REQUIRED` is true on the node, add the token header as in section 2, step 3.
+**Rollback.** Set the old image tag:
 
-**Rollback.** On the controller, set the old image tag. The old agent ignores the new settings.
+**KVM**
 
 ```bash
 kubectl -n ocloud-telemetry set image ds/ocloud-telemetry-agent agent=bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:<old commit> && kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
@@ -323,6 +293,8 @@ Compressed runs stay compressed. Unpack them with `tar` if you need them.
 ## 6. Change of a setting
 
 Change `deploy/base/nodes.yaml`, write the manifest again as in step 1, and apply it. Then start the pods again, because a pod reads its file only at the start:
+
+**KVM**
 
 ```bash
 kubectl -n ocloud-telemetry rollout restart ds/ocloud-telemetry-agent
@@ -368,16 +340,36 @@ Order of the sources: process environment, then the file `<NODE_CONFIG_DIR>/<NOD
 | `AUTH_REQUIRED` | true | Token check (TD57) |
 | `AUTH_TOKEN_FILE` | empty | File with the token |
 
-## 7. Known limits
+## 7. Troubleshooting
+
+| Symptom | Cause and action |
+|---|---|
+| The pod restarts again and again. Its log shows `[Errno 98] Address already in use`. | The old agent still holds port 5010. Stop it on joule (section 2, step 4), then delete the pod with the command below. The DaemonSet makes a new one. |
+| `failed to fetch oauth token: 401 UNAUTHORIZED` when the node pulls the image | The password in `regcred` is wrong or out of date. Delete this secret in `ocloud-telemetry` only, and make it again as in section 2, step 3. Then delete the pod. |
+| Port 5011 or 5010 does not answer from the KVM | A firewall of the platform can be the cause (assumed). Run the same `curl` on joule with `localhost`. |
+| `no answer from ptp4l` in `/health` | The PTP offset is unknown. If `ptp4l` started again, start the pod again: see section 8. |
+| `gnb_config_archived` is `false` in the answer of a start | The gNB configuration is missing, or the pod cannot read it. The run continues. |
+
+**KVM**
+
+```bash
+kubectl -n ocloud-telemetry delete pod -l app=ocloud-telemetry-agent
+# pod "ocloud-telemetry-agent-<id>" deleted
+```
+
+This command restarts the agent on every labelled node.
+
+## 8. Known limits
 
 | Limit | Effect |
 |---|---|
 | The PTP socket is mounted as one file | After a restart of `ptp4l`, the mount is dead until the pod starts again (tested on the KVM, 2026-12-14). Until then, the PTP offset is unknown in `/health`. |
 | The image has no `iptables-save`. The program also needs the capability `NET_ADMIN`, which can change the firewall (tested on the KVM, 2026-12-14). | No check of the firewall rules (TB19) |
+| The platform CPUs of joule include CPU 1 on socket 1 | A part of the cost of the agent is in the energy of package-1 |
 | perf in the image is version 6.12, joule has kernel 6.6 | Generic events are expected to work (assumed). A detailed trial run settles it. |
 | The read-only flag of `/sys` does not cover the file systems inside it (assumed) | The agent writes nothing there |
 
-## 8. References
+## 9. References
 
 - `deploy/`, `Dockerfile`, `agent/config.py`.
 - API: [agent-rest-api.md](../2-interfaces/agent-rest-api.md). Long-term plan: [deployment-plan.md](../1-overview/deployment-plan.md).

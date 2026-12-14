@@ -9,20 +9,28 @@ Other documents use the names in this table, not the addresses. This file holds 
 
 | Name | Address | Role | Source |
 |---|---|---|---|
-| joule | 192.168.206.82 (user `sysadmin`) | StarlingX worker, gNB node, runs the agent as a host service | older shipper, `influxDB/influx.py:24` in commit `74dd246` |
+| joule | 192.168.206.82 (user `sysadmin`) | StarlingX worker, gNB node, runs the agent as a DaemonSet | older shipper, `influxDB/influx.py:24` in commit `74dd246` |
 | kepler | unknown in this repository | Second gNB node (planned) | - |
 | galileo | 192.168.8.35 | Runs the InfluxDB shipper. Reaches joule and InfluxDB. | older shipper guide |
+| Active StarlingX controller | 10.10.10.2 (user `sysadmin`). controller-1 held it on 2026-12-14. | The KVM has no route to this network | Ravi, 2026-12-14 |
 | SMO host (InfluxDB) | 192.168.8.69 | Runs InfluxDB | older shipper, `influxDB/influx.py:20` in commit `74dd246` |
 | Host that reaches the BMC | 192.168.8.78 | Runs `tools/redfish_probe.py` | older manifest, commit `fb6f44c` |
 | BMC in the probe example | 192.168.8.222 | Redfish | `tools/redfish_probe.py:7` |
 
-Addresses of StarlingX, FOCOM and the NFO belong to the `o2-focom-nfo` repository.
+To copy a file from the KVM to the active controller, go through galileo. No step of this repository needs it:
+
+```bash
+scp -J root@192.168.8.35 <file> sysadmin@10.10.10.2:
+# <file>  100% ...
+```
+
+Other addresses of StarlingX, and those of FOCOM and the NFO belong to the `o2-focom-nfo` repository.
 
 ## 2. Ports and services
 
 | Service | Port | Host |
 |---|---|---|
-| Agent REST API, systemd unit `ocloud-telemetry-agent.service` | 5010 | joule |
+| Agent REST API, DaemonSet `ocloud-telemetry-agent` | 5010 | joule |
 | InfluxDB | 30138 | SMO host |
 
 | InfluxDB item | Value |
@@ -32,10 +40,11 @@ Addresses of StarlingX, FOCOM and the NFO belong to the `o2-focom-nfo` repositor
 
 ## 3. Kubernetes
 
-The agent objects are not deployed: the namespace `ocloud-telemetry` holds no resources (Ravi, 2026-12-14).
+The agent runs on joule since 2026-12-14. The namespace holds the DaemonSet, the ConfigMap and the two Secrets.
 
 | Item | Value |
 |---|---|
+| `kubectl` context on the KVM | `ravi-context`. It reaches the StarlingX cluster. |
 | Namespace of the agent | `ocloud-telemetry` |
 | Namespace of the gNB (campaign script) | `ravi-ns` |
 | Pod label of the gNB (campaign script) | `app.kubernetes.io/name=ocudu-gnb` |

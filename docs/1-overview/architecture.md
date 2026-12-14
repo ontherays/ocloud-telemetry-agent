@@ -38,8 +38,8 @@ flowchart LR
 
 | Part | State | Runs on | Managed by |
 |---|---|---|---|
-| Collector agent (`agent/`) | In use | joule, as the systemd service `ocloud-telemetry-agent.service`: see [host-service.md](../3-operations/host-service.md) | systemd on joule |
-| DaemonSet (`deploy/`) | Ready, not deployed (TD58): see [deploy-daemonset.md](../3-operations/deploy-daemonset.md) | nowhere | - |
+| Collector agent (`agent/`) | In use since 2026-12-14 | joule, as a DaemonSet (TD58): see [deploy-daemonset.md](../3-operations/deploy-daemonset.md) | StarlingX Kubernetes, with `kubectl` from the KVM |
+| Old agent | Disabled, kept as the rollback | joule: see [host-service.md](../3-operations/host-service.md) | systemd on joule |
 | Run files | In use | joule, on a host path | Agent |
 | Capture scripts (`scripts/`, `tools/`) | In use | joule | Operator |
 | Viewer (`toolview/`) and loader (`analysis/`) | In use | joule or any host with the run files | Operator |
@@ -127,12 +127,14 @@ The F1 bridge of the OCUDU split is kernel forwarding, not a process. Its cost a
 | Constraint | Consequence | Decision |
 |---|---|---|
 | The DU runs on isolated CPUs with hard deadlines. | Light mode does no MSR or perf read on these CPUs. Detailed mode is a lab control. | TD6, TD7 |
-| The energy of the platform socket is the reference. | The agent runs on platform cores. Its cost is part of the measured baseline. | TD7 |
+| The energy of the platform socket is the reference. | The agent runs on platform cores. Its cost is part of the measured baseline, on both sockets of joule: see the note below. | TD7 |
 | `energy_uj` is readable only by root. | The agent runs as root. | - |
 | `/proc` must show the host processes. | The host service sees them directly. A pod needs `hostPID`. | TD19 |
 | RAPL is local to a host. | One agent runs on each gNB node. | TD4 |
 
-The agent that runs on joule does not follow TD7 yet: perf and uncore are always on there (TB40). The new agent uses them only in a run that asks for them.
+The agent uses perf and uncore only in a run that asks for them.
+
+**Note on TD7.** The platform label pins the pod on joule: its CPU affinity is 0, 1, 4, 8 and 12 (Ravi, 2026-12-14). None of them is an isolated DU CPU. CPU 1 is on socket 1, the DU socket. A part of the cost of the agent is thus in the energy of package-1, not only in package-0. The size of this part is unknown (TD47).
 
 ## 7. Limitations
 

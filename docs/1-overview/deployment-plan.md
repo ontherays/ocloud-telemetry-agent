@@ -1,9 +1,9 @@
 # Deployment plan
 
 **Purpose:** the target deployment of the agent, Prometheus and the adapter on StarlingX.
-**Status:** plan, 2026-12-14. The image and the DaemonSet exist, but are not deployed. The StarlingX application, Prometheus and the adapter are not built. Every command here is **planned, not yet run**, so its expected output is unknown.
+**Status:** plan, 2026-12-14. The DaemonSet runs on joule (TD58). The StarlingX application, Prometheus and the adapter are not built. Every command here is **planned, not yet run**, so its expected output is unknown.
 
-The deployment in use today is the systemd service on joule: see [host-service.md](../3-operations/host-service.md). The next form is the DaemonSet of TD58: see [deploy-daemonset.md](../3-operations/deploy-daemonset.md). Its image and manifests are the starting point for this plan.
+The deployment in use today is the DaemonSet of TD58 on joule: see [deploy-daemonset.md](../3-operations/deploy-daemonset.md). Its image and manifests are the starting point for this plan.
 
 ## 1. StarlingX system application
 
@@ -82,7 +82,7 @@ The settings of the pod and their reasons are in [deploy-daemonset.md](../3-oper
 
 ## 4. Placement on platform cores
 
-The pod gets the StarlingX label `app.starlingx.io/component: platform` (TD7). The agent then runs on platform cores, and its cost lands on the platform socket. Assumed: the label pins our pod in the same way as a StarlingX application pod. The CPU affinity of the running pod settles it.
+The pod gets the StarlingX label `app.starlingx.io/component: platform` (TD7). The agent then runs on platform cores. The label also pins our pod on joule (verified by its CPU affinity, 2026-12-14): see [architecture.md](architecture.md), section 6.
 
 In light mode the agent makes no perf or MSR read on the isolated CPUs.
 

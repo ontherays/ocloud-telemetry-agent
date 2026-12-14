@@ -31,7 +31,7 @@ sequenceDiagram
     end
 ```
 
-In the agent that runs on joule, perf and uncore run inside the sample loop, after the energy window (TB1 in [tracker.md](../tracker.md)). In the new agent, they have their own thread: see [agent-module-design.md](agent-module-design.md), section 3.
+perf and uncore have their own thread, apart from the energy samples: see [agent-module-design.md](agent-module-design.md), section 3.
 
 ## 2. Test run with a report over O2 (target, R5)
 
@@ -109,7 +109,7 @@ sequenceDiagram
     Note over AG: back to light mode
 ```
 
-This control stays outside O2 (TD6). PMU reads on isolated CPUs can raise the scheduling latency, so light mode never makes them (TD7). The new agent implements this control (built, not deployed).
+This control stays outside O2 (TD6). PMU reads on isolated CPUs can raise the scheduling latency, so light mode never makes them (TD7). The agent on joule implements this control.
 
 ## 5. References
 

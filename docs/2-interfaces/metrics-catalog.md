@@ -29,6 +29,8 @@ The labels `node`, `run_id` and `label` are not columns. They are in `manifest.j
 
 The sum of `joules` is the energy between the first and the last sample. In runs of an older agent with perf or uncore on, it is not (TB1): use the mean of `watts` there. A manifest without `agent_version` shows an older agent. The Redfish table exists only if `REDFISH_URL` is set. `tools/redfish_probe.py` writes its own `redfish.csv` with `watts`, `avg_watts`, `max_watts`, `min_watts` and `capacity_watts`.
 
+**Baseline note.** On joule, the agent can run on the CPUs 0, 1, 4, 8 and 12. CPU 1 is on socket 1, the DU socket. The values of `package-1` thus include a part of the cost of the agent, also in `A_no_gnb`. This cost is in every condition. The difference between two conditions removes it only if the load of the agent is equal in both (assumed). See [architecture.md](../1-overview/architecture.md), section 6.
+
 ## 3. CPU
 
 | Table | Metric | Unit | Labels | Source | PM dictionary name |

@@ -327,7 +327,7 @@ RUNS_DIR=~/old-runs bash scripts/analyze.sh
 | Two conditions give the same watts | The state did not change. Check it and capture again. |
 | `no gnb-config.yml` | The configuration file was not found. Set `GNB_CONFIG_PATH`. |
 
-A controlled ladder uses its own `once` process. The agent service on joule is separate: see [host-service.md](host-service.md). It is unknown whether that service starts after a reboot (open check).
+A controlled ladder uses its own `once` process. The agent service on joule is separate: see [deploy-daemonset.md](deploy-daemonset.md).
 
 ## 13. References
 

@@ -1,9 +1,9 @@
 # Agent as a host service on joule
 
 **Purpose:** read the state of the old agent service on joule, and keep it as the rollback.
-**Status:** in use until the DaemonSet replaces it (TD58). Ravi read the live state on 2026-12-14 (verified). Each block holds one command. The lines after the command show the expected output.
+**Status:** disabled since 2026-12-14 and kept as the rollback. The DaemonSet replaced it (TD58). Section 1 holds the state that Ravi read on 2026-12-14, before the change. Each block holds one command. The lines after the command show the expected output.
 
-ETHOS uses this service: see its decision D10 in `DESIGN_DECISIONS.md:160-168` (repository `ravi-ethos-rApp-doc`). Addresses and paths are in [lab-parameters.md](lab-parameters.md).
+ETHOS used this service, and now uses the DaemonSet at the same address: see its decision D10 in `DESIGN_DECISIONS.md:160-168` (repository `ravi-ethos-rApp-doc`). Addresses and paths are in [lab-parameters.md](lab-parameters.md).
 
 ## 1. Service facts
 
@@ -27,9 +27,9 @@ ETHOS uses this service: see its decision D10 in `DESIGN_DECISIONS.md:160-168` (
 | Code version | Commit `05da550`, with one difference in `agent/`: the default of `GNB_CONFIG_PATH` in `agent/config.py`. The unit sets this value, so the difference has no effect. | Comparison of the saved copy with git, 2026-12-14 |
 | Settings | `NODE_NAME=joule`, `GNB_COMM=gnb,nr-softmodem`, `API_HOST=0.0.0.0`, `API_PORT=5010`, `WATCH_PCI=0000:ca:01.3`. perf, uncore, numa, cpufreq and health are on. | Ravi, 2026-12-14 |
 | Run folder and gNB configuration | `/mnt/debugging-logs/runs` and `/mnt/debugging-logs/gnb-config.yml` | Ravi, 2026-12-14 |
-| Start after a reboot | unknown (open check) | - |
+| Start after a reboot | No: the unit is disabled | Ravi, 2026-12-14 |
 
-perf and uncore are on, so every capture has the gap of TB1. ETHOS refuses an OAI capture in this state (TB40).
+After a rollback, perf and uncore are on, so every capture has the gap of TB1. ETHOS refuses an OAI capture in this state (TB40).
 
 The service runs on the host. It is not a pod.
 
@@ -40,7 +40,7 @@ Run these commands on joule.
 ```bash
 systemctl status ocloud-telemetry-agent --no-pager
 # ocloud-telemetry-agent.service - O-Cloud Telemetry Agent (serve mode, REST on 5010)
-#      Active: active (running) since <date>
+#      Active: inactive (dead) (active only after a rollback)
 ```
 
 Read the code folder and the start setting. This command does not print the environment of the unit:
@@ -72,13 +72,13 @@ curl -s -m 5 localhost:5010/experiment/status
 # {"active":false,"collectors":[...],"skipped":{...},...}
 ```
 
-This agent has no version in `/healthz`, no `/catalog` and no `/window`. [agent-rest-api.md](../2-interfaces/agent-rest-api.md) describes the new agent.
+This agent has no version in `/healthz`, no `/catalog` and no `/window`. Port 5010 now belongs to the new agent: see [agent-rest-api.md](../2-interfaces/agent-rest-api.md). The commands above show the old agent only after a rollback.
 
 ## 4. Replacement and rollback
 
 The steps are in [deploy-daemonset.md](deploy-daemonset.md), sections 2 and 3. Rules for the old agent:
 
-- Only stop and disable the unit. Never delete or change the unit file or the code folder.
+- Do not change the unit file or the code folder. Ravi removes them after the open check in [tracker.md](../tracker.md), section 3.
 - The rollback starts the unit again after the pod has left joule.
 
 | Rollback copy | Place |

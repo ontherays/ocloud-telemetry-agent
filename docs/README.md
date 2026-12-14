@@ -24,7 +24,7 @@
 | [telemetry-contract.md](2-interfaces/telemetry-contract.md) | Contract version 1 between the console, ETHOS and the agent |
 | **3-operations** | |
 | [run-a-measurement.md](3-operations/run-a-measurement.md) | Capture a ladder or a single run |
-| [host-service.md](3-operations/host-service.md) | The old agent service, in use on joule until the DaemonSet starts |
+| [host-service.md](3-operations/host-service.md) | The old agent service on joule, disabled and kept as the rollback |
 | [deploy-daemonset.md](3-operations/deploy-daemonset.md) | Install, roll back and configure the DaemonSet |
 | [influx-shipper.md](3-operations/influx-shipper.md) | Shipper on galileo |
 | [lab-parameters.md](3-operations/lab-parameters.md) | All lab addresses, ports, names and paths |
