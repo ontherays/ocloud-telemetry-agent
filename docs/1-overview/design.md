@@ -1,0 +1,84 @@
+# Design decisions
+
+**Purpose:** every design decision of this repository, with its reason.
+**Status:** current on 2026-12-14. New decisions get the next TD number. Numbers are never used again.
+
+## 1. Status values
+
+| Status | Meaning |
+|---|---|
+| Agreed | Ravi agreed to it. The code can still be missing: see [plan.md](plan.md). |
+| Agreed (historic) | An older design decision that the code implements. |
+| Proposed | A recommendation. Ravi has not decided. |
+| Open | Not decided, or an older design idea that the code does not implement. |
+| Deferred | Decided not to do now. |
+
+## 2. Decisions of the planning chat
+
+| ID | Decision | Status | Date | Reason | Rejected alternatives |
+|---|---|---|---|---|---|
+| TD1 | This repository holds the O-Cloud side: the collector agent, the future O2ims Performance adapter, the StarlingX app packaging, the metrics catalog and the interface contract. Changes on the SMO side of O2 (the FOCOM performance client and route) go to the `o2-focom-nfo` repository. ETHOS changes go to the ETHOS repository. | Agreed | 2026-12-14 | It matches the O-RAN split between the SMO and the O-Cloud. A contribution to OSC needs a standalone Apache-2.0 repository. The agent must work without O2. It avoids conflicts with the sessions that commit to `o2-focom-nfo`. | A folder inside `o2-focom-nfo` |
+| TD2 | Node and socket energy is O-Cloud infrastructure data. It goes to the SMO through O2ims (`O2ims_InfrastructurePerformance`) and FOCOM. O2dms (the Kubernetes native profile that our NFO uses) has no telemetry API. It gives only the deployment identity: the label `o2dms.nfDeploymentId`, its pods and their node. The energy of a deployment is the join of the two. | Agreed | 2026-12-14 | Energy belongs to the infrastructure. The deployment identity belongs to O2dms. | None recorded |
+| TD3 | Attribution is RAPL energy per socket, with the DU isolated on its own socket (on joule: DU on socket 1, socket 0 for control). There is no CPU-share model. CNCF Kepler is only a comparison baseline. | Agreed | 2026-12-14 | The CPU-time ratio fails for vRAN. OAI DPDK threads poll at 100 % even when idle. OCUDU parks its cores in C1 at near 0 % and still draws high static power ([findings.md](../4-reports/findings.md), F6). The Kepler attribution guide itself lists C-state and P-state differences as a limitation. | Kepler as the main source |
+| TD4 | The agent is packaged as a StarlingX system application (a FluxCD Helm app, like `oran-o2` and `power-metrics`). A host label enables it on a node. The active StarlingX controller manages it. It is not deployed through the NFO or O2dms. | Agreed | 2026-12-14 | The agent is infrastructure, not a network function. RAPL, `/proc` and cpuidle are local to each host, so the collector runs on each gNB node (joule and kepler). | Deployment through the NFO or O2dms |
+| TD5 | The agent exports cumulative energy counters (joules, per socket and domain) and current values on a Prometheus `/metrics` endpoint. A Prometheus server inside the O-Cloud scrapes the agents over the cluster network (pull model). Consumers compute the increase over any window afterwards. | Agreed | 2026-12-14 | Any past window can be computed again. With the pull model, joule does not need a route to the SMO. | None recorded |
+| TD6 | "Trigger" means that a consumer chooses a time window. It does not start a capture. The agent measures all the time in a light mode (RAPL and `/proc` only). The detailed collectors (perf, uncore) are a lab control on the agent REST API, outside O2. | Agreed | 2026-12-14 | It follows from TD5: the counters always run. | None recorded |
+| TD7 | The agent runs on platform cores, with the StarlingX label `app.starlingx.io/component: platform`. In light mode it does no MSR or perf read on the isolated DU CPUs. Package-level powercap reads from sysfs are allowed. | Agreed. The pinning effect of the label is assumed, see [tracker.md](../tracker.md), section 3. | 2026-12-14 | The StarlingX `power-metrics` documentation reports that perf and MSR reads can raise the scheduling latency (about 3 us on average, with spikes in the maximum). The CPU cost of the agent lands on the platform socket and becomes part of the measured baseline. | None recorded |
+| TD8 | An `o2ims-perf` adapter is our own service on the O-Cloud side, beside StarlingX `oran-o2`. `oran-o2` is not modified. The adapter implements a subset of `O2ims_InfrastructurePerformance`: measurement definitions (from `pm-dictionary/`), virtual measurement jobs, and a report for a time window. Each report is a Prometheus `increase()` over the window, keyed by the O2ims `resourceId` of the host. | Agreed (direction) | 2026-12-14 | StarlingX 24.09 ships `oran-o2` 2.0.4, which has no performance API. A change to `oran-o2` is lost on upgrade. FOCOM is on the SMO side, so the specification does not place the service there. The pattern is the same as the `openshift-kni/oran-o2ims` proposal PR #5313 (virtual PM jobs over Prometheus or Thanos). | A patch of `oran-o2`; a performance service inside FOCOM; FM alarms only |
+| TD9 | Join key: the agent resolves the pods on its own node to the label `o2dms.nfDeploymentId`. Each role and socket row then carries the deployment ID. | Proposed | 2026-12-14 | The agent already knows the role and the socket. The label is already on the pods. | Not rejected yet: ETHOS passes the ID in the `meta` of `/experiment/start`; the NFO adds the pod `nodeName` to its status |
+| TD10 | The O2ims specification version for the adapter (v10 or v13). | Open | 2026-12-14 | The specification text must be read before R3. The older conformance statement of this repository cites v12 ([standards.md](standards.md), section 3). | - |
+| TD11 | The place where Prometheus runs. Proposal: the StarlingX controllers, with persistent storage. | Open | 2026-12-14 | - | - |
+| TD12 | The InfluxDB shipper on galileo stays until the Prometheus path works (R2). Then it is retired. | Proposed | 2026-12-14 | It is the only path to dashboards today. | - |
+| TD13 | Threshold alarms through StarlingX FM wait until the O2ims alarm feed is fixed. | Deferred | 2026-12-14 | The feed has been silent since 2026-11-12. | - |
+| TD14 | Tracking rule: a bug found outside the current task gets a tracker row. It is fixed only in a planned round, on its own branch. | Agreed | 2026-12-14 | It keeps each task small and each fix reviewable. | - |
+| TD15 | The licence is Apache-2.0. The NOTICE file and the copyright holder are open: Ravi decides. | Proposed | 2026-12-14 | OSC and the related repositories use Apache-2.0. The OSC document of 2026-09-04 says that NTUST sign-off was still missing ([osc-contribution.md](osc-contribution.md), section 13.2). | - |
+
+## 3. Historic decisions that the code implements
+
+Source: `docs/BLUEPRINT.md`, `docs/architecture.md`, `docs/ics.md` and `docs/split-support-plan.md`, all removed on 2026-12-14. Their full text is in git history (commit `d5df1ec`). The date is the date of the source document or, if it has none, of its first commit.
+
+| ID | Decision | Status | Date | Reason | Evidence |
+|---|---|---|---|---|---|
+| TD16 | Read energy only from the powercap files in sysfs. Do not read energy from MSRs. | Agreed (historic) | 2026-07-18 | The kernel interface is stable and works on every stack. | `agent/collectors/rapl.py:30` |
+| TD17 | Key each RAPL domain by its sysfs folder, not by its name. Correct a wraparound with `max_energy_range_uj`. Drop the sample if the range is unknown. | Agreed (historic) | 2026-07-18 | `dram` exists once per socket, so a name key loses one socket. The range is about 2^38, not 2^32. | `agent/collectors/rapl.py:63-68`, `:106-112` |
+| TD18 | Measure the sampling window from midpoint to midpoint with the monotonic clock. Never assume it from `sleep`. | Agreed (historic) | 2026-07-18 | Reading 32 cores takes real time. | `agent/core/sampler.py:50-64` |
+| TD19 | Use `hostPID: true` and direct file reads. Do not use `nsenter`. | Agreed (historic) | 2026-07-18 | The predecessor `cpu_service.py` used about 80 process starts per sample. That cost changed the measurement. | `deploy/daemonset.yaml:15-18` |
+| TD20 | The run files are the authoritative record. They are append-only, one folder per run. InfluxDB is only a copy for dashboards. | Agreed (historic) | 2026-07-18 | No data is lost when a network path fails. The files stay readable without any service. | `agent/sinks/filesink.py:1-8` |
+| TD21 | Archive the rendered gNB configuration with every run. | Agreed (historic) | 2026-07-18 | Two deployments differed by about 10 W, and only the configuration explained it. | `agent/main.py:239`, `agent/core/run.py:43-51` |
+| TD22 | Correlate samples by the monotonic offset from the run start, not by wall-clock time. | Agreed (historic) | 2026-07-18 | The `phc2sys` options changed once during the project. | `agent/core/run.py:37-38` |
+| TD23 | The agent never links to, patches or reads the source of a RAN stack. The only RAN-specific input is configuration (`GNB_COMM`, `GNB_ROLES`). | Agreed (historic) | 2026-07-18 | The same tool then measures OCUDU and OAI. | `agent/config.py:24-34` |
+| TD24 | All idle states count as idle. An idle counter that does not advance is marked stale and gives no busy value. | Agreed (historic) | 2026-07-18 | cpuidle counters advance only when a core leaves an idle state. | `agent/collectors/cpuidle.py:23`, `:71-93` |
+| TD25 | The agent only observes. It generates no traffic and changes no host or cluster setting. | Agreed (historic) | 2026-07-20 | The measurement must not disturb the node. | `tools/run_campaign.sh:8-10`, `deploy/rbac.yaml` |
+| TD26 | The process is the ground truth for "the gNB runs". The pod phase only adds context. | Agreed (historic) | 2026-07-20 | `kubectl` on joule uses a different context. A pod can show Running while its process is absent. | `tools/run_campaign.sh:105-111` |
+| TD27 | Read Redfish from a host that reaches the BMC. Join its samples by `run_id`. | Agreed (historic) | 2026-07-18 | joule has no route to its own BMC. | `agent/collectors/redfish.py:7-9`, `tools/redfish_probe.py` |
+| TD28 | perf and uncore are optional. A missing collector lowers the detail of a run but never stops it. | Agreed (historic) | 2026-07-18 | OAI holds the PMU ([findings.md](../4-reports/findings.md), F7). | `agent/core/sampler.py:38-46`, `agent/main.py:77-107` |
+| TD29 | Take the memory bandwidth per socket from `perf --per-node`, not from the sysfs `cpumask`. | Agreed (historic) | 2026-07-20 | The `cpumask` names the reading CPU, not the socket of the memory controller. | `agent/collectors/uncore.py:81-118` |
+| TD30 | Health checks run on a slow timer. Consumers poll them. They never stop a capture. | Agreed (historic) | 2026-07-19 | The agent does not need the address of a consumer. The cost stays outside the measurement. | `agent/collectors/health.py:3-5`, `agent/api/rest.py:48-52` |
+| TD31 | A role is a set of processes with its own matchers. A monolithic gNB is the case with one role. There is no substring fallback: a name matches exactly, or after the 15-character cut of the kernel. | Agreed (historic) | 2026-09-02 | In the split campaign of 2026-08-27 the substring fallback followed the O1 sidecar, not the DU. | `agent/roles.py:45-206` |
+| TD32 | A run gets a structural completeness verdict: the required tables hold data, and the sample count reaches a small minimum. A non-zero exit is optional (`--require-complete`). | Agreed (historic) | 2026-09-02 | One run had a manifest and no data, and it was counted as a run. | `agent/core/run.py:68-118` |
+| TD33 | The `once` mode prints the run summary as JSON on stdout. All log lines go to stderr. The scripts read the run ID from stdout. | Agreed (historic) | 2026-09-02 | Choosing the newest folder by label returned the same run twice. | `agent/main.py:37-40`, `scripts/capture.sh:111-135` |
+| TD34 | A controlled capture checks the state of the node before it starts, and stops on a mismatch. | Agreed (historic) | 2026-07-24 | Wrong labels caused one retracted finding. | `scripts/capture.sh:65-102` |
+| TD35 | Capture at 1 s intervals for research. | Agreed (historic) | 2026-07-18 | The O2ims default is 300 s, which is too coarse for short traffic windows. | `agent/config.py:21` |
+| TD36 | Write our own PM dictionary for the resource type `ocloud-node-odu-7.2x`. | Agreed (historic) | 2026-07-17 | The specification leaves the dictionary to the vendor, and none exists for this type. | `pm-dictionary/ocloud-du-pm-dictionary.json` |
+| TD37 | Keep the O-Cloud metrics in their own InfluxDB bucket, separate from the RAN metrics. | Agreed (historic) | 2026-07-20 | The two data sets have different owners and schemas. | `influxDB/influx.py:22` |
+
+## 4. Historic ideas that the code does not implement
+
+| ID | Idea | Status | Date | Reason | Note |
+|---|---|---|---|---|---|
+| TD38 | Build the Performance service as an extension of `pti-o2`. | Open, replaced by TD8 | 2026-07-18 | `oran-o2` has no Performance service. | TD8 rejects a patch of `oran-o2`. |
+| TD39 | The rApp computes the energy efficiency KPI. It takes the energy from O2 and the data volume from O1. The 3GPP PEE measurements are not used for a containerised DU. | Open | 2026-07-18 | Neither interface has both values. PEE assumes a physical box with a sensor. | TD2 confirms the O2 part. |
+| TD40 | Carry metrics that O-RAN does not name in the `extensions` field, in the group `PollModeWorkload`. Condense 1 s samples to average, minimum and maximum for O2 reports. | Open | 2026-07-18 | The report then stays inside the schema. | `o2/measurement_job.py:14-30` has only the data model. |
+| TD41 | Deliver reports as files only, in a local format. | Open | 2026-07-18 | The specification does not define the report format. | Deviations D1 and D2 in [standards.md](standards.md). |
+| TD42 | Run all OAI split functions (CU-CP, CU-UP, DU) on joule. Do not build a join across nodes. A declared role that is absent is always "missing". | Open | 2026-09-02 | One agent then sees every role, and the comparison with OCUDU keeps the same topology. | The agent already reports a missing role. The OAI split was not captured by 2026-09-04. |
+| TD43 | In a split deployment, package-0 is a measurement, not a control. Reports join role, socket and watts, and show the watts that no role explains. | Open | 2026-09-02 | The CU-UP runs on socket 0 ([findings.md](../4-reports/findings.md), F14). | The scripts still call package-0 a control: TB24. |
+| TD44 | Add split conditions `s0` to `s3` to the capture script. Use `agent.main roles --json` for the state check and a measured UE count for `s2` and `s3`. | Open | 2026-09-02 | Labels alone did not separate the states. | [plan.md](plan.md), section 4 |
+| TD45 | Archive the achieved data rate (the iperf3 receiver output) with the run. Parse it only in `analysis/`. | Open | 2026-09-02 | The efficiency values then come from the run folder alone. | [plan.md](plan.md), section 4 |
+| TD46 | Run perf and uncore on their own schedule, with their own measured window. | Open | 2026-09-02 | They block the sample loop today. | TB1 |
+| TD47 | Pin the agent to a fixed platform core and record its own CPU cost. | Open | 2026-09-02 | Its cost lands on an unknown socket today. | TD7 covers the DaemonSet. TB29 covers the scripts. |
+| TD48 | Extend the manifest: hash of the archived configuration, RAPL power limits, turbo state, idle-state settings per core, and a fingerprint of the thread placement. | Open | 2026-09-02 | A changed power limit leaves no trace today. | TB28 |
+
+## 5. References
+
+- O-RAN.WG6.TS.O2IMS-INTERFACE and the other specifications: [standards.md](standards.md).
+- Code: `agent/`, `scripts/`, `tools/`, `influxDB/`, `pm-dictionary/`, `o2/`.
