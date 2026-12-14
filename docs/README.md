@@ -11,6 +11,7 @@
 | **1-overview** | |
 | [PROJECT-STATE.md](1-overview/PROJECT-STATE.md) | What exists and works now, and what is unknown |
 | [architecture.md](1-overview/architecture.md) | Current and target architecture |
+| [agent-module-design.md](1-overview/agent-module-design.md) | Modules, threads, routes and packaging of the new agent (planned) |
 | [design.md](1-overview/design.md) | All design decisions (TD) |
 | [workflows.md](1-overview/workflows.md) | Sequence diagrams |
 | [plan.md](1-overview/plan.md) | Rounds R0 to R6, split work, OSC contribution |
