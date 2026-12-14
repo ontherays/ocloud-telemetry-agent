@@ -1,13 +1,14 @@
 #!/bin/bash
 # Summarise captured energy-ladder runs.
 #
-#   ./analyze.sh              all A-/B-/C-/D- runs, grouped by label
+#   ./analyze.sh              all runs of the capture scripts, grouped by label
 #   ./analyze.sh ocudu        only ocudu runs
 #   ./analyze.sh oai          only oai runs
 #   ./analyze.sh 20260723     only runs from that date prefix
 #
 # For each label it prints every run's mean, then the group mean, spread and
 # sample count. Each run's value is the mean of ALL samples in its power.csv.
+# Old labels are read as condition IDs (telemetry-contract.md, section 5.1).
 
 set -u
 RUNS_DIR="${RUNS_DIR:-/mnt/debugging-logs/runs}"
@@ -15,18 +16,33 @@ FILTER="${1:-}"
 
 cd "$RUNS_DIR" 2>/dev/null || { echo "no runs dir: $RUNS_DIR"; exit 1; }
 
+canonical(){
+    sed -E 's/^A-idle-no-gnb$/A_no_gnb/
+            s/^A-(.+)-no-gnb$/A_no_gnb-\1/
+            s/^B-gnb-idle$/B_gnb_noUE-UE_not_verified/
+            s/^B-ue-gnb-attached$/C_ue_noTraffic/
+            s/^B-(.+)-noUE$/B_gnb_noUE-\1/
+            s/^C-iperf$/D_iperf-UE_not_verified/
+            s/^C-(.+)-ue-noTraffic$/C_ue_noTraffic-\1/
+            s/^D-(.+)-iperf-(.+)$/D_iperf-\1-\2/'
+}
+
 # collect: label<TAB>rundir<TAB>pkg1<TAB>pkg0
 tmp=$(mktemp)
 for D in */; do
     D="${D%/}"
     [ -f "$D/power.csv" ] || continue
-    case "$D" in *A-*|*B-*|*C-*|*D-*) ;; *) continue ;; esac
+    # label = run dir minus leading timestamp and trailing hex id
+    lbl=$(echo "$D" | sed -E 's/^[0-9]{8}T[0-9]{6}Z-//; s/-[0-9a-f]{6}$//' | canonical)
+    case "$lbl" in
+        [A-D]-*|A_no_gnb|B_gnb_noUE|C_ue_noTraffic|D_iperf) ;;
+        [A-D]_*-ocudu*|[A-D]_*-oai*|[A-D]_*-UE_not_verified) ;;
+        *) continue ;;
+    esac
     [ -n "$FILTER" ] && case "$D" in *"$FILTER"*) ;; *) continue ;; esac
     p1=$(awk -F, '$5=="package-1"{s+=$8;c++} END{if(c)printf "%.2f",s/c}' "$D/power.csv")
     p0=$(awk -F, '$5=="package-0"{s+=$8;c++} END{if(c)printf "%.2f",s/c}' "$D/power.csv")
     [ -z "$p1" ] && continue
-    # label = run dir minus leading timestamp and trailing hex id
-    lbl=$(echo "$D" | sed -E 's/^[0-9]{8}T[0-9]{6}Z-//; s/-[0-9a-f]{6}$//')
     printf "%s\t%s\t%s\t%s\n" "$lbl" "$D" "$p1" "${p0:-0}" >> "$tmp"
 done
 

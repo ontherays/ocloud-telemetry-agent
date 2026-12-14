@@ -13,31 +13,37 @@ expect(){ local got="${2%%|*}"
 echo "A: no process, kubectl unreachable (normal on joule)"
 gnb_process_up(){ return 1; }; pod_phase(){ echo ""; }
 iperf_running(){ return 1; }; read_nof_ues(){ echo "0"; }
-expect "A-idle-no-gnb" "$(classify)"
+expect "A_no_gnb" "$(classify)"
 
 echo "STOP: no process but pod explicitly Running (wrong node / restart loop)"
 gnb_process_up(){ return 1; }; pod_phase(){ echo "Running"; }
 expect "STOP" "$(classify)"
 
-echo "C: process up + iperf running (kubectl unreachable)"
+echo "D: process up + iperf running (kubectl unreachable)"
 gnb_process_up(){ return 0; }; pod_phase(){ echo ""; }
 iperf_running(){ return 0; }; read_nof_ues(){ echo "1"; }
-expect "C-iperf" "$(classify)"
+expect "D_iperf" "$(classify)"
 
 echo "B: process up, no iperf, nof_ues=0"
 iperf_running(){ return 1; }; read_nof_ues(){ echo "0"; }
-expect "B-gnb-idle" "$(classify)"
+expect "B_gnb_noUE" "$(classify)"
 
-echo "B-ue: process up, no iperf, nof_ues=3"
+echo "C: process up, no iperf, nof_ues=3"
 read_nof_ues(){ echo "3"; }
-expect "B-ue-gnb-attached" "$(classify)"
+expect "C_ue_noTraffic" "$(classify)"
 
 echo "STOP: process up but pod phase=Failed (anomaly)"
 read_nof_ues(){ echo "0"; }; pod_phase(){ echo "Failed"; }
 expect "STOP" "$(classify)"
 
-echo "B: process up, kubectl unreachable, ues unknown"
+echo "STOP: process up, kubectl unreachable, ues unknown"
 pod_phase(){ echo ""; }; read_nof_ues(){ echo ""; }
-expect "B-gnb-idle" "$(classify)"
+expect "STOP" "$(classify)"
+
+echo "STOP: iperf running, ues unknown or 0"
+iperf_running(){ return 0; }
+expect "STOP" "$(classify)"
+read_nof_ues(){ echo "0"; }
+expect "STOP" "$(classify)"
 
 echo; echo "pass=$pass fail=$fail"; [ "$fail" -eq 0 ]

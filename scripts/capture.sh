@@ -45,8 +45,7 @@ case "$COND"  in A|B|C|D) ;;  *) die "condition must be A, B, C or D";; esac
 if [ "$STACK" = "ocudu" ]; then
     PROC="gnb"
     OTHER_PROC="nr-softmodem"
-    ENV_EXTRA=(GNB_COMM=gnb ENABLE_PERF=true ENABLE_UNCORE=true
-               GNB_CONFIG_PATH=/mnt/gnb-runtime/gnb-config.yml)
+    ENV_EXTRA=(GNB_COMM=gnb ENABLE_PERF=true ENABLE_UNCORE=true)
 else
     PROC="nr-softmodem"
     OTHER_PROC="gnb"
@@ -54,13 +53,15 @@ else
     ENV_EXTRA=(GNB_COMM=nr-softmodem ENABLE_PERF=false ENABLE_UNCORE=false)
 fi
 
-# ---- label -----------------------------------------------------------------
+# ---- label: <condition ID>-<stack>[-<rate>], see telemetry-contract.md ------
 case "$COND" in
-  A) LABEL="A-${STACK}-no-gnb" ;;
-  B) LABEL="B-${STACK}-noUE" ;;
-  C) LABEL="C-${STACK}-ue-noTraffic" ;;
-  D) LABEL="D-${STACK}-iperf-${RATE}" ;;
+  A) CONDITION="A_no_gnb" ;;
+  B) CONDITION="B_gnb_noUE" ;;
+  C) CONDITION="C_ue_noTraffic" ;;
+  D) CONDITION="D_iperf" ;;
 esac
+LABEL="${CONDITION}-${STACK}"
+[ "$COND" = "D" ] && LABEL="${LABEL}-${RATE}"
 
 # ---- state verification ----------------------------------------------------
 say "stack=$STACK condition=$COND label=$LABEL runs=$RUNS window=${WINDOW}s"
@@ -114,7 +115,7 @@ _out=$(mktemp); trap 'rm -f "$_out"' EXIT
 for i in $(seq 1 "$RUNS"); do
     say "  run $i/$RUNS"
     META=$(printf '{"stack":"%s","deployment":"%s","condition":"%s","rung":"%s","offered_rate":%s,"replicate":%d,"of":%d}' \
-           "$STACK" "${DEPLOYMENT:-monolithic}" "$COND" "$COND" \
+           "$STACK" "${DEPLOYMENT:-monolithic}" "$CONDITION" "$COND" \
            "$([ -n "$RATE" ] && printf '"%s"' "$RATE" || echo null)" "$i" "$RUNS")
     if ! env "${ENV_EXTRA[@]}" python3 -m agent.once --label "$LABEL" \
             --window "$WINDOW" --meta "$META" --require-complete >"$_out" 2>/dev/null; then

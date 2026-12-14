@@ -7,14 +7,15 @@
 #
 # The framework OBSERVES and RECORDS. It never generates traffic. iperf is
 # driven entirely by the r-App; this script only detects that traffic exists
-# and labels the run C accordingly.
+# and labels the run D_iperf accordingly.
 #
 # Detected states:
-#   A       gNB down                        -> platform floor
-#   B       gNB up, no UE, no iperf         -> DU static cost
-#   B-ue    gNB up, UE attached, no iperf   -> attached, no traffic
-#   C       gNB up, iperf running           -> load
-#   (stop)  pod up but gNB process absent   -> restart loop; report, don't label
+#   A_no_gnb        gNB down                        -> platform floor
+#   B_gnb_noUE      gNB up, no UE, no iperf         -> DU static cost
+#   C_ue_noTraffic  gNB up, UE attached, no iperf   -> attached, no traffic
+#   D_iperf         gNB up, UE attached, iperf      -> load
+#   (stop)          pod up but gNB process absent   -> restart loop; report, don't label
+#   (stop)          UE count unknown, or iperf without a UE
 #
 # Env overrides:
 #   NS           k8s namespace           (default ravi-ns)
@@ -122,7 +123,7 @@ classify(){
       echo "STOP|pod phase=Running but no gnb process here (wrong node, or O1-timeout restart loop)"
       return
     fi
-    echo "A-idle-no-gnb|no gnb process (pod phase='${phase:-unknown}')"; return
+    echo "A_no_gnb|no gnb process (pod phase='${phase:-unknown}')"; return
   fi
 
   # gNB process IS up. A non-Running explicit phase is a genuine anomaly.
@@ -131,20 +132,21 @@ classify(){
     return
   fi
 
-  # gNB UP. Traffic?
-  if iperf_running; then
-    echo "C-iperf|iperf3 running (rApp-driven); nof_ues=$(read_nof_ues)"; return
-  fi
-
-  # UP, no traffic. UE attached?
+  # gNB UP. A run with an unknown UE state gets no condition (telemetry contract).
   ues=$(read_nof_ues)
   if [ -z "$ues" ]; then
-    echo "B-gnb-idle|gNB up, no iperf, nof_ues=UNKNOWN (metrics source unreachable)"; return
+    echo "STOP|gNB up, nof_ues=UNKNOWN (metrics source unreachable)"; return
   fi
-  if [ "$ues" -gt 0 ] 2>/dev/null; then
-    echo "B-ue-gnb-attached|gNB up, UE attached (nof_ues=$ues), no traffic"; return
+  if iperf_running; then
+    if [ "$ues" -eq 0 ]; then
+      echo "STOP|iperf3 running, but nof_ues=0"; return
+    fi
+    echo "D_iperf|iperf3 running (rApp-driven); nof_ues=$ues"; return
   fi
-  echo "B-gnb-idle|gNB up, no UE (nof_ues=0), no traffic"
+  if [ "$ues" -gt 0 ]; then
+    echo "C_ue_noTraffic|gNB up, UE attached (nof_ues=$ues), no traffic"; return
+  fi
+  echo "B_gnb_noUE|gNB up, no UE (nof_ues=0), no traffic"
 }
 
 # --- capture ---------------------------------------------------------------

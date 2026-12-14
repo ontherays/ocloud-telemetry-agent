@@ -23,20 +23,19 @@ import urllib.error
 import urllib.request
 
 
-def get(url, user, pw, timeout=5.0):
+def get(url, user, pw, ctx, timeout=5.0):
     req = urllib.request.Request(url)
     if user:
         tok = base64.b64encode(("%s:%s" % (user, pw)).encode()).decode()
         req.add_header("Authorization", "Basic " + tok)
     req.add_header("Accept", "application/json")
-    ctx = ssl._create_unverified_context()
     with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
 
-def read_power(base, chassis, user, pw):
+def read_power(base, chassis, user, pw, ctx):
     try:
-        doc = get("%s/redfish/v1/Chassis/%s/Power" % (base, chassis), user, pw)
+        doc = get("%s/redfish/v1/Chassis/%s/Power" % (base, chassis), user, pw, ctx)
         pc = (doc.get("PowerControl") or [{}])[0]
         pm = pc.get("PowerMetrics") or {}
         return {
@@ -60,13 +59,19 @@ def main():
     ap.add_argument("--window", type=float, default=30.0)
     ap.add_argument("--interval", type=float, default=1.0)
     ap.add_argument("--out", default="redfish.csv")
+    tls = ap.add_mutually_exclusive_group()
+    tls.add_argument("--ca-file", help="certificate of the BMC or of its CA")
+    tls.add_argument("--insecure", action="store_true",
+                     help="do not verify the certificate: the password can leak")
     a = ap.parse_args()
+    ctx = (ssl._create_unverified_context() if a.insecure
+           else ssl.create_default_context(cafile=a.ca_file))
 
     pw = os.environ.get("REDFISH_PASSWORD") or getpass.getpass("Redfish password: ")
     base = a.url.rstrip("/")
 
     try:
-        get("%s/redfish/v1/" % base, a.user, pw)
+        get("%s/redfish/v1/" % base, a.user, pw, ctx)
     except Exception as e:
         print("cannot reach %s: %r" % (base, e), file=sys.stderr)
         return 1
@@ -81,7 +86,7 @@ def main():
             w.writeheader()
         end = time.monotonic() + a.window
         while time.monotonic() < end:
-            p = read_power(base, a.chassis, a.user, pw)
+            p = read_power(base, a.chassis, a.user, pw, ctx)
             if "error" in p:
                 print("WARN %s" % p["error"], file=sys.stderr)
             else:
