@@ -5,6 +5,7 @@ Read these files before any task: `docs/README.md`, `docs/1-overview/PROJECT-STA
 ## Branches and commits
 
 - Work on a branch. Never commit to `main`.
+- Before every commit, run `git branch --show-current`. If it prints `main` or `bmwlab-main`, STOP and ask Ravi. Never commit on a branch Ravi has merged or deleted.
 - You can run `git fetch origin` and `git fetch bmwlab` at the start of a round.
 - Never merge, push or pull. Ravi merges and pushes.
 - Ravi is the only author. Add no trailers of any kind.
