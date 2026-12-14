@@ -58,9 +58,13 @@ class HealthCollector(Collector):
     UTC_OFFSET_EXPECTED = 37       # currentUtcOffset when healthy
 
     def __init__(self, ptp_domain=None, ptp_sock=None, fh_iface=None,
-                 fh_vf=None, gm_identity=None, interval=120.0):
+                 fh_vf=None, gm_identity=None, interval=120.0,
+                 ptp_client_dir=None):
         self.ptp_domain = ptp_domain
         self.ptp_sock = ptp_sock
+        # ptp4l answers to the socket path of the client. In a container, this
+        # folder must have the same path there and on the host.
+        self.ptp_client_dir = ptp_client_dir
         self.fh_iface = fh_iface
         self.fh_vf = fh_vf
         self.gm_identity = gm_identity
@@ -84,11 +88,17 @@ class HealthCollector(Collector):
             out["pmc"] = "unavailable: needs root"
             out["sync_ok"] = None
             return out
-        rc, so, se = _sh(["pmc", "-u", "-b", "0", "-d", str(self.ptp_domain),
-                          "-s", self.ptp_sock, "GET TIME_STATUS_NP"])
+        cmd = ["pmc", "-u", "-b", "0", "-d", str(self.ptp_domain), "-s", self.ptp_sock]
+        if self.ptp_client_dir:
+            cmd += ["-i", os.path.join(self.ptp_client_dir, "pmc.%d" % os.getpid())]
+        rc, so, se = _sh(cmd + ["GET TIME_STATUS_NP"])
         if rc != 0:
             out["pmc"] = "error: %s" % (se.strip() or so.strip() or rc)
             out["sync_ok"] = False
+            return out
+        if "TIME_STATUS_NP" not in so.replace("GET TIME_STATUS_NP", ""):
+            out["pmc"] = "no answer from ptp4l"
+            out["sync_ok"] = None       # unknown is not out of sync
             return out
         off = re.search(r"master_offset\s+(-?\d+)", so)
         gm = re.search(r"gmPresent\s+(\w+)", so)

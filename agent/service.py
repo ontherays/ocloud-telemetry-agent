@@ -48,6 +48,13 @@ class WindowTooOld(WindowError):
         self.oldest = oldest
 
 
+def health_collector(cfg):
+    return HealthCollector(
+        ptp_domain=cfg.ptp_domain, ptp_sock=cfg.ptp_sock,
+        ptp_client_dir=cfg.ptp_client_dir, gm_identity=cfg.ptp_gm_identity,
+        fh_iface=cfg.fh_iface, fh_vf=cfg.fh_vf, interval=cfg.health_interval)
+
+
 def cpu_socket_map(static):
     """cpu -> socket: the join key that turns per-thread work into per-socket work."""
     out = {}
@@ -102,10 +109,7 @@ class Agent:
             (NumaCollector.name, cfg.enable_numa or "ENABLE_NUMA is off",
              lambda: NumaCollector(watch_pci=cfg.watch_pci)),
             (HealthCollector.name, cfg.enable_health or "ENABLE_HEALTH is off",
-             lambda: HealthCollector(
-                 ptp_domain=cfg.ptp_domain, ptp_sock=cfg.ptp_sock,
-                 fh_iface=cfg.fh_iface, fh_vf=cfg.fh_vf,
-                 gm_identity=cfg.ptp_gm_identity, interval=cfg.health_interval)),
+             lambda: health_collector(cfg)),
             (PerfCollector.name, cfg.enable_perf or "ENABLE_PERF is off",
              lambda: PerfCollector(cpus=isolated)),
             (UncoreCollector.name, cfg.enable_uncore or "ENABLE_UNCORE is off",

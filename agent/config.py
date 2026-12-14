@@ -101,6 +101,7 @@ class Config:
         self.health_interval = s.number("HEALTH_INTERVAL", 120.0)
         self.ptp_sock = s.text("PTP_SOCK")
         self.ptp_domain = s.integer("PTP_DOMAIN")
+        self.ptp_client_dir = s.text("PTP_CLIENT_DIR")
         self.ptp_gm_identity = s.text("PTP_GM_IDENTITY")
         self.clock_source = s.text("CLOCK_SOURCE") or "unknown"
         self.fh_iface = s.text("FH_IFACE")

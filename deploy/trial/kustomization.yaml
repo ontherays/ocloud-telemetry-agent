@@ -1,0 +1,22 @@
+# The same DaemonSet on port 5011, beside an agent that still uses port 5010.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - patch: |
+      apiVersion: apps/v1
+      kind: DaemonSet
+      metadata: {name: ocloud-telemetry-agent, namespace: ocloud-telemetry}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: agent
+                env:
+                  - {name: API_PORT, value: "5011"}
+                ports:
+                  - {name: api, containerPort: 5010, $patch: delete}
+                  - {name: api, containerPort: 5011, hostPort: 5011}
+                livenessProbe:
+                  httpGet: {port: 5011}

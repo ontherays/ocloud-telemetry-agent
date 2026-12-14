@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ocloud-telemetry-agent
+  namespace: ocloud-telemetry
+  labels: {app: ocloud-telemetry-agent}
+spec:
+  selector:
+    matchLabels: {app: ocloud-telemetry-agent}
+  template:
+    metadata:
+      labels:
+        app: ocloud-telemetry-agent
+        app.starlingx.io/component: platform    # run on the platform CPUs
+    spec:
+      hostNetwork: true       # ETHOS reaches the node address on port 5010
+      hostPID: true           # /proc shows the gNB processes
+      automountServiceAccountToken: false       # no use of the Kubernetes API
+      nodeSelector:
+        ocloud-telemetry: enabled
+      tolerations:
+        - operator: Exists
+      imagePullSecrets:
+        - name: regcred
+      containers:
+        - name: agent
+          image: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:IMAGE_TAG
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 0      # only root can read energy_uj
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              add: [PERFMON]  # perf, with perf_event_paranoid 2
+          env:                # these win over the node file
+            - name: NODE_NAME
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+            - {name: NODE_CONFIG_DIR, value: /etc/ocloud-telemetry/nodes}
+            - {name: AUTH_TOKEN_FILE, value: /etc/ocloud-telemetry/auth/token}
+            - {name: RUNS_DIR, value: /mnt/debugging-logs/runs}
+            # The runtime can hide the powercap folder of the own /sys.
+            - {name: POWERCAP_ROOT, value: /host/sys/class/powercap}
+            - {name: API_PORT, value: "5010"}
+          ports:
+            - {name: api, containerPort: 5010, hostPort: 5010}
+          volumeMounts:
+            - {name: sys, mountPath: /host/sys, readOnly: true}
+            - {name: logs, mountPath: /mnt/debugging-logs, readOnly: true}
+            - {name: runs, mountPath: /mnt/debugging-logs/runs}
+            - {name: ptp-socket, mountPath: /var/run/ptp4l-ptp-fh}
+            - {name: nodes, mountPath: /etc/ocloud-telemetry/nodes, readOnly: true}
+            - {name: token, mountPath: /etc/ocloud-telemetry/auth, readOnly: true}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          livenessProbe:
+            httpGet: {host: 127.0.0.1, port: 5010, path: /healthz}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+      volumes:
+        - name: sys
+          hostPath: {path: /sys, type: Directory}
+        - name: logs
+          hostPath: {path: /mnt/debugging-logs, type: Directory}
+        - name: runs
+          hostPath: {path: /mnt/debugging-logs/runs, type: Directory}
+        - name: ptp-socket
+          hostPath: {path: /var/run/ptp4l-ptp-fh, type: Socket}
+        - name: nodes
+          configMap: {name: ocloud-telemetry-nodes}
+        - name: token
+          secret: {secretName: ocloud-telemetry-token, defaultMode: 0400}

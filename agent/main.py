@@ -14,10 +14,9 @@ import os
 import sys
 import time
 
-from .collectors.health import HealthCollector
 from .config import Config
 from .roles import RoleResolver
-from .service import Agent, RunConflict
+from .service import Agent, RunConflict, health_collector
 from .util import log
 
 
@@ -99,9 +98,7 @@ def cmd_roles(cfg, args):
 
 
 def cmd_health(cfg, args):
-    r = HealthCollector(ptp_domain=cfg.ptp_domain, ptp_sock=cfg.ptp_sock,
-                        fh_iface=cfg.fh_iface, fh_vf=cfg.fh_vf,
-                        gm_identity=cfg.ptp_gm_identity).check(force=True)
+    r = health_collector(cfg).check(force=True)
     print(json.dumps(r, indent=2, default=str))
     return 0 if r['ok'] else 1
 

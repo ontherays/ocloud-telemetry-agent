@@ -1,0 +1,36 @@
+# One file for each node, named <node name>.env. An empty value means that the
+# check is skipped.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ocloud-telemetry-nodes
+  namespace: ocloud-telemetry
+data:
+  joule.env: |
+    GNB_COMM=gnb,nr-softmodem
+    GNB_CONFIG_PATH=/mnt/debugging-logs/gnb-config.yml
+    WATCH_PCI=0000:ca:01.3
+    FH_IFACE=enp202s0f0
+    FH_VF=3
+    PTP_SOCK=/var/run/ptp4l-ptp-fh
+    PTP_DOMAIN=24
+    CLOCK_SOURCE=PTP
+    # a run can ask for detailed measurements
+    ENABLE_PERF=true
+    ENABLE_UNCORE=true
+    # until ETHOS sends the token
+    AUTH_REQUIRED=false
+  kepler.env: |
+    GNB_COMM=gnb,nr-softmodem
+    GNB_CONFIG_PATH=
+    WATCH_PCI=0000:ca:11.2
+    FH_IFACE=enp202s0f1
+    FH_VF=
+    PTP_SOCK=/var/run/ptp4l-ptp-fh
+    PTP_DOMAIN=
+    CLOCK_SOURCE=PTP
+    ENABLE_PERF=true
+    ENABLE_UNCORE=true
+    # off until the VF index and the PTP domain are known
+    ENABLE_HEALTH=false
+    AUTH_REQUIRED=true
