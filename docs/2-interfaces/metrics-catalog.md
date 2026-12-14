@@ -1,6 +1,6 @@
 # Metrics catalog
 
-**Purpose:** every metric that the agent writes today, and its name in the PM dictionary.
+**Purpose:** every metric that the agent writes today, its name in the PM dictionary, and its measurement ID in the telemetry contract.
 **Status:** current on 2026-12-14, from the code. There is no Prometheus endpoint yet (TD5 in [design.md](../1-overview/design.md)).
 
 ## 1. Common columns
@@ -100,7 +100,36 @@ File: `pm-dictionary/ocloud-du-pm-dictionary.json`.
 | `ECnodeCore`, `ECnodeUncore`, `ECnodeAcc` | Correctly marked as unavailable |
 | (missing) | The dictionary has no entry for memory bandwidth, hardware C-states or role CPU. |
 
-## 8. References
+## 8. Measurement IDs of the telemetry contract
+
+These IDs are for contract version 1: see [telemetry-contract.md](telemetry-contract.md), section 3. The agent does not serve them yet (planned for R1b). The columns behind each ID are in sections 2 to 6.
+
+| ID | Group | Unit | Scope | Collector | Table and column | Mode | Window query | Stack limit | PM dictionary name |
+|---|---|---|---|---|---|---|---|---|---|
+| `energy.package` | energy | J | socket | rapl | `power`, name `package-N` | light | yes | none | `ECnodePackage` |
+| `energy.dram` | energy | J | socket | rapl | `power`, name `dram` | light | yes | none | `ECnodeDram` |
+| `cpu.core_busy` | cpu | percent | CPU | procstat | `cores`, `ps_busy_pct` | light | no | none | `cpuAverageUtilization` |
+| `cpu.idle_residency` | cpu | s | CPU | cpuidle | `cores`, `idle_total_s` | light | no | none | `cpuCStateResidency` (closest match) |
+| `cpu.role_socket` | cpu | percent of one CPU | role and socket | threads | `roles`, `cpu_pct` | light | yes | none. A gNB must run. | none |
+| `cpu.thread` | cpu | percent of one CPU | thread | threads | `threads`, `cpu_pct` | light | no | none. A gNB must run. | `cpuTime` (closest match) |
+| `platform.frequency` | platform | MHz, requested | CPU | cpufreq | `cpufreq`, `cur_freq_mhz` | light | no | none | none |
+| `platform.thermal` | platform | degrees C | thermal zone | cpufreq | `thermal`, `temp_c` | light | no | none | `cpuTemperature` |
+| `health.ptp_vf` | health | state | node | health | `health.json` | light | no | none | none |
+| `hw.ipc_mpki` | hw | ratio, and misses per 1000 instructions | isolated CPUs | perf | `perf`, all columns | detailed | no | not for OAI | `instructionsPerCycle`, `mpki` |
+| `hw.delivered_freq` | hw | ratio | all CPUs | uncore | `freq_delivered`, `delivered_ratio` | detailed | no | not for OAI | `cpuFrequencyDelivered` (closest match) |
+| `hw.cstate` | hw | count per window | isolated CPUs | uncore | `cstate_hw` | detailed | no | not for OAI | none |
+| `hw.membw` | hw | MiB per window | socket | uncore | `membw_socket` | detailed | no | not for OAI | none |
+| `power.platform_redfish` | power | W | node | redfish | `redfish`, `avg_watts` | light | no | Out of scope in version 1 | `PowerConsumed` (closest match) |
+
+Notes:
+
+- The `numa` collector has no ID. It writes facts of the node to `manifest.json`, not a measurement.
+- `cpu.role_socket` and `cpu.thread` need a gNB at the agent start until TB2 is fixed.
+- `hw.ipc_mpki` is unavailable on a node without isolated CPUs (TB9).
+- "Not for OAI" applies when at least one function in the configuration is an OAI function.
+- The mismatches of section 7 also apply to the dictionary names in this table (TB14).
+
+## 9. References
 
 - Collectors: `agent/collectors/`. InfluxDB names: [influx-shipper.md](../3-operations/influx-shipper.md), section 5.
 - Specifications: [standards.md](../1-overview/standards.md).
