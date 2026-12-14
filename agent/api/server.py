@@ -89,9 +89,10 @@ def post_stop(agent, request):
 
 
 def get_health(agent, request):
+    report = agent.health_report()
     if not agent.health:
-        raise ApiError(404, "the health collector is off")
-    return 200, agent.health.check()
+        raise ApiError(404, "the health collector is off", **report)
+    return 200, report
 
 
 ROUTES = {
@@ -177,6 +178,7 @@ def serve(make_agent, cfg):
         log("WARN: AUTH_REQUIRED is false: every client can start a run")
     agent = server.RequestHandlerClass.agent = make_agent()
     agent.start_sampling()
+    agent.retention.start()
 
     def end(signum, frame):
         threading.Thread(target=server.shutdown, daemon=True).start()
@@ -189,5 +191,6 @@ def serve(make_agent, cfg):
     except RunConflict:
         pass
     agent.stop_sampling()
+    agent.retention.stop()
     server.server_close()
     return 0

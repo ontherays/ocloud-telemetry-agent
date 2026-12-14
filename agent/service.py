@@ -15,6 +15,7 @@ from .collectors.threads import ThreadCollector
 from .collectors.topology import TopologyCollector
 from .collectors.uncore import UncoreCollector
 from .core.run import new_run_id
+from .retention import RunRetention
 from .roles import RoleResolver
 from .core.archive import Archive
 from .sampling.detailed import DetailedWorker
@@ -86,6 +87,9 @@ class Agent:
         self.stack_rule = StackRule(cfg.pmu_owner_comms, cfg.pmu_shared_comms,
                                     self.resolver)
         self._build_sampling()
+        self.retention = RunRetention(cfg.runs_dir, cfg.runs_max_mb,
+                                      cfg.runs_compress_after_days,
+                                      busy=lambda: self._archive is not None)
         for name, why in sorted(self.reasons.items()):
             log("collector %-9s SKIPPED: %s" % (name, why))
         log("version %s, node %s, sampling: %s"
@@ -207,6 +211,12 @@ class Agent:
             "roles": self.roles_report(),
             "health": self.health.check().get("ok") if self.health else None,
         }
+
+    def health_report(self):
+        """The node checks and the run retention. ok speaks for the checks only."""
+        report = dict(self.health.check()) if self.health else {}
+        report["run_retention"] = self.retention.status()
+        return report
 
     def catalog_report(self):
         return {"contract_version": 1, "node": self.cfg.node,

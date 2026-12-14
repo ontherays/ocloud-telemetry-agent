@@ -72,6 +72,9 @@ class Config:
         self.interval = max(0.2, s.number("SAMPLE_INTERVAL", 1.0))
         self.retention_s = s.number("RETENTION_S", 21600.0)
         self.runs_dir = s.text("RUNS_DIR", "/mnt/debugging-logs/runs")
+        # safety net for the file system of the runs, see retention.py. 0 = off
+        self.runs_max_mb = s.number("RUNS_MAX_MB", 2048.0)
+        self.runs_compress_after_days = s.number("RUNS_COMPRESS_AFTER_DAYS", 30.0)
         self.powercap_root = s.text("POWERCAP_ROOT", "/sys/class/powercap")
         self.gnb_comms = s.names("GNB_COMM", "gnb,nr-softmodem")
         # A capture targets a SET of roles. GNB_ROLES unset -> one role built from

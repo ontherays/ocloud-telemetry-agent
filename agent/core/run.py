@@ -123,8 +123,11 @@ class Run:
             "duration_s": round(self.offset(), 3),
             "n_samples": self.n_samples,
         })
-        with open(self.path("summary.json"), "w") as f:
+        # written last and in one step: its presence means that the run is closed
+        part = self.path("summary.json.part")
+        with open(part, "w") as f:
             json.dump(summary, f, indent=2, default=str)
+        os.replace(part, self.path("summary.json"))
         return summary
 
 

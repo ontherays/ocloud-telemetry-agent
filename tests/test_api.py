@@ -143,6 +143,18 @@ class RoutesTest(ApiCase):
         self.assertEqual(self.call("GET", "/snapshot")[0], 404)
         self.assertEqual(self.call("GET", "/experiment/start")[0], 405)
 
+    def test_health_shows_the_run_retention(self):
+        status, b = self.call("GET", "/health")
+        self.assertEqual(status, 200)
+        self.assertIn("issues", b)
+        self.assertEqual((b["run_retention"]["max_mb"],
+                          b["run_retention"]["compress_after_days"]), (2048.0, 30.0))
+        health, self.agent.health = self.agent.health, None
+        self.addCleanup(setattr, self.agent, "health", health)
+        status, b = self.call("GET", "/health")
+        self.assertEqual(status, 404)
+        self.assertIn("run_retention", b)
+
     def test_large_body_is_refused(self):
         self.assertEqual(self.call("POST", "/experiment/start", "x" * 70000)[0], 413)
 
