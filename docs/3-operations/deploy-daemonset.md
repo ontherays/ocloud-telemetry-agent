@@ -1,7 +1,7 @@
 # Agent as a DaemonSet
 
 **Purpose:** install, check, roll back and configure the agent on joule and kepler (TD58).
-**Status:** in use on joule since 2026-12-14 11:58:43 UTC, version `b97eceb`, port 5010 (verified over REST). In use on kepler since 2026-12-15 03:18 UTC, same version (verified over REST). Ravi ran the steps. The lines after a command show the expected output, not a captured one.
+**Status:** in use on joule and kepler, version `f345716` since 2026-12-15, port 5010 (verified over REST, section 5.1). The first versions were `b97eceb` on joule (2026-12-14) and on kepler (2026-12-15). Ravi ran the steps. The lines after a command show the expected output, not a captured one.
 
 The old agent is the rollback on joule: see [host-service.md](host-service.md).
 
@@ -361,6 +361,14 @@ kubectl -n ocloud-telemetry set image ds/ocloud-telemetry-agent agent=bmw.ece.nt
 ```
 
 Compressed runs stay compressed. Unpack them with `tar` if you need them.
+
+### 5.1 Result of the update to `f345716`
+
+| Check (Ravi, 2026-12-15) | Result |
+|---|---|
+| Apply | `kubectl apply` of the base manifest from the KVM |
+| Pods | Running on joule and kepler |
+| `/healthz` | `version` `f345716` on both nodes. `auth_required` true on kepler, false on joule. |
 
 ## 6. Change of a setting
 

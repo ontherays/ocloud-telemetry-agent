@@ -92,7 +92,7 @@ The kepler values without "unknown" come from Ravi (2026-12-14 and 2026-12-15), 
 | galileo | systemd unit | `/etc/systemd/system/ocloud-shipper.service` |
 | galileo | Shipper folder in the unit file | `/root/ocloud-influx-shipper/` |
 | galileo | Mirror of the older version, one folder for each run (2544 folders, Ravi, 2026-12-15) | `/root/ocloud-influx-shipper/runs-mirror/<run_id>/` |
-| galileo | Mirrors of the new version, after [influx-shipper.md](influx-shipper.md) section 4 | `/root/ocloud-influx-shipper/mirrors/<node>/`, with `mirrors/joule` a link to `../runs-mirror` |
+| galileo | Mirrors of the shipper in use since 2026-12-15 (`MIRROR_DIR`) | `/root/ocloud-influx-shipper/mirrors/<node>/`, with `mirrors/joule` a link to `../runs-mirror` |
 | galileo | SSH key for joule | `/root/.ssh/joule_key` |
 
 ## 6. References

@@ -12,8 +12,9 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | R0 | merged | `split-role-support`, `docs-structure-and-plan`, follow-up `port-lab-doc-updates` | `9edb53d` | The follow-up moved in the lab document work of 2026-11-19 and added `NOTICE`. |
 | R1a | merged | `telemetry-contract-v1` | `fb6f44c` | Documents only: contract, condition vocabulary, live state |
 | R1b, branch 1 | merged, in use on joule | `window-query-and-catalog` | `74dd246` | RAPL thread, window query, catalog, measurements for each run, token check, DaemonSet. |
-| R1b, branch 2 | merged, agent in use on joule, shipper update pending | `run-retention-and-shipper-fixes` | `b97eceb` | Run retention, shipper fixes, smaller agent fixes. Smoke test passed on 2026-12-14. |
+| R1b, branch 2 | merged, replaced in use by `f345716` | `run-retention-and-shipper-fixes` | `b97eceb` | Run retention, shipper fixes, smaller agent fixes. Smoke test passed on 2026-12-14. |
 | kepler onboarding | merged, agent in use on kepler | `kepler-onboarding` | `f240bf7` | In use since 2026-12-15 03:18 UTC, image `b97eceb`. Smoke test passed: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 4.5. Shipper still joule only. |
+| ETHOS IDs and archive removal | merged, in use on joule, kepler and galileo | `ethos-ids-and-config-archive-removal` | `f345716` | Agent on both nodes and shipper on galileo since 2026-12-15 (Ravi). Live proof: tags `ethos_run_id` and `job_id` in InfluxDB, no `ocloud_cpu`. Shipper still joule only. |
 | ETHOS part | not started | - | - | Main session, in the ETHOS repository |
 | Console part | not started | - | - | Console session, in the console repository |
 | R2 | not started | - | - | Needs TD11 and the checks for StarlingX |
@@ -103,7 +104,6 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | StarlingX | CPU assignment of joule and kepler | List the host CPUs and their functions on the active controller |
 | StarlingX | Which taints do the nodes have (a radio taint is planned)? | Describe the nodes |
 | joule, kepler | Idle DRAM power on joule (0.44 W and 0.70 W, 2026-12-14) is about 5 times lower than on kepler (2.60 W and 2.84 W, 2026-12-15). Package power is about 64 W per socket on both. Settle this before any DRAM number is published. | Ravi records the joule CPU model with `lscpu`. Then compare DRAM with an August joule run of the same condition. |
-| galileo | Update the shipper (pending, two attempts on 2026-12-15: section 2.1). The unit, the program and the settings are known, and there is no clone (Ravi, 2026-12-14). The mark check passed on 2026-12-15. | [influx-shipper.md](3-operations/influx-shipper.md), section 4 |
 | galileo, InfluxDB | Did the second shipment of the 123 joule runs (section 2.1) overwrite the points, or double them? One August run, for example `20260827T104134Z-D-ocudu-iperf-100M-fbf56c`, must still show its single count of 264 points. Partial result (Ravi, 2026-12-15): the run has one `condition` value, `D`, so the second shipment overwrote the points. The total count is still to be read. The quarantine folder on galileo stays until this check passes. | Ravi reads the total with the Flux query of the investigation of 2026-12-15 (one field per measurement, `group()`, `count()`) |
 | galileo | Which older runs in InfluxDB are cut short (TB38)? | Compare the number of points of some runs with the rows in their CSV files |
 | Publication | Do the energy numbers in the August conference paper equal the numbers of the campaign reports? The reports use the mean of `watts`, not summed joules: see [PROJECT-STATE.md](1-overview/PROJECT-STATE.md), section 6. The paper is not on this host. | Ravi compares the energy table of the paper with the reports |

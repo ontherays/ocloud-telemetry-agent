@@ -1,7 +1,7 @@
 # InfluxDB shipper
 
 **Purpose:** install and operate the shipper on galileo that copies run files to InfluxDB.
-**Status:** 2026-12-15. The tests of this version ran on the KVM, with a stand-in for InfluxDB. galileo runs the older version until Ravi does section 4. Each block names its host. Every command has its expected output in a comment.
+**Status:** 2026-12-15. galileo runs this version, `f345716`, since 2026-12-15, with source joule (Ravi, section 4.9). The tests ran on the KVM, with a stand-in for InfluxDB. Each block names its host. Every command has its expected output in a comment.
 
 The shipper stays the path to the analysis store for full run detail (TD12). ETHOS run fields come only from `/window`, never from InfluxDB.
 
@@ -95,9 +95,9 @@ systemctl is-active ocloud-shipper   # Expected: active
 
 ## 4. Reinstall from the current state
 
-**Pending on 2026-12-15.** This section starts from the state of galileo after the two attempts of 2026-12-15 (tracker, section 2.1). The steps delete nothing and move no run folder.
+**Done on 2026-12-15** by Ravi: result in section 4.9. This section starts from the state of galileo after the two attempts of 2026-12-15 (tracker, section 2.1). The steps delete nothing and move no run folder.
 
-| Item | State on galileo (Ravi, 2026-12-15) |
+| Item | State on galileo before the reinstall (Ravi, 2026-12-15) |
 |---|---|
 | Service | Older program `/root/ocloud-influx-shipper/influx-ship.py watch`, with the original unit and settings (6 names) |
 | Backup | `/root/ocloud-shipper-backup.tgz`: the original settings, the unit and `influx-ship.py` |
@@ -244,6 +244,18 @@ journalctl -u ocloud-shipper -n 3 --no-pager   # Expected: ... watch mode, every
 ```
 
 The new files, the link and the quarantine folder stay. The older program reads every `.shipped` mark as "shipped", so it ships no run twice.
+
+### 4.9 Result
+
+| Check (Ravi, 2026-12-15) | Result |
+|---|---|
+| galileo | systemd 252 |
+| Files | `influx_ship.py` and `ship_influx.sh` from `/root/ocloud-shipper-fix`, sums OK. The unit file from `/root/ocloud-shipper-new`. |
+| Settings | Now with `SHIP_SOURCES` (joule only) and `MIRROR_DIR=/root/ocloud-influx-shipper/mirrors` |
+| Manual passes | `local` and `once` shipped nothing. The pull was clean. |
+| Service log | `watch mode, every 60s, sources: joule` |
+| Live proof | Run `20261215T050117Z-tag-check-b19a75`, with `meta.run_id` `tagcheck-ethos-run-20261215` and `meta.job_id` `j-tagcheck-20261215`. In `infra-telemetry`: `ocloud_power` 152 values, `ocloud_thermal` 57 values, no `ocloud_cpu`. |
+| Rollback | The older program `influx-ship.py` stays on galileo, unused, with `/root/ocloud-shipper-backup.tgz` (section 4.8) |
 
 ## 5. Operation
 
