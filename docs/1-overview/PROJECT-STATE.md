@@ -100,7 +100,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-14 | R1b branch 1: new agent, tests, image and DaemonSet built (TD58 agreed). The code on joule is commit `05da550` with one changed default. Next step: Ravi merges and deploys. |
 | 2026-12-14 | R1b branch 2: run retention (TD61 agreed, compression off at the start), shipper fixed (TD12 changed and agreed), one condition vocabulary in the scripts, smaller agent fixes. joule: the run folder is on `/var`, 122 runs use 17 MB (Ravi). Next step: Ravi merges, updates the image and the shipper. |
 | 2026-12-14 | Agent `b97eceb` deployed on joule as a DaemonSet (Ravi), old unit disabled. Smoke test passed. Deployment guide rewritten: all `kubectl` steps run on the KVM. Next step: the shipper update on galileo. |
-| 2026-12-15 | Shipper update steps for galileo rewritten: backup, required mark check (passed: 2544 marks, 0 runs without a mark), link to the existing mirror, rollback. Tracker: `regcred` closed, TB48, joule cleanup checklist. Next step: Ravi updates galileo. |
+| 2026-12-15 | Shipper update steps for galileo rewritten: backup, required mark check (passed: 2544 marks, 0 runs without a mark), link to the existing mirror, rollback. Tracker: `regcred` closed, TB48, joule cleanup checklist. Two diagrams of Ravi added to architecture.md (machines and data paths, one test run). Next step: Ravi updates galileo. |
 
 ## 9. References
 

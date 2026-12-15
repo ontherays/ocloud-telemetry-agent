@@ -1,7 +1,7 @@
 # Architecture
 
 **Purpose:** the parts of the system, where each part runs and who manages it.
-**Status:** current on 2026-12-14. Each part is marked "in use" or "target (not built)".
+**Status:** current on 2026-12-15. Each part is marked "in use" or "target (not built)".
 
 Addresses and node facts are in [lab-parameters.md](../3-operations/lab-parameters.md). Decisions (TD) are in [design.md](design.md).
 
@@ -48,6 +48,94 @@ flowchart LR
 | O2 data model (`o2/`) | Data model only, no service | nowhere | - |
 
 The shipper runs on galileo because joule cannot reach the SMO. It stays the path to the analysis store (TD12). The agent limits the size of the run folder (TD61). Compression of old runs is off.
+
+### 2.1 Machines and data paths
+
+Machines, services and data paths of the test bed. Legend: solid lines exist today, dashed lines are planned.
+
+```mermaid
+flowchart LR
+  subgraph KVM["KVM"]
+    CON["Testbed Console"]
+    ETHOS["ETHOS rApp<br/>run records: pkg0_w, pkg1_w, EE KPI"]
+    KCTL["kubectl<br/>agent token file"]
+  end
+
+  subgraph GAL["galileo"]
+    VMS["controller-0 and controller-1 VMs<br/>StarlingX control plane, OAM network"]
+    SHIP["ocloud-shipper service<br/>rsync over SSH"]
+    MIR[("runs-mirror<br/>copy of closed runs")]
+  end
+
+  subgraph OCLOUD["StarlingX O-Cloud, cluster network"]
+    subgraph JOULE["joule worker"]
+      AG["telemetry agent pod, DaemonSet<br/>host network port 5010, platform CPUs"]
+      HW["RAPL in /sys, /proc, cpuidle<br/>ptp4l socket"]
+      BUF[("ring buffer, 6 h<br/>in memory")]
+      RUNS[("/mnt/debugging-logs/runs<br/>CSV and manifest per run")]
+    end
+    subgraph KEP["kepler worker"]
+      AG2["telemetry agent pod<br/>planned"]
+    end
+    PROM["Prometheus, planned R2"]
+    ADP["O2ims Performance adapter<br/>planned R3"]
+  end
+
+  subgraph SMO["SMO"]
+    INFLUX[("InfluxDB<br/>bucket infra-telemetry")]
+    FOCOM["FOCOM and NFO"]
+  end
+
+  REG["image registry"]
+
+  CON -.->|"test plan with telemetry"| ETHOS
+  ETHOS -.->|"GET /window, /catalog<br/>POST /experiment/start, stop"| AG
+  AG -->|"read every 1 s"| HW
+  AG --> BUF
+  AG -->|"write run files"| RUNS
+  KCTL -->|"apply DaemonSet, label node"| VMS
+  VMS -->|"schedule pod"| AG
+  REG -->|"image pull with regcred"| AG
+  SHIP -->|"rsync pull of closed runs"| RUNS
+  SHIP --> MIR
+  MIR -->|"line protocol, node tag"| INFLUX
+  ETHOS -.->|"after the kepler step"| AG2
+  AG -.-> PROM
+  PROM -.-> ADP
+  ADP -.->|"O2ims, R3 and R4"| FOCOM
+  FOCOM -.->|"R5"| ETHOS
+```
+
+### 2.2 One test run
+
+One test run from the test plan to InfluxDB. Legend: the ETHOS and Console calls are planned (the ETHOS part and the Console part in [tracker.md](../tracker.md)). The agent, run folder and shipper steps exist today.
+
+```mermaid
+sequenceDiagram
+  participant C as Console (KVM)
+  participant E as ETHOS (KVM)
+  participant A as Agent pod (joule)
+  participant D as Run folder (joule disk)
+  participant G as Shipper (galileo)
+  participant I as InfluxDB (SMO)
+  C->>E: test plan with telemetry block
+  E->>A: POST /experiment/start (label, meta, measurements)
+  A-->>E: run_id
+  loop every 1 s
+    A->>A: read RAPL and CPU, keep 6 h in memory
+    A->>D: append CSV rows
+  end
+  E->>A: GET /window for the baseline window
+  E->>A: GET /window for the traffic window
+  A-->>E: joules, mean watts, coverage per socket
+  E->>E: run record: pkg0_w, pkg1_w, EE KPI
+  E->>A: POST /experiment/stop
+  A->>D: summary.json (run closed)
+  G->>D: rsync pull over SSH
+  G->>I: write points with run_id and node tag
+```
+
+The request fields of `POST /experiment/start` come from `agent/api/server.py:6` and [telemetry-contract.md](../2-interfaces/telemetry-contract.md).
 
 ## 3. Target architecture (not built)
 
