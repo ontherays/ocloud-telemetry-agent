@@ -1,7 +1,7 @@
 # Agent as a DaemonSet
 
 **Purpose:** install, check, roll back and configure the agent on joule and kepler (TD58).
-**Status:** in use on joule since 2026-12-14 11:58:43 UTC, version `b97eceb`, port 5010 (verified over REST). Ravi ran the joule steps. kepler has no agent yet (section 4). The lines after a command show the expected output, not a captured one.
+**Status:** in use on joule since 2026-12-14 11:58:43 UTC, version `b97eceb`, port 5010 (verified over REST). In use on kepler since 2026-12-15 03:18 UTC, same version (verified over REST). Ravi ran the steps. The lines after a command show the expected output, not a captured one.
 
 Addresses and names are in [lab-parameters.md](lab-parameters.md). The old agent is the rollback on joule: see [host-service.md](host-service.md).
 
@@ -220,7 +220,7 @@ If `energy.package` is `False`, stop: remove the label as in section 3, and repo
 
 ## 4. kepler
 
-**Pending on 2026-12-15.** Same image `b97eceb`, no new build. Ravi runs all steps on the KVM. No step runs on kepler, and no step touches the RU, the DGX Spark, ran-ctl, Aerial or a host configuration.
+**Done on 2026-12-15** by Ravi. Same image `b97eceb`, no new build. Ravi runs all steps on the KVM. No step runs on kepler, and no step touches the RU, the DGX Spark, ran-ctl, Aerial or a host configuration.
 
 | Item | Value on kepler |
 |---|---|
@@ -228,6 +228,8 @@ If `energy.package` is `False`, stop: remove the label as in section 3, and repo
 | Run folder | `/mnt/debugging-logs/runs` does not exist (Ravi, 2026-12-15). The kubelet makes it at the first start (`DirectoryOrCreate`), mode 755. The owner is the kubelet user, root (assumed). |
 | Access to the run files | The agent runs as root and writes folders with mode 755 and files with mode 644, so a later shipper can read them over SSH |
 | Shipper | joule only. galileo's key is not accepted on kepler (Ravi, 2026-12-15). |
+| Result of step 4.3 (Ravi, 2026-12-15) | Pod Running. Log: `version b97eceb, node kepler, sampling: rapl, threads`. CPU affinity `[0, 1, 4, 8, 12]`: no isolated DU CPU. CPU 1 is on socket 1, the DU socket, as on joule. |
+| Smoke test from the KVM (2026-12-15) | Passed: see section 4.5 |
 
 **The apply restarts the joule pod**, because the type of the `runs` volume changes in the pod template. The restart ends an active run on joule and clears its 6 h in memory. Do it only when no test runs.
 
@@ -283,6 +285,21 @@ kubectl -n ocloud-telemetry get pods -o wide   # Expected: one pod, on joule
 ```
 
 The run folder on kepler stays. The joule pod keeps the new manifest, which works on joule as before.
+
+### 4.5 Smoke test result
+
+Run from the KVM on 2026-12-15 over REST, with the token. Evidence: `~/o2-evidence/2026-12-15-telemetry-kepler/` on the KVM.
+
+| Check | Result |
+|---|---|
+| `/healthz` | `node` kepler, `version` b97eceb, `auth_required` true. Without the token, `/catalog` gives 401. |
+| `/catalog` | Clock source PTP. All light and detailed IDs available, except `power.platform_redfish` (`REDFISH_URL` is not set). |
+| `/health` | `ok` true, no issues. PTP offset -2 ns, `sync_ok` true. VF 2 of `enp202s0f1` link up, `tx_dropped` 0. Run retention on, 2048 MB, compression 0. |
+| `/window`, last 60 s | package-0 63.79 W, package-1 63.88 W, dram 2.60 W and 2.84 W. 60 samples, coverage 1.0, `role_missing` (no gNB process). |
+| Light run `20261215T032007Z-kepler-smoke-5ed4e2` | 30.2 s, 29 samples, complete. `power.csv` 116 rows, `cores.csv` 928 rows. Window: package-0 63.72 W, package-1 63.87 W, coverage 1.0. |
+| Clock | Agent ahead of the KVM by 0.017 s, round trip about 1 ms |
+
+The run has the neutral label `kepler-smoke` (accepted by Ravi). The agent checks only the names `gnb` and `nr-softmodem`, so it cannot exclude a split gNB, and the label is not `A_no_gnb`. The run also shows that the kubelet made the run folder and that the agent can write there.
 
 ## 5. Update to a new image
 

@@ -13,7 +13,7 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | R1a | merged | `telemetry-contract-v1` | `fb6f44c` | Documents only: contract, condition vocabulary, live state |
 | R1b, branch 1 | merged, in use on joule | `window-query-and-catalog` | `74dd246` | RAPL thread, window query, catalog, measurements for each run, token check, DaemonSet. |
 | R1b, branch 2 | merged, agent in use on joule, shipper update pending | `run-retention-and-shipper-fixes` | `b97eceb` | Run retention, shipper fixes, smaller agent fixes. Smoke test passed on 2026-12-14. |
-| kepler onboarding | ready to deploy | `kepler-onboarding` | - | Settings, run folder, tests and deploy steps: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 4. Same image `b97eceb`. |
+| kepler onboarding | merged, agent in use on kepler | `kepler-onboarding` | `f240bf7` | In use since 2026-12-15 03:18 UTC, image `b97eceb`. Smoke test passed: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 4.5. Shipper still joule only. |
 | ETHOS part | not started | - | - | Main session, in the ETHOS repository |
 | Console part | not started | - | - | Console session, in the console repository |
 | R2 | not started | - | - | Needs TD11 and the checks for StarlingX |
@@ -93,7 +93,7 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | StarlingX | Version of `oran-o2` | Show the application on the active controller |
 | StarlingX | CPU assignment of joule and kepler | List the host CPUs and their functions on the active controller |
 | StarlingX | Which taints do the nodes have (a radio taint is planned)? | Describe the nodes |
-| kepler | Does the platform label pin the pod to platform cores (TD7)? On joule it does. | Read the CPU affinity of the pod |
+| joule, kepler | Idle DRAM power on joule (0.44 W and 0.70 W, 2026-12-14) is about 5 times lower than on kepler (2.60 W and 2.84 W, 2026-12-15). Package power is about 64 W per socket on both. Settle this before any DRAM number is published. | Ravi records the joule CPU model with `lscpu`. Then compare DRAM with an August joule run of the same condition. |
 | galileo | Update the shipper (pending). The unit, the program and the settings are known, and there is no clone (Ravi, 2026-12-14). The mark check passed on 2026-12-15. | [influx-shipper.md](3-operations/influx-shipper.md), section 4 |
 | galileo | Which older runs in InfluxDB are cut short (TB38)? | Compare the number of points of some runs with the rows in their CSV files |
 | Publication | Do the energy numbers in the August conference paper equal the numbers of the campaign reports? The reports use the mean of `watts`, not summed joules: see [PROJECT-STATE.md](1-overview/PROJECT-STATE.md), section 6. The paper is not on this host. | Ravi compares the energy table of the paper with the reports |

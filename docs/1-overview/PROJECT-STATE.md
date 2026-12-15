@@ -1,7 +1,7 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-15, after the rounds R0, R1a and R1b (merged). The new agent is in use on joule. The shipper update on galileo and the agent on kepler are pending. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-15, after the rounds R0, R1a and R1b (merged). The new agent is in use on joule and kepler. The shipper update on galileo is pending. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
@@ -13,9 +13,9 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `a6150d4`, with all R1b work, the joule deployment record and the galileo update steps | V |
-| `bmwlab/main` | `00c473c`, the lab branch. It still removes the sideloader comparison. | V |
-| Branch `kepler-onboarding` | From `main`. kepler settings, run folder made when missing, tests, deploy steps. Not merged. | V |
+| `main`, `origin/main` | `f240bf7`, with all R1b work, the galileo update steps and the kepler onboarding | V |
+| `bmwlab/main` | `5cda82f`, the lab branch. It still removes the sideloader comparison. | V |
+| Branch `record-the-kepler-deployment` | From `main`. Documents only. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 103 unit tests pass, on Python 3.12 and 3.9. One of them needs rsync and is skipped in the 3.9 image. `tools/test_classify.sh`: 9 pass. | V |
@@ -36,7 +36,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Run viewer (`toolview/`), pandas loader (`analysis/`) | In the code | any host with run files | V |
 | InfluxDB shipper `ocloud-shipper.service`, older version `/root/ocloud-influx-shipper/influx-ship.py`, source joule, mirror `runs-mirror` with 2544 run folders and 2544 marks | Running | galileo | L |
 | New shipper: closed runs only, exact times, joule and kepler | Built and tested on the KVM. Not installed. Update steps: link `mirrors/joule` to the existing mirror, nothing moved (option B, agreed 2026-12-15). | galileo (planned) | V |
-| Agent on kepler, same image `b97eceb`, token required, health on | Manifest and deploy steps ready. Not deployed. | kepler (planned) | V |
+| Agent on kepler: DaemonSet `b97eceb`, port 5010, token required, health on | In use since 2026-12-15 03:18 UTC (Ravi). Smoke test passed. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
@@ -56,17 +56,17 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | joule | kepler |
 |---|---|---|
-| Role | gNB node, all results so far | Second gNB node, where the UE attaches. Agent not installed. Shares RU-B with the DGX Spark (L). |
+| Role | gNB node, all results so far | Second gNB node, where the UE attaches. Agent in use. Shares RU-B with the DGX Spark (L). |
 | StarlingX | 24.09, `oran-o2` 24.09-25 (R) | unknown |
 | Kernel | 6.6.0-1-rt-amd64 (R) | unknown |
 | CPUs | 32, isolated odd CPUs 3 to 31 (R) | 32, isolated odd CPUs 3 to 31 (L) |
 | Sockets | DU on socket 1, control on socket 0 (R) | 2. All isolated CPUs are on socket 1 (L). |
 | RAPL domains | package and DRAM per socket (R) | package and DRAM per socket (L) |
 | OCUDU DPDK cores | odd CPUs 3 to 31 (R) | odd CPUs 3 to 31 (R) |
-| CPUs of the agent pod | 0, 1, 4, 8, 12. CPU 1 is on the DU socket (L). | unknown |
+| CPUs of the agent pod | 0, 1, 4, 8, 12. CPU 1 is on the DU socket (L). | 0, 1, 4, 8, 12. CPU 1 is on the DU socket (L). |
 | Fronthaul VF | `0000:ca:01.3` (V, code default) | `0000:ca:11.2`, VF 2 of `enp202s0f1`, NUMA node 1 (L) |
 | PTP | domain 24, socket `/var/run/ptp4l-ptp-fh` (L) | domain 24, socket `/var/run/ptp4l-ptp-fh` (L) |
-| Run folder | exists, 123 runs (V) | does not exist. The kubelet makes it at the first start (L). |
+| Run folder | exists, 123 runs (V) | made by the kubelet on 2026-12-15. One smoke run (V). |
 
 Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md).
 
@@ -78,6 +78,8 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | Platform facts, method rules and standards findings | [findings-ledger.md](../4-reports/findings-ledger.md) |
 | August 2026 campaign: the split runs recorded the O1 sidecar, not the DU. The energy values are not affected. | [osc-contribution.md](osc-contribution.md), section 11.2 |
 | Smoke test of the new agent on joule, 2026-12-14, no monolithic gNB process. 30 s window: package-0 64.26 W, package-1 66.45 W, coverage 1.0, clock offset -0.002 s. | `~/o2-evidence/2026-12-14-telemetry-r1b/smoke/` on the KVM |
+| Smoke test on kepler, 2026-12-15, no monolithic gNB process. 30 s run window: package-0 63.72 W, package-1 63.87 W, dram 2.60 W and 2.86 W, coverage 1.0. PTP offset -2 ns. | `~/o2-evidence/2026-12-15-telemetry-kepler/` on the KVM |
+| Idle DRAM power: joule 0.44 W and 0.70 W (2026-12-14), kepler 2.60 W and 2.84 W (2026-12-15), about 5 times higher. Package power is about 64 W per socket on both. Not explained yet. | tracker, section 3 |
 | In the same 30 s window, OCUDU runs had 6 samples and OAI runs had 29. | [osc-contribution.md](osc-contribution.md), section 10.6 |
 | Energy method of July and August 2026: the mean of the sample `watts`, not summed joules. TB1 does not change these values. | `scripts/analyze.sh:25-26`, and `parse_telemetry.py:286-308` of the analysis folder `telemetry-analysis` |
 | perf and uncore were on for OCUDU and off for OAI. The OCUDU means thus come from fewer samples. | `scripts/capture.sh:48-54` |
@@ -89,7 +91,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | perf and uncore in the pod | tracker, section 3 |
 | Turn off the gNB configuration archive in the pod (decision of Ravi) | tracker, section 3 |
 | Key of the shipper for kepler: galileo's key is not accepted (decision of Ravi) | tracker, section 3 |
-| CPU affinity of the agent pod on kepler | [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 4.3 |
+| Cause of the DRAM power difference between joule and kepler | tracker, section 3 |
 | O2ims specification version for the adapter | TD10 in [design.md](design.md) |
 
 ## 8. Change log
@@ -105,6 +107,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-14 | Agent `b97eceb` deployed on joule as a DaemonSet (Ravi), old unit disabled. Smoke test passed. Deployment guide rewritten: all `kubectl` steps run on the KVM. Next step: the shipper update on galileo. |
 | 2026-12-15 | Shipper update steps for galileo rewritten: backup, required mark check (passed: 2544 marks, 0 runs without a mark), link to the existing mirror, rollback. Tracker: `regcred` closed, TB48, joule cleanup checklist. Two diagrams of Ravi added to architecture.md (machines and data paths, one test run). Next step: Ravi updates galileo. |
 | 2026-12-15 | kepler onboarding prepared: VF 2, PTP domain 24, health on, token required, no gNB configuration archive. The run folder is made when missing, which restarts the joule pod once at the apply. Same image `b97eceb`. Next step: Ravi merges and deploys from the KVM. |
+| 2026-12-15 | Agent `b97eceb` deployed on kepler (Ravi, 03:18 UTC). CPU affinity 0, 1, 4, 8, 12: TD7 check closed. Smoke test passed from the KVM. New open check: idle DRAM power of joule and kepler. Next step: the ETHOS part sets the kepler site profile. |
 
 ## 9. References
 

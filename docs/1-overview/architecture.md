@@ -38,7 +38,7 @@ flowchart LR
 
 | Part | State | Runs on | Managed by |
 |---|---|---|---|
-| Collector agent (`agent/`) | In use since 2026-12-14 | joule, as a DaemonSet (TD58): see [deploy-daemonset.md](../3-operations/deploy-daemonset.md) | StarlingX Kubernetes, with `kubectl` from the KVM |
+| Collector agent (`agent/`) | In use since 2026-12-14 on joule and since 2026-12-15 on kepler | joule and kepler, as a DaemonSet (TD58): see [deploy-daemonset.md](../3-operations/deploy-daemonset.md) | StarlingX Kubernetes, with `kubectl` from the KVM |
 | Old agent | Disabled, kept as the rollback | joule: see [host-service.md](../3-operations/host-service.md) | systemd on joule |
 | Run files | In use | joule, on a host path | Agent |
 | Capture scripts (`scripts/`, `tools/`) | In use | joule | Operator |
@@ -75,7 +75,7 @@ flowchart LR
       RUNS[("/mnt/debugging-logs/runs<br/>CSV and manifest per run")]
     end
     subgraph KEP["kepler worker"]
-      AG2["telemetry agent pod<br/>planned"]
+      AG2["telemetry agent pod, DaemonSet<br/>host network port 5010, platform CPUs"]
     end
     PROM["Prometheus, planned R2"]
     ADP["O2ims Performance adapter<br/>planned R3"]
@@ -222,7 +222,7 @@ The F1 bridge of the OCUDU split is kernel forwarding, not a process. Its cost a
 
 The agent uses perf and uncore only in a run that asks for them.
 
-**Note on TD7.** The platform label pins the pod on joule: its CPU affinity is 0, 1, 4, 8 and 12 (Ravi, 2026-12-14). None of them is an isolated DU CPU. CPU 1 is on socket 1, the DU socket. A part of the cost of the agent is thus in the energy of package-1, not only in package-0. The size of this part is unknown (TD47).
+**Note on TD7.** The platform label pins the pod on joule and on kepler. On both nodes, its CPU affinity is 0, 1, 4, 8 and 12 (Ravi, 2026-12-14 and 2026-12-15). None of them is an isolated DU CPU. CPU 1 is on socket 1, the DU socket. A part of the cost of the agent is thus in the energy of package-1, not only in package-0. The size of this part is unknown (TD47).
 
 ## 7. Limitations
 

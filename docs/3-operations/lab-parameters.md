@@ -10,7 +10,7 @@ Other documents use the names in this table, not the addresses. This file holds 
 | Name | Address | Role | Source |
 |---|---|---|---|
 | joule | 192.168.206.82 (user `sysadmin`) | StarlingX worker, gNB node, runs the agent as a DaemonSet | older shipper, `influxDB/influx.py:24` in commit `74dd246` |
-| kepler | 192.168.206.238 (user `sysadmin`) | StarlingX worker, gNB node where the UE attaches. Shares RU-B with the DGX Spark. Agent planned. | node InternalIP, ETHOS `deployment/site_profiles.yaml:97` (2026-10-23) |
+| kepler | 192.168.206.238 (user `sysadmin`) | StarlingX worker, gNB node where the UE attaches. Shares RU-B with the DGX Spark. Runs the agent as a DaemonSet since 2026-12-15. | node InternalIP, ETHOS `deployment/site_profiles.yaml:97` (2026-10-23) |
 | galileo | 192.168.8.35 | Runs the InfluxDB shipper. Reaches joule and InfluxDB. | older shipper guide |
 | Active StarlingX controller | 10.10.10.2 (user `sysadmin`). controller-1 held it on 2026-12-14. | The KVM has no route to this network | Ravi, 2026-12-14 |
 | SMO host (InfluxDB) | 192.168.8.69 | Runs InfluxDB | older shipper, `influxDB/influx.py:20` in commit `74dd246` |
@@ -30,7 +30,7 @@ Other addresses of StarlingX, and those of FOCOM and the NFO belong to the `o2-f
 
 | Service | Port | Host |
 |---|---|---|
-| Agent REST API, DaemonSet `ocloud-telemetry-agent` | 5010 | joule, kepler (planned) |
+| Agent REST API, DaemonSet `ocloud-telemetry-agent` | 5010 | joule, kepler |
 | InfluxDB | 30138 | SMO host |
 
 | InfluxDB item | Value |
