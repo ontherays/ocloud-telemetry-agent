@@ -13,7 +13,7 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | R1a | merged | `telemetry-contract-v1` | `fb6f44c` | Documents only: contract, condition vocabulary, live state |
 | R1b, branch 1 | merged, in use on joule | `window-query-and-catalog` | `74dd246` | RAPL thread, window query, catalog, measurements for each run, token check, DaemonSet. |
 | R1b, branch 2 | merged, agent in use on joule, shipper update pending | `run-retention-and-shipper-fixes` | `b97eceb` | Run retention, shipper fixes, smaller agent fixes. Smoke test passed on 2026-12-14. |
-| kepler onboarding | not started | - | - | Needs the agent on joule and the checks for kepler. The steps are in [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 4. |
+| kepler onboarding | ready to deploy | `kepler-onboarding` | - | Settings, run folder, tests and deploy steps: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 4. Same image `b97eceb`. |
 | ETHOS part | not started | - | - | Main session, in the ETHOS repository |
 | Console part | not started | - | - | Console session, in the console repository |
 | R2 | not started | - | - | Needs TD11 and the checks for StarlingX |
@@ -89,8 +89,7 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | joule | Comparison of old and new runs of the same condition | Compare the watts. Then do the cleanup of section 3.1. |
 | joule, decision | Turn off the gNB configuration archive in the pod (`GNB_CONFIG_PATH` empty)? The file on joule is from 2026-09-22, owner 1000, mode 600 (Ravi, 2026-12-14). The pod cannot read it, and it is out of date. | Ravi decides |
 | joule | Do perf and uncore work in the pod? | One short detailed run without an OAI gNB |
-| kepler | Does kepler accept `/root/.ssh/joule_key` from galileo? The user `sysadmin` is assumed. Is the run folder empty? | [influx-shipper.md](3-operations/influx-shipper.md), section 4.6 |
-| kepler | VF index, PTP domain, path of the gNB configuration, and whether the run folder exists | Read the VF list of the parent port, the PTP service settings and the folder list |
+| kepler, decision | Key of the shipper for kepler. kepler does not accept galileo's `/root/.ssh/joule_key` (Ravi, 2026-12-15). The shipper stays joule only until Ravi decides. A new key is a host change on kepler. | Ravi decides. Then [influx-shipper.md](3-operations/influx-shipper.md), section 4.6 |
 | StarlingX | Version of `oran-o2` | Show the application on the active controller |
 | StarlingX | CPU assignment of joule and kepler | List the host CPUs and their functions on the active controller |
 | StarlingX | Which taints do the nodes have (a radio taint is planned)? | Describe the nodes |
@@ -126,6 +125,7 @@ These items have no TB number here.
 | `o2-focom-nfo` | The example RAPL sidecar |
 | `o2-focom-nfo` | The FOCOM kubeconfig route |
 | StarlingX cluster | `regcred`: closed. Ravi replaced the secret in `ravi-ns` on 2026-12-14, and it works. The secret in `nfo` belongs to the image of another user, not to this project. Do not change it. |
+| ETHOS | The kepler site profile has an empty `agent_host` (`deployment/site_profiles.yaml:100`), and kepler has `energy_capture: none` (`validation/compatibility.yaml:276`). Both change in the ETHOS part, after the agent runs on kepler. |
 | ETHOS | `t_traffic_start` is set before ETHOS starts the iperf server (`execution/iperf_runner.py:1182-1210`). The traffic window then has some seconds without traffic. |
 | ETHOS | The KPI reads InfluxDB before the run record (`o1/correlate.py:594-621`). It can replace a window value with the mean of the whole capture. |
 

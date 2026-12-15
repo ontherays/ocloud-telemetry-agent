@@ -66,8 +66,8 @@ spec:
           hostPath: {path: /sys, type: Directory}
         - name: logs
           hostPath: {path: /mnt/debugging-logs, type: Directory}
-        - name: runs
-          hostPath: {path: /mnt/debugging-logs/runs, type: Directory}
+        - name: runs        # kubelet makes a missing folder: owner root, mode 755
+          hostPath: {path: /mnt/debugging-logs/runs, type: DirectoryOrCreate}
         - name: ptp-socket
           hostPath: {path: /var/run/ptp4l-ptp-fh, type: Socket}
         - name: ptp-client

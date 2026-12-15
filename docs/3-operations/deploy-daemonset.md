@@ -1,7 +1,7 @@
 # Agent as a DaemonSet
 
 **Purpose:** install, check, roll back and configure the agent on joule and kepler (TD58).
-**Status:** in use on joule since 2026-12-14 11:58:43 UTC, version `b97eceb`, port 5010 (verified over REST). kepler has no agent. Ravi ran the steps. The lines after a command show the expected output, not a captured one.
+**Status:** in use on joule since 2026-12-14 11:58:43 UTC, version `b97eceb`, port 5010 (verified over REST). Ravi ran the joule steps. kepler has no agent yet (section 4). The lines after a command show the expected output, not a captured one.
 
 Addresses and names are in [lab-parameters.md](lab-parameters.md). The old agent is the rollback on joule: see [host-service.md](host-service.md).
 
@@ -25,7 +25,7 @@ Each command block starts with the host that runs it. All `kubectl` steps run on
 | User 0 | Only root can read `energy_uj` |
 | Capabilities: only `PERFMON` | perf with `perf_event_paranoid` 2. `/proc` needs no capability (tested on the KVM, 2026-12-14). |
 | Host `/sys` at `/host/sys`, read-only | A container runtime can hide the powercap folder of the pod's own `/sys` (assumed) |
-| `/mnt/debugging-logs` read-only, `runs` in it read-write | gNB configuration and run files |
+| `/mnt/debugging-logs` read-only, `runs` in it read-write | gNB configuration and run files. Kubernetes makes `runs` if it is missing. |
 | `/var/run/ptp4l-ptp-fh`, only this socket | Health check of PTP |
 | `/run/ocloud-telemetry`, same path in the pod and on the host, read-write | Client socket of `pmc`: `ptp4l` sends its answer there (TB45). Kubernetes makes the folder if it is missing. |
 | No service account token | The agent does not use the Kubernetes API |
@@ -218,32 +218,71 @@ If `energy.package` is `False`, stop: remove the label as in section 3, and repo
    # {"ok":true,"ts":<unix s>}
    ```
 
-## 4. kepler (separate and optional)
+## 4. kepler
 
-1. Check the paths. If one is missing, the pod does not start.
+**Pending on 2026-12-15.** Same image `b97eceb`, no new build. Ravi runs all steps on the KVM. No step runs on kepler, and no step touches the RU, the DGX Spark, ran-ctl, Aerial or a host configuration.
 
-   **kepler**
+| Item | Value on kepler |
+|---|---|
+| Settings | `kepler.env` in `deploy/base/nodes.yaml`: VF 2 of `enp202s0f1`, PTP domain 24, health on, token required, no gNB configuration archive |
+| Run folder | `/mnt/debugging-logs/runs` does not exist (Ravi, 2026-12-15). The kubelet makes it at the first start (`DirectoryOrCreate`), mode 755. The owner is the kubelet user, root (assumed). |
+| Access to the run files | The agent runs as root and writes folders with mode 755 and files with mode 644, so a later shipper can read them over SSH |
+| Shipper | joule only. galileo's key is not accepted on kepler (Ravi, 2026-12-15). |
 
-   ```bash
-   ls -ld /mnt/debugging-logs/runs /var/run/ptp4l-ptp-fh
-   # drwx... /mnt/debugging-logs/runs
-   # srw-... /var/run/ptp4l-ptp-fh
-   ```
+**The apply restarts the joule pod**, because the type of the `runs` volume changes in the pod template. The restart ends an active run on joule and clears its 6 h in memory. Do it only when no test runs.
 
-2. Set the label and check the agent.
+### 4.1 Checks and manifest
 
-   **KVM**
+**KVM**
 
-   ```bash
-   kubectl label node kepler ocloud-telemetry=enabled
-   # node/kepler labeled
-   kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
-   # daemon set "ocloud-telemetry-agent" successfully rolled out
-   curl -s -m 5 http://<kepler-address>:5010/healthz
-   # {"ok": true, ..., "node": "kepler", ...}
-   ```
+```bash
+curl -s -m 5 http://127.0.0.1:8081/lock   # ETHOS job lock. Expected: {"held": false, ...}. If true, wait until the job ends.
+cd ~/ocloud-telemetry-agent && git status --short && git branch --show-current   # clone on main after the merge. Expected: main
+docker run --rm -v "$PWD/deploy":/d:ro registry.k8s.io/kustomize/kustomize:v5.4.3 build /d/base | sed "s/IMAGE_TAG/b97eceb/" > ~/agent-base.yaml; grep 'image:' ~/agent-base.yaml   # render with the image in use. Expected: image: <image>:b97eceb
+kubectl config current-context   # cluster. Expected: ravi-context
+kubectl -n ocloud-telemetry get ds/ocloud-telemetry-agent cm/ocloud-telemetry-nodes -o yaml > ~/agent-before-kepler.yaml; grep 'image: ' ~/agent-before-kepler.yaml   # backup of the state in use. Expected: image: <image>:b97eceb
+kubectl diff -f ~/agent-base.yaml   # preview, changes nothing. Expected: only the kepler.env lines and "type: DirectoryOrCreate"
+curl -s -m 10 http://<joule-address>:5010/experiment/status | head -c 40   # no run on joule. Expected: {"active": false, ...
+```
 
-The VF index, the PTP domain and the path of the gNB configuration are unknown. Their values are empty, and health is off. The token is required on kepler from the start.
+### 4.2 Apply and label
+
+**KVM**
+
+```bash
+kubectl apply -f ~/agent-base.yaml   # new ConfigMap and DaemonSet. Expected: configmap/... configured, daemonset.apps/... configured
+kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s   # the joule pod starts again. Expected: daemon set "ocloud-telemetry-agent" successfully rolled out
+curl -s -m 5 http://<joule-address>:5010/healthz   # joule is back. Expected: {"ok": true, ..., "version": "b97eceb", "node": "joule", "uptime_s": <small>, ...}
+kubectl label node kepler ocloud-telemetry=enabled   # start the kepler pod. Expected: node/kepler labeled
+kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s   # Expected: daemon set "ocloud-telemetry-agent" successfully rolled out
+kubectl -n ocloud-telemetry get pods -o wide   # Expected: two pods Running, one on joule and one on kepler
+```
+
+### 4.3 Checks of the kepler pod
+
+`ds/` in a command picks any pod, so these commands name the kepler pod.
+
+**KVM**
+
+```bash
+POD=$(kubectl -n ocloud-telemetry get pod -l app=ocloud-telemetry-agent --field-selector spec.nodeName=kepler -o name); echo $POD   # Expected: pod/ocloud-telemetry-agent-<id>
+kubectl -n ocloud-telemetry logs $POD   # start log. Expected: ... version b97eceb, node kepler, sampling: rapl, threads ... serving on 0.0.0.0:5010
+kubectl -n ocloud-telemetry exec $POD -- python3 -c "import os; print(sorted(os.sched_getaffinity(0)))"   # CPU affinity. Expected: platform CPUs only, none of 3, 5, ..., 31
+curl -s -m 5 http://<kepler-address>:5010/healthz   # REST API from the KVM. Expected: {"ok": true, ..., "version": "b97eceb", "node": "kepler", ..., "auth_required": true}
+```
+
+Stop and do the rollback if the log contains `collector rapl SKIPPED`, or if the affinity holds an odd CPU from 3 to 31. If the last command gets no answer, report it and change nothing.
+
+### 4.4 Rollback
+
+**KVM**
+
+```bash
+kubectl label node kepler ocloud-telemetry-   # stop the kepler pod. Expected: node/kepler unlabeled
+kubectl -n ocloud-telemetry get pods -o wide   # Expected: one pod, on joule
+```
+
+The run folder on kepler stays. The joule pod keeps the new manifest, which works on joule as before.
 
 ## 5. Update to a new image
 

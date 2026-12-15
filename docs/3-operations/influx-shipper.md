@@ -71,7 +71,7 @@ Run all commands on galileo as root, because the service uses the SSH key of roo
    SHIP_INTERVAL=60
    ```
 
-   `SHIP_SOURCES` holds one entry for each node: the name, `=`, and the rsync source. Leave kepler out until its SSH key works. The user name on kepler is assumed.
+   `SHIP_SOURCES` holds one entry for each node: the name, `=`, and the rsync source. Leave kepler out until its SSH key works.
 
    Then limit the access to root:
 
@@ -233,16 +233,16 @@ A short run on joule gives the `shipped` line: see [run-a-measurement.md](run-a-
 
 ### 4.6 kepler
 
-Do this step only after Ravi closes the tracker check "does kepler accept `/root/.ssh/joule_key` from galileo". The user name `sysadmin` on kepler is an assumption.
+kepler does not accept `/root/.ssh/joule_key` from galileo (Ravi, 2026-12-15). Do this step only after Ravi decides the key: see the tracker. `<kepler-key>` is that key.
 
 **galileo**
 
 ```bash
-ssh -o BatchMode=yes -i /root/.ssh/joule_key sysadmin@<kepler-address> 'echo ok'   # key check. Expected: ok
+ssh -o BatchMode=yes -i <kepler-key> sysadmin@<kepler-address> 'echo ok'   # key check. Expected: ok
 cp -p /etc/ocloud-shipper.env /root/ocloud-shipper-env-before-kepler   # backup, mode 600 is kept. Expected: no output
 ```
 
-Then add `kepler=sysadmin@<kepler-address>:/mnt/debugging-logs/runs/` to the `SHIP_SOURCES` line, and restart the service. kepler gets its own folder `mirrors/kepler`.
+Then add `kepler=sysadmin@<kepler-address>:/mnt/debugging-logs/runs/` to the `SHIP_SOURCES` line. A second key also needs a change of `RSYNC_RSH`, because it names one key. Restart the service. kepler gets its own folder `mirrors/kepler`.
 
 ### 4.7 Rollback
 

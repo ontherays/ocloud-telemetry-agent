@@ -26,17 +26,17 @@ data:
     AUTH_REQUIRED=false
   kepler.env: |
     GNB_COMM=gnb,nr-softmodem
+    # no configuration file to archive on kepler
     GNB_CONFIG_PATH=
     WATCH_PCI=0000:ca:11.2
     FH_IFACE=enp202s0f1
-    FH_VF=
+    FH_VF=2
     PTP_SOCK=/var/run/ptp4l-ptp-fh
-    PTP_DOMAIN=
+    PTP_DOMAIN=24
     CLOCK_SOURCE=PTP
     RUNS_MAX_MB=2048
     RUNS_COMPRESS_AFTER_DAYS=0
     ENABLE_PERF=true
     ENABLE_UNCORE=true
-    # off until the VF index and the PTP domain are known
-    ENABLE_HEALTH=false
+    ENABLE_HEALTH=true
     AUTH_REQUIRED=true

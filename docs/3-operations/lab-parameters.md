@@ -1,7 +1,7 @@
 # Lab parameters
 
 **Purpose:** the only place for lab addresses, ports, node names and paths.
-**Status:** current on 2026-12-14, from the code and the older documents. Ravi read the kepler values and the service values on the hosts on 2026-12-14. The other values were not checked on a host.
+**Status:** current on 2026-12-15, from the code and the older documents. Ravi read the kepler values and the service values on the hosts on 2026-12-14 and 2026-12-15. The other values were not checked on a host.
 
 Other documents use the names in this table, not the addresses. This file holds no secret.
 
@@ -10,7 +10,7 @@ Other documents use the names in this table, not the addresses. This file holds 
 | Name | Address | Role | Source |
 |---|---|---|---|
 | joule | 192.168.206.82 (user `sysadmin`) | StarlingX worker, gNB node, runs the agent as a DaemonSet | older shipper, `influxDB/influx.py:24` in commit `74dd246` |
-| kepler | unknown in this repository | Second gNB node (planned) | - |
+| kepler | 192.168.206.238 (user `sysadmin`) | StarlingX worker, gNB node where the UE attaches. Shares RU-B with the DGX Spark. Agent planned. | node InternalIP, ETHOS `deployment/site_profiles.yaml:97` (2026-10-23) |
 | galileo | 192.168.8.35 | Runs the InfluxDB shipper. Reaches joule and InfluxDB. | older shipper guide |
 | Active StarlingX controller | 10.10.10.2 (user `sysadmin`). controller-1 held it on 2026-12-14. | The KVM has no route to this network | Ravi, 2026-12-14 |
 | SMO host (InfluxDB) | 192.168.8.69 | Runs InfluxDB | older shipper, `influxDB/influx.py:20` in commit `74dd246` |
@@ -30,7 +30,7 @@ Other addresses of StarlingX, and those of FOCOM and the NFO belong to the `o2-f
 
 | Service | Port | Host |
 |---|---|---|
-| Agent REST API, DaemonSet `ocloud-telemetry-agent` | 5010 | joule |
+| Agent REST API, DaemonSet `ocloud-telemetry-agent` | 5010 | joule, kepler (planned) |
 | InfluxDB | 30138 | SMO host |
 
 | InfluxDB item | Value |
@@ -57,7 +57,7 @@ The agent runs on joule since 2026-12-14. The namespace holds the DaemonSet, the
 
 | Item | joule | kepler |
 |---|---|---|
-| CPU model | unknown | Xeon Gold 6326, 16 cores per socket, 1 thread per core |
+| CPU model | unknown | Xeon Gold 6326, 2 sockets of 16 cores, no hyper-threading |
 | Sockets | 2: socket 0 for control, socket 1 for the DU | 2 |
 | CPUs | 32 | 32 |
 | CPU numbering | odd CPUs on NUMA node 1 | even CPUs on NUMA node 0 and socket 0, odd CPUs on NUMA node 1 and socket 1 |
@@ -65,18 +65,19 @@ The agent runs on joule since 2026-12-14. The namespace holds the DaemonSet, the
 | RAPL domains | `package-0`, `package-1`, and `dram` for each | `intel-rapl:0` package-0, `intel-rapl:0:0` dram, `intel-rapl:1` package-1, `intel-rapl:1:0` dram |
 | `perf_event_paranoid` | 2 | 2 |
 | OCUDU DPDK cores | odd CPUs 3 to 31 | odd CPUs 3 to 31 |
-| Fronthaul parent port and VF index | `enp202s0f0`, VF 3 | `enp202s0f1` (`0000:ca:00.1`), VF index unknown |
-| Fronthaul VF, PCI address | `0000:ca:01.3` | `0000:ca:11.2`. It has no network name, probably because a DPDK driver holds it (assumed). |
+| Fronthaul parent port and VF index | `enp202s0f0`, VF 3 | `enp202s0f1` (`0000:ca:00.1`), VF 2 (`virtfn2`) |
+| Fronthaul VF, PCI address | `0000:ca:01.3` | `0000:ca:11.2`, `virtfn2` of `0000:ca:00.1`. It has no network name, probably because a DPDK driver holds it (assumed). |
 | NUMA node of the VF | 1 | 1 |
 | Network names | not listed here | `eno12399`, `eno12409`, `eno12419`, `eno12429`, `eno8303`, `eno8403`, `enp202s0f0`, `enp202s0f1`, `enp202s17`, `enp202s17f1`, `enp205s0f0`, `enp205s0f1` |
 | PTP instance and clock service | `ptp-fh`, `phc2sys@phc-fh` sets the system clock | same as joule |
-| PTP socket | `/var/run/ptp4l-ptp-fh` | `/var/run/ptp4l-ptp-fh` (assumed from the instance name) |
+| PTP socket | `/var/run/ptp4l-ptp-fh` | `/var/run/ptp4l-ptp-fh`, also its `uds_address` |
 | Python | 3.9.2 | 3.9.2 |
 | perf, pmc, ip | `/usr/bin/perf`, `/usr/sbin/pmc`, `/usr/bin/ip` | same as joule |
-| PTP domain | 24 | unknown |
+| PTP domain | 24 | 24 |
 | Kernel | 6.6.0-1-rt-amd64 | unknown |
+| `/mnt/debugging-logs` | exists | exists, owner root, mode 777. `runs` in it does not exist (2026-12-15). |
 
-The kepler values without "unknown" come from Ravi (2026-12-14), except the DPDK cores and the PCI address, which older documents also hold. The joule values for the clock service, Python and the tools also come from Ravi (2026-12-14). The joule values for RAPL, `perf_event_paranoid` and the VF node come from [findings-ledger.md](../4-reports/findings-ledger.md) (F3, F6, F10, F13).
+The kepler values without "unknown" come from Ravi (2026-12-14 and 2026-12-15), except the DPDK cores and the PCI address, which older documents also hold. The joule values for the clock service, Python and the tools also come from Ravi (2026-12-14). The joule values for RAPL, `perf_event_paranoid` and the VF node come from [findings-ledger.md](../4-reports/findings-ledger.md) (F3, F6, F10, F13).
 
 ## 5. Paths
 
