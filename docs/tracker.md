@@ -1,7 +1,7 @@
 # Tracker
 
 **Purpose:** the status of the rounds, the known bugs and the open checks.
-**Status:** current on 2026-12-14. Update this file in every round.
+**Status:** current on 2026-12-15. Update this file in every round.
 
 ## 1. Rounds
 
@@ -77,6 +77,7 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | TB45 | R1b, 2026-12-14 | PTP check in the pod: `ptp4l` sends its answer to the socket path of `pmc`. That path existed only in the pod, so the offset stayed unknown. | `deploy/base/daemonset.yaml`, `agent/collectors/health.py` | medium | fixed | R1b | branch `window-query-and-catalog`: host folder `/run/ocloud-telemetry` for the client socket. A restart of `ptp4l` still needs a pod restart: see [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 8 |
 | TB46 | sideloader comparison, row A3, 2026-12-14 | Redfish: if a BMC has only `PowerSubsystem`, `watts` is the number of power supplies. This is the same fault as TB3. | `ocloud-telemetry-agent-vs-sideloader.md:645`, `agent/collectors/redfish.py` | high | fixed | R1b | with TB3 |
 | TB47 | R1b, 2026-12-14 | Update the sideloader comparison document with the R1b corrections (optional). | `ocloud-telemetry-agent-vs-sideloader.md` | low | open | Ravi decides | - |
+| TB48 | galileo update, 2026-12-15 | Shipper: one `MIRROR_DIR` for all nodes. A node cannot have its own mirror path, so galileo uses the link `mirrors/joule -> ../runs-mirror` (option B, agreed by Ravi). Option A: an optional mirror path for each node. | `influxDB/influx_ship.py:77-83`, `:239`, `:270` | low | open | when kepler joins the shipper | - |
 
 ## 3. Open checks
 
@@ -84,17 +85,17 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 
 | Topic | Question | How to check |
 |---|---|---|
-| joule, galileo | Confirm the galileo mirror holds every old joule run, then set `RUNS_COMPRESS_AFTER_DAYS=30` (TD61) | Compare the list of run folders on joule with the list in the mirror on galileo. Then change `deploy/base/nodes.yaml`. |
-| joule | Remove the old joule folder and unit file after about one week of runs and a comparison of old and new runs (Ravi runs it) | Compare the watts of old and new runs of the same condition. Until then, both stay as the rollback. |
-| joule | The smoke run has no gNB configuration (`gnb_config_archived` is `false`). Is the file missing, or can the pod not read it? | `ls -l /mnt/debugging-logs/gnb-config.yml` on joule, and the next run with a gNB |
+| joule, galileo | Compression stays off (TD61) until the comparison of old and new runs is done. That comparison needs the August runs as folders, because `analyze.sh` reads folders only. The galileo mirror holds all 123 joule runs (Ravi, 2026-12-15). | After the comparison, set `RUNS_COMPRESS_AFTER_DAYS=30` in `deploy/base/nodes.yaml` |
+| joule | Comparison of old and new runs of the same condition | Compare the watts. Then do the cleanup of section 3.1. |
+| joule, decision | Turn off the gNB configuration archive in the pod (`GNB_CONFIG_PATH` empty)? The file on joule is from 2026-09-22, owner 1000, mode 600 (Ravi, 2026-12-14). The pod cannot read it, and it is out of date. | Ravi decides |
 | joule | Do perf and uncore work in the pod? | One short detailed run without an OAI gNB |
-| kepler | Which user and key does the shipper use? Is the run folder empty? | Section 3, step 1 in [influx-shipper.md](3-operations/influx-shipper.md) |
+| kepler | Does kepler accept `/root/.ssh/joule_key` from galileo? The user `sysadmin` is assumed. Is the run folder empty? | [influx-shipper.md](3-operations/influx-shipper.md), section 4.6 |
 | kepler | VF index, PTP domain, path of the gNB configuration, and whether the run folder exists | Read the VF list of the parent port, the PTP service settings and the folder list |
 | StarlingX | Version of `oran-o2` | Show the application on the active controller |
 | StarlingX | CPU assignment of joule and kepler | List the host CPUs and their functions on the active controller |
 | StarlingX | Which taints do the nodes have (a radio taint is planned)? | Describe the nodes |
 | kepler | Does the platform label pin the pod to platform cores (TD7)? On joule it does. | Read the CPU affinity of the pod |
-| galileo | Update the shipper (pending). Unit name, installed file name, and is there a clone? | [influx-shipper.md](3-operations/influx-shipper.md), section 4 |
+| galileo | Update the shipper (pending). The unit, the program and the settings are known, and there is no clone (Ravi, 2026-12-14). The mark check passed on 2026-12-15. | [influx-shipper.md](3-operations/influx-shipper.md), section 4 |
 | galileo | Which older runs in InfluxDB are cut short (TB38)? | Compare the number of points of some runs with the rows in their CSV files |
 | Publication | Do the energy numbers in the August conference paper equal the numbers of the campaign reports? The reports use the mean of `watts`, not summed joules: see [PROJECT-STATE.md](1-overview/PROJECT-STATE.md), section 6. The paper is not on this host. | Ravi compares the energy table of the paper with the reports |
 | Contract | Settling time after a deploy or an attach before a baseline window opens | Capture the power after a deploy and find when it is stable |
@@ -104,6 +105,18 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | Repository | decide whether the sideloader comparison stays (bmwlab commit 8817b80 deletes it) | Ravi decides |
 | Repository | Does anything outside the repository use the old folder name `sripts`? | Search the clone on joule, the cron entries and the shipper folder on galileo |
 
+### 3.1 joule cleanup checklist
+
+Planned after about one week of runs and the comparison of old and new runs. Ravi runs it. Remove nothing without his OK. Do each verify step first.
+
+| Item | Verify first | Backup | Action |
+|---|---|---|---|
+| Old agent folder `/var/home/sysadmin/ocloud-telemetry-agent` | The DaemonSet pod runs, and the old unit is disabled | `~/joule-agent-copy-2026-12-14.tgz` on the KVM: list it with `tar -tzf` | Remove the folder |
+| Old unit `/etc/systemd/system/ocloud-telemetry-agent.service` | `systemctl is-enabled ocloud-telemetry-agent` prints `disabled` (disabled since 2026-12-14) | Copy the unit file to the KVM first, and compare the copy | Remove the file, then `systemctl daemon-reload` |
+| `/mnt/debugging-logs/runs` | - | - | Keep: the run folders |
+| `/mnt/debugging-logs/gnb-config.yml` | - | - | Keep: the file of Ravi |
+| `/run/ocloud-telemetry` | - | - | Keep: the pod needs it (TB45) |
+
 ## 4. Tracked elsewhere
 
 These items have no TB number here.
@@ -112,7 +125,7 @@ These items have no TB number here.
 |---|---|
 | `o2-focom-nfo` | The example RAPL sidecar |
 | `o2-focom-nfo` | The FOCOM kubeconfig route |
-| StarlingX cluster | The `regcred` secrets in `ravi-ns` and `nfo` probably hold the same out-of-date registry password (assumed). Ravi replaces them. |
+| StarlingX cluster | `regcred`: closed. Ravi replaced the secret in `ravi-ns` on 2026-12-14, and it works. The secret in `nfo` belongs to the image of another user, not to this project. Do not change it. |
 | ETHOS | `t_traffic_start` is set before ETHOS starts the iperf server (`execution/iperf_runner.py:1182-1210`). The traffic window then has some seconds without traffic. |
 | ETHOS | The KPI reads InfluxDB before the run record (`o1/correlate.py:594-621`). It can replace a window value with the mean of the whole capture. |
 

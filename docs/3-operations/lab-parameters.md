@@ -82,7 +82,7 @@ The kepler values without "unknown" come from Ravi (2026-12-14), except the DPDK
 
 | Host | Item | Path |
 |---|---|---|
-| joule, galileo | Clone of this repository | `~/ocloud-telemetry-agent/` (a clone of the lab copy: `~/ravi-ocloud-telemetry-agent/`) |
+| joule | Clone of this repository | `~/ocloud-telemetry-agent/` (a clone of the lab copy: `~/ravi-ocloud-telemetry-agent/`). galileo has no clone (Ravi, 2026-12-14). |
 | joule | Run folders | `/mnt/debugging-logs/runs/<run_id>/` |
 | joule | OCUDU configuration: code default, unit and DaemonSet | `/mnt/debugging-logs/gnb-config.yml` |
 | ETHOS host (KVM) | Copy of the old agent code of joule | `~/joule-agent-copy-2026-12-14.tgz` |
@@ -90,7 +90,8 @@ The kepler values without "unknown" come from Ravi (2026-12-14), except the DPDK
 | galileo | Shipper settings, mode 600 | `/etc/ocloud-shipper.env` |
 | galileo | systemd unit | `/etc/systemd/system/ocloud-shipper.service` |
 | galileo | Shipper folder in the unit file | `/root/ocloud-influx-shipper/` |
-| galileo | Mirror of the runs, one folder for each node | `/root/ocloud-influx-shipper/runs-mirror/<node>/` |
+| galileo | Mirror of the older version, one folder for each run (2544 folders, Ravi, 2026-12-15) | `/root/ocloud-influx-shipper/runs-mirror/<run_id>/` |
+| galileo | Mirrors of the new version, after [influx-shipper.md](influx-shipper.md) section 4 | `/root/ocloud-influx-shipper/mirrors/<node>/`, with `mirrors/joule` a link to `../runs-mirror` |
 | galileo | SSH key for joule | `/root/.ssh/joule_key` |
 
 ## 6. References

@@ -1,7 +1,7 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-14, after the rounds R0, R1a and R1b (merged). The new agent is in use on joule. The shipper update on galileo is pending. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-15, after the rounds R0, R1a and R1b (merged). The new agent is in use on joule. The shipper update on galileo is pending. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
@@ -13,9 +13,9 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `b97eceb`, with all R1b work | V |
-| `bmwlab/main` | `5a05ff2`, a merge of `main` into the lab branch. It still removes the sideloader comparison. | V |
-| Branch `record-the-joule-deployment` | From `main`. Documents only. Not merged. | V |
+| `main`, `origin/main` | `54d8d29`, with all R1b work and the joule deployment record | V |
+| `bmwlab/main` | `7274940`, the lab branch. It still removes the sideloader comparison. | V |
+| Branch `shipper-update-for-galileo` | From `main`. Documents only. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 96 unit tests pass, on Python 3.12 and 3.9. One of them needs rsync and is skipped in the 3.9 image. `tools/test_classify.sh`: 9 pass. | V |
@@ -34,8 +34,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | `once` mode | In the code | gNB node | V |
 | Capture scripts | Monolithic conditions only | joule | V |
 | Run viewer (`toolview/`), pandas loader (`analysis/`) | In the code | any host with run files | V |
-| InfluxDB shipper `ocloud-shipper.service`, older version, source joule | Running | galileo | L |
-| New shipper: closed runs only, exact times, joule and kepler | Built and tested on the KVM. Not installed. | - | V |
+| InfluxDB shipper `ocloud-shipper.service`, older version `/root/ocloud-influx-shipper/influx-ship.py`, source joule, mirror `runs-mirror` with 2544 run folders and 2544 marks | Running | galileo | L |
+| New shipper: closed runs only, exact times, joule and kepler | Built and tested on the KVM. Not installed. Update steps: link `mirrors/joule` to the existing mirror, nothing moved (option B, agreed 2026-12-15). | galileo (planned) | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
@@ -83,9 +83,10 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 
 | Unknown | Tracked in |
 |---|---|
-| perf and uncore in the pod, and the gNB configuration file on joule | tracker, section 3 |
+| perf and uncore in the pod | tracker, section 3 |
+| Turn off the gNB configuration archive in the pod (decision of Ravi) | tracker, section 3 |
 | VF index, PTP domain and gNB configuration path of kepler | tracker, section 3 |
-| Unit and file names of the shipper on galileo | tracker, section 3 |
+| Does kepler accept the galileo key `/root/.ssh/joule_key`? | tracker, section 3 |
 | O2ims specification version for the adapter | TD10 in [design.md](design.md) |
 
 ## 8. Change log
@@ -99,6 +100,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-14 | R1b branch 1: new agent, tests, image and DaemonSet built (TD58 agreed). The code on joule is commit `05da550` with one changed default. Next step: Ravi merges and deploys. |
 | 2026-12-14 | R1b branch 2: run retention (TD61 agreed, compression off at the start), shipper fixed (TD12 changed and agreed), one condition vocabulary in the scripts, smaller agent fixes. joule: the run folder is on `/var`, 122 runs use 17 MB (Ravi). Next step: Ravi merges, updates the image and the shipper. |
 | 2026-12-14 | Agent `b97eceb` deployed on joule as a DaemonSet (Ravi), old unit disabled. Smoke test passed. Deployment guide rewritten: all `kubectl` steps run on the KVM. Next step: the shipper update on galileo. |
+| 2026-12-15 | Shipper update steps for galileo rewritten: backup, required mark check (passed: 2544 marks, 0 runs without a mark), link to the existing mirror, rollback. Tracker: `regcred` closed, TB48, joule cleanup checklist. Next step: Ravi updates galileo. |
 
 ## 9. References
 

@@ -15,7 +15,7 @@ Collection is not standardised, but exposure is. The agent therefore reads the m
 
 ```mermaid
 flowchart LR
-  subgraph JOULE["joule (StarlingX worker, agent as host service)"]
+  subgraph JOULE["joule (StarlingX worker, agent as DaemonSet)"]
     GNB["gNB processes"]
     KERNEL["sysfs, /proc, perf"]
     AGENT["telemetry agent"]
@@ -47,7 +47,7 @@ flowchart LR
 | InfluxDB shipper (`influxDB/`) | In use | galileo | systemd on galileo |
 | O2 data model (`o2/`) | Data model only, no service | nowhere | - |
 
-The shipper runs on galileo because joule cannot reach the SMO. It stays the path to the analysis store (TD12). The agent compresses old runs and limits the size of the run folder (TD61).
+The shipper runs on galileo because joule cannot reach the SMO. It stays the path to the analysis store (TD12). The agent limits the size of the run folder (TD61). Compression of old runs is off.
 
 ## 3. Target architecture (not built)
 

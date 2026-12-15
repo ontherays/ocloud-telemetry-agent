@@ -1,7 +1,7 @@
 # InfluxDB shipper
 
 **Purpose:** install and operate the shipper on galileo that copies run files to InfluxDB.
-**Status:** 2026-12-14. The tests of this version ran on the KVM, with a stand-in for InfluxDB. galileo still runs an older version until Ravi does section 4. Each block holds one command. A `# run from:` line gives the working folder. The lines after a command show the expected output, not a captured one.
+**Status:** 2026-12-15. The tests of this version ran on the KVM, with a stand-in for InfluxDB. galileo still runs an older version until Ravi does section 4. Each block holds one command. A `# run from:` line gives the working folder. The lines after a command show the expected output, not a captured one.
 
 The shipper stays the path to the analysis store for full run detail (TD12). ETHOS run fields come only from `/window`, never from InfluxDB.
 
@@ -113,124 +113,156 @@ Run all commands on galileo as root, because the service uses the SSH key of roo
 
 ## 4. Update from the older version
 
-**Pending on 2026-12-14.** Run all commands on galileo as root, in this order, except where a block names the KVM. The steps change only the files of the shipper. They delete nothing.
+**Pending on 2026-12-15.** Ravi gave the installed setup on 2026-12-14 (verified on galileo by Ravi). galileo has no clone of this repository. The steps delete nothing and move no run folder.
 
-First, get the three new files. Look for a clone of this repository:
+| Item | Older version on galileo (Ravi, 2026-12-14) |
+|---|---|
+| Program | `/root/ocloud-influx-shipper/influx-ship.py`, started by the unit with `watch` |
+| Settings | `/etc/ocloud-shipper.env` with `INFLUX_URL`, `INFLUX_ORG`, `INFLUX_BUCKET`, `INFLUX_TOKEN`, `RSYNC_RSH`, `SHIP_INTERVAL` |
+| Defaults in use | joule run folder as the source, mirror `./runs-mirror`, node name `joule` |
+| Mirror | `/root/ocloud-influx-shipper/runs-mirror/<run_id>/`, one folder for each run, without a node folder |
+
+The new shipper reads `<MIRROR_DIR>/<node>/` (`influxDB/influx_ship.py:239`, `:270`). It refuses run folders directly in `MIRROR_DIR` (`influx_ship.py:79-83`). A new folder `mirrors` with the link `joule -> ../runs-mirror` gives the new layout. The existing mirror stays where it is. rsync runs without `--delete`, so the shipper removes no mirror folder (`influx_ship.py:241`). A rehearsal on the KVM (2026-12-15) used local folders, without SSH. The new version sent no older run again, and shipped a new run once. After the rollback, the older version shipped nothing twice.
+
+Run the galileo commands as root. Run each line alone, and compare its output with the comment.
+
+### 4.1 Backup
 
 **galileo**
 
 ```bash
-ls -d /root/ocloud-telemetry-agent /root/ravi-ocloud-telemetry-agent /home/*/ocloud-telemetry-agent /home/*/ravi-ocloud-telemetry-agent 2>/dev/null
-# <clone>, or no output
+systemctl show -p FragmentPath ocloud-shipper   # unit file. Expected: FragmentPath=/etc/systemd/system/ocloud-shipper.service
+systemctl cat ocloud-shipper | grep -E 'ExecStart|EnvironmentFile|WorkingDirectory'   # installed names. Expected:
+#   EnvironmentFile=/etc/ocloud-shipper.env
+#   WorkingDirectory=/root/ocloud-influx-shipper
+#   ExecStart=/usr/bin/python3 /root/ocloud-influx-shipper/influx-ship.py watch
+cut -d= -f1 /etc/ocloud-shipper.env   # names only, no values. Expected: the six names of the table above
+ls -A /root/ocloud-influx-shipper   # shipper folder. Expected: influx-ship.py  runs-mirror (no influx_ship.py, no mirrors)
+systemctl stop ocloud-shipper   # stop the older version. Runs stay on joule. Expected: no output
+ls /root/ocloud-shipper-backup.tgz   # the name must be free. Expected: ls: cannot access ...: No such file or directory
+(umask 077; tar -czf /root/ocloud-shipper-backup.tgz --exclude=runs-mirror /root/ocloud-influx-shipper /etc/ocloud-shipper.env /etc/systemd/system/ocloud-shipper.service)   # backup, root only, it holds the token. Expected: tar: Removing leading `/' from member names
+ls -1 /root/ocloud-influx-shipper/runs-mirror > /root/ocloud-shipper-mirror-list.txt   # list of the mirror folders. Expected: no output
 ```
 
-**Case A: a clone exists.** Update it and set `SRC`:
+Verify the backup:
 
 **galileo**
 
 ```bash
-git -C <clone> pull --ff-only && SRC=<clone>/influxDB && ls $SRC
-# influx_ship.py  ocloud-shipper.service  ship_influx.sh
+tar -tzf /root/ocloud-shipper-backup.tgz   # content. Expected:
+#   root/ocloud-influx-shipper/
+#   root/ocloud-influx-shipper/influx-ship.py
+#   etc/ocloud-shipper.env
+#   etc/systemd/system/ocloud-shipper.service
+tar -dzf /root/ocloud-shipper-backup.tgz -C /   # compare with the files on disk. Expected: no output
+stat -c '%a %U' /root/ocloud-shipper-backup.tgz   # access. Expected: 600 root
+wc -l < /root/ocloud-shipper-mirror-list.txt   # mirror folders. Expected: 2544
 ```
 
-**Case B: no clone.** Copy the files from the KVM, then set `SRC` on galileo:
+Stop here if one output differs. Start the older version again with `systemctl start ocloud-shipper`.
+
+### 4.2 Required mark check
+
+The new shipper sends every closed run without a `.shipped` mark. A closed run has `summary.json`. Do this check before the first pass.
+
+**galileo**
+
+```bash
+cd /root/ocloud-influx-shipper/runs-mirror   # the existing mirror. Expected: no output
+find . -mindepth 1 -maxdepth 1 -type d | wc -l   # run folders. Expected: 2544
+find . -mindepth 2 -maxdepth 2 -name .shipped | wc -l   # marks. Expected: 2544
+for d in */; do [ -e "$d/summary.json" ] && [ ! -e "$d/.shipped" ] && echo "$d"; done | wc -l   # closed runs without a mark. Expected: 0
+```
+
+If the last number is not 0, STOP. Do not start the new shipper. Start the older version again with `systemctl start ocloud-shipper`, and tell Ravi.
+
+Result on 2026-12-15 (verified on galileo by Ravi): 2544 run folders, 2544 marks, 0 closed runs without a mark. All 123 joule runs are in the mirror.
+
+### 4.3 New files
+
+**galileo**
+
+```bash
+mkdir /root/ocloud-shipper-new   # new folder for the copy. Expected: no output
+```
 
 **KVM**
 
 ```bash
-# run from: ~/ocloud-telemetry-agent, on main after the merge
-ssh root@<galileo-address> mkdir -p /root/ocloud-shipper-new && scp influxDB/influx_ship.py influxDB/ship_influx.sh influxDB/ocloud-shipper.service root@<galileo-address>:/root/ocloud-shipper-new/
-# three files copied
+cd ~/ocloud-telemetry-agent && git branch --show-current   # clone on main after the merge. Expected: main
+sha256sum influxDB/influx_ship.py influxDB/ship_influx.sh influxDB/ocloud-shipper.service   # sums for the check on galileo. Expected: three lines
+scp influxDB/influx_ship.py influxDB/ship_influx.sh influxDB/ocloud-shipper.service root@<galileo-address>:/root/ocloud-shipper-new/   # copy. Expected: one line for each file, after the password
 ```
+
+The galileo address is in [lab-parameters.md](lab-parameters.md).
+
+### 4.4 Installation beside the older program
 
 **galileo**
 
 ```bash
-SRC=/root/ocloud-shipper-new && ls $SRC
-# influx_ship.py  ocloud-shipper.service  ship_influx.sh
+cd /root/ocloud-shipper-new && sha256sum influx_ship.py ship_influx.sh ocloud-shipper.service   # copy check. Expected: the three sums of the KVM
+install -m 755 -t /root/ocloud-influx-shipper influx_ship.py ship_influx.sh   # new program beside influx-ship.py. Expected: no output
+mkdir /root/ocloud-influx-shipper/mirrors   # folder for the node mirrors. Expected: no output
+ln -s ../runs-mirror /root/ocloud-influx-shipper/mirrors/joule   # joule uses the existing mirror. Expected: no output
+ls /root/ocloud-influx-shipper/mirrors/joule/ | wc -l   # link check. Expected: 2544, as in the mirror list
+install -m 644 ocloud-shipper.service /etc/systemd/system/ocloud-shipper.service   # new unit, the old one is in the backup. Expected: no output
+systemctl daemon-reload   # read the new unit. Expected: no output
+systemctl cat ocloud-shipper | grep ExecStart   # new program. Expected: ExecStart=/usr/bin/python3 /root/ocloud-influx-shipper/influx_ship.py watch
+printf '%s\n' 'SHIP_SOURCES="joule=sysadmin@<joule-address>:/mnt/debugging-logs/runs/"' 'MIRROR_DIR=/root/ocloud-influx-shipper/mirrors' >> /etc/ocloud-shipper.env   # add the two new names. Expected: no output
+cut -d= -f1 /etc/ocloud-shipper.env   # names only. Expected: the six names, then SHIP_SOURCES and MIRROR_DIR
 ```
 
-Then do these steps in the same shell on galileo:
+Replace `<joule-address>` with the joule address of [lab-parameters.md](lab-parameters.md). The other settings stay as they are. kepler stays out until section 4.6.
 
-1. Show the installed unit. It names the program, the settings file and the working folder. Stop here if they differ from section 2, because the next steps use these names.
+### 4.5 Check
 
-   ```bash
-   systemctl cat ocloud-shipper | grep -E 'ExecStart|EnvironmentFile|WorkingDirectory'
-   # EnvironmentFile=/etc/ocloud-shipper.env
-   # WorkingDirectory=/root/ocloud-influx-shipper
-   # ExecStart=/usr/bin/python3 /root/ocloud-influx-shipper/influx-ship.py watch
-   ```
-
-2. Show the names of the settings. The command does not show the values. Stop here if `MIRROR_DIR` is missing, because the mirror is then in another folder.
-
-   ```bash
-   cut -d= -f1 /etc/ocloud-shipper.env
-   # INFLUX_URL ... INFLUX_TOKEN ... JOULE_RUNS MIRROR_DIR ...
-   ```
-
-3. Stop the service. Runs stay on the node and are shipped later.
-
-   ```bash
-   systemctl stop ocloud-shipper
-   # (no output on success)
-   ```
-
-4. Save the installed files. The archive holds the token, so only root can read it.
-
-   ```bash
-   (umask 077; tar -czf /root/ocloud-shipper-backup.tgz --exclude=runs-mirror /root/ocloud-influx-shipper /etc/ocloud-shipper.env /etc/systemd/system/ocloud-shipper.service); tar -tzf /root/ocloud-shipper-backup.tgz
-   # tar: Removing leading `/' from member names
-   # root/ocloud-influx-shipper/influx-ship.py
-   # ... etc/ocloud-shipper.env
-   # ... etc/systemd/system/ocloud-shipper.service
-   ```
-
-5. Move the mirrored joule runs into their own folder. Their marks move with them, so no old run is shipped again.
-
-   ```bash
-   cd /root/ocloud-influx-shipper/runs-mirror && mkdir -p joule && find . -maxdepth 1 -type d -name '20*T*Z-*' -exec mv -t joule {} + && ls joule | wc -l
-   # <number of runs>
-   ```
-
-6. Install the new files. The old program stays in the folder for the rollback.
-
-   ```bash
-   cd "$SRC" && install -m 755 -t /root/ocloud-influx-shipper influx_ship.py ship_influx.sh && install -m 644 ocloud-shipper.service /etc/systemd/system/ && systemctl daemon-reload
-   # (no output on success)
-   ```
-
-7. Edit `/etc/ocloud-shipper.env`: replace the lines `JOULE_RUNS` and `NODE_NAME` by the line `SHIP_SOURCES` of section 3. Then check the name:
-
-   ```bash
-   grep -c '^SHIP_SOURCES=' /etc/ocloud-shipper.env
-   # 1
-   ```
-
-8. Ship once by hand. Without a new run on the nodes, the command prints nothing.
-
-   ```bash
-   bash /root/ocloud-influx-shipper/ship_influx.sh once
-   # (nothing, or lines as in the next step)
-   ```
-
-9. Start the service, make a short run on joule (30 s), and follow the log.
-
-   ```bash
-   systemctl start ocloud-shipper && journalctl -u ocloud-shipper -f
-   # watch mode, every 60s, sources: joule, kepler
-   # shipped <run_id> from joule (<n> points) -> infra-telemetry
-   ```
-
-kepler gives no line while its run folder is empty. If its folder or its SSH key is missing, the log shows `kepler: rsync failed` once, and joule continues.
-
-**Rollback.** Stop the service, move the runs back, restore the files and start the service:
+**galileo**
 
 ```bash
-systemctl stop ocloud-shipper && cd /root/ocloud-influx-shipper/runs-mirror && find joule -mindepth 1 -maxdepth 1 -type d -exec mv -t . {} + && { rmdir joule kepler 2>/dev/null; tar -xzf /root/ocloud-shipper-backup.tgz -C /; } && systemctl daemon-reload && systemctl start ocloud-shipper
-# (no output on success)
+bash /root/ocloud-influx-shipper/ship_influx.sh once   # one manual pass. Expected: no output, or one line for each run that ended after the stop:
+#   [<time>] shipped <run_id> from joule (<n> points) -> infra-telemetry
+systemctl start ocloud-shipper   # start the new version. Expected: no output
+systemctl is-active ocloud-shipper   # state. Expected: active
+journalctl -u ocloud-shipper -f   # log, Ctrl-C to end. Expected, after the next closed run on joule:
+#   [<time>] watch mode, every <SHIP_INTERVAL>s, sources: joule
+#   [<time>] shipped <run_id> from joule (<n> points) -> infra-telemetry
 ```
 
-The older version reads the new marks as "shipped", so it ships no run twice.
+A short run on joule gives the `shipped` line: see [run-a-measurement.md](run-a-measurement.md), section 6. Do the rollback if a line shows `ERROR`, `rsync failed` or `FAILED`.
+
+### 4.6 kepler
+
+Do this step only after Ravi closes the tracker check "does kepler accept `/root/.ssh/joule_key` from galileo". The user name `sysadmin` on kepler is an assumption.
+
+**galileo**
+
+```bash
+ssh -o BatchMode=yes -i /root/.ssh/joule_key sysadmin@<kepler-address> 'echo ok'   # key check. Expected: ok
+cp -p /etc/ocloud-shipper.env /root/ocloud-shipper-env-before-kepler   # backup, mode 600 is kept. Expected: no output
+```
+
+Then add `kepler=sysadmin@<kepler-address>:/mnt/debugging-logs/runs/` to the `SHIP_SOURCES` line, and restart the service. kepler gets its own folder `mirrors/kepler`.
+
+### 4.7 Rollback
+
+The rollback restores the older unit and settings. The new files and the link stay, and they have no effect on the older program.
+
+**galileo**
+
+```bash
+systemctl stop ocloud-shipper   # stop the new version. Expected: no output
+tar -xzf /root/ocloud-shipper-backup.tgz -C / etc/ocloud-shipper.env etc/systemd/system/ocloud-shipper.service   # older settings and unit. Expected: no output
+systemctl daemon-reload   # read the older unit. Expected: no output
+systemctl cat ocloud-shipper | grep ExecStart   # older program. Expected: ExecStart=/usr/bin/python3 /root/ocloud-influx-shipper/influx-ship.py watch
+cut -d= -f1 /etc/ocloud-shipper.env   # names only. Expected: the six names, without SHIP_SOURCES and MIRROR_DIR
+systemctl start ocloud-shipper   # start the older version. Expected: no output
+journalctl -u ocloud-shipper -n 5 --no-pager   # log. Expected:
+#   [<time>] watch mode, every <SHIP_INTERVAL>s
+#   [<time>] nothing new to ship
+```
+
+The older version reads every `.shipped` mark as "shipped", also the new ones, so it ships no run twice. The expected log lines come from the older code in this repository (commit `74dd246`, `influxDB/influx.py:246`, `:259`). That galileo runs the same code is an assumption: `grep -n 'nothing new to ship' /root/ocloud-influx-shipper/influx-ship.py` on galileo settles it.
 
 ## 5. Operation
 
