@@ -1,9 +1,9 @@
 # Telemetry contract, version 1
 
 **Purpose:** the agreement between the testbed console, ETHOS and the telemetry agent for telemetry in a test run.
-**Status:** version 1, 2026-12-14. The agent part is in use on joule since 2026-12-14: see [agent-rest-api.md](agent-rest-api.md). The ETHOS part and the console part are not built.
+**Status:** version 1, 2026-12-14, changed on 2026-12-15: one capture for each ETHOS run (TD62), ETHOS IDs as InfluxDB tags (TD63, TD64), no configuration archive (TD65). The agent part is in use on joule and kepler: see [agent-rest-api.md](agent-rest-api.md). The ETHOS part and the console part are not built.
 
-ETHOS is the test application that runs the energy campaigns. Line references to ETHOS are for `ravi-ethos-rApp` at commit `5b4991e`. Line references to the console are for `testbed-console` at commit `2340e8b`. ETHOS decisions (D) and gaps (GAP) are in `docs/DESIGN_DECISIONS.md` and `docs/review/gap-analysis.md` of `ravi-ethos-rApp-doc`. A TD number is a decision in [design.md](../1-overview/design.md). A TB number is a bug in [tracker.md](../tracker.md).
+ETHOS is the test application that runs the energy campaigns. Line references to ETHOS are for `ravi-ethos-rApp` at commit `5b4991e`, except in sections 6.3 and 6.6, which use commit `1742dcc`. Line references to the console are for `testbed-console` at commit `2340e8b`. ETHOS decisions (D) and gaps (GAP) are in `docs/DESIGN_DECISIONS.md` and `docs/review/gap-analysis.md` of `ravi-ethos-rApp-doc`. A TD number is a decision in [design.md](../1-overview/design.md). A TB number is a bug in [tracker.md](../tracker.md).
 
 ## 1. Parties and versions
 
@@ -160,7 +160,7 @@ Rules for the mapping:
 
 The label is `<condition ID>-<free text>`. The shipper takes the text before the first hyphen as the condition, after it maps the old names (`condition_of` in `influxDB/influx_ship.py`). A condition ID therefore never contains a hyphen.
 
-An archive that covers more than one condition uses the label `multi-<job_id>`. `multi` is not a condition. The conditions of its windows are in the ETHOS run record.
+ETHOS sends the label `<condition ID>-<ETHOS run_id>` (`execution/capture_client.py:117`). The agent keeps the first 40 characters of the label in its run ID (`agent/core/run.py:134-137`). The folder name therefore does not hold the full ETHOS run ID. The full IDs are in `meta`, in `manifest.json` (TD66).
 
 ## 6. Agent API version 1
 
@@ -232,22 +232,37 @@ The agent never returns 0 for a value that it did not measure. It leaves the row
 
 `POST /experiment/start` starts an archive in CSV files. It is also the only way to start a detailed collector.
 
+One capture covers one ETHOS run, which is one traffic point (TD62).
+
 ```json
 {
-  "label": "multi-<job_id>",
-  "meta": {"run_id": null, "job_id": "<job_id>", "config_id": "<config_id>",
-           "nf_deployment_id": null, "condition": null},
+  "label": "D_iperf-20261214T0635Z-ocudu-mono_swphy_pega_samsung_o5gs_kepler-DL100M-168",
+  "meta": {"run_id": "20261214T0635Z-ocudu-mono_swphy_pega_samsung_o5gs_kepler-DL100M-168",
+           "job_id": "j-20261214T063337Z", "session_run_id": null, "nf_deployment_id": null,
+           "condition": "D_iperf", "config_id": "ocudu-mono_swphy_pega_samsung_o5gs_kepler",
+           "config_hash": "d20041df6d42", "campaign_id": null, "direction": "DL",
+           "offered_mbps": 100.0, "stack": "OCUDU", "pmu_mode": "off", "enable_perf": false,
+           "source": "ethos-rapp", "ship_cpu": false},
   "measurements": ["energy.package", "cpu.role_socket"]
 }
 ```
 
+The IDs in the example come from an ETHOS run record of 2026-12-14.
+
+| `meta` key | Sent by ETHOS today | Use |
+|---|---|---|
+| `run_id`, `config_id`, `config_hash`, `campaign_id`, `direction`, `offered_mbps`, `condition`, `stack`, `pmu_mode`, `enable_perf`, `source`, `label` | Yes (`execution/capture_client.py:125-162`) | Stored in the manifest. `run_id` becomes the InfluxDB tag `ethos_run_id`. |
+| `job_id` | No | Stored in the manifest. Becomes the InfluxDB tag `job_id`. |
+| `session_run_id` | No | The session run of a held gNB. `null` otherwise. |
+| `nf_deployment_id` | No | `null` when ETHOS did not deploy through O2dms (TD9) |
+| `ship_cpu` | No | `true` ships `cpu.core_busy` rows to InfluxDB (TD64). Default: not shipped. |
+
 | Rule | Text |
 |---|---|
-| Success | 201 with `run_id`, `dir` and `gnb_config_archived`, as today |
+| Success | 201 with `run_id`, `dir` and `measurements`. The agent archives no gNB configuration (TD65). ETHOS records its own (`config_ref`, `config_hash`). |
 | Missing `measurements` | All available light IDs. No detailed ID. |
 | `energy.package` and `cpu.core_busy` | Always archived, because the completeness check needs them (`agent/core/run.py:68-118`) |
-| `meta.run_id`, `meta.condition` | `null` when the archive covers more than one ETHOS run or condition. `job_id` is then required. |
-| `meta.nf_deployment_id` | `null` when ETHOS did not deploy through O2dms (TD9) |
+| `meta` | The agent stores it without change in `manifest.json` |
 | 409, run active | Another archive is active. The agent has one archive at a time. |
 | 409, PMU in use | The request names a detailed ID and the stack uses the PMU. The agent finds the processes from its configuration, not from `config_id` (TD23). |
 
@@ -273,6 +288,24 @@ All times are Unix seconds in UTC. The agent states its clock source (`PTP`, `NT
 
 ETHOS measures the window times with its own clock. Before each window query it reads `ts` of `/healthz` and calculates the clock offset. It shifts the window by the offset and stores the offset. If the offset is more than 0.5 s in either direction, ETHOS adds the flag `clock_offset` (TD54).
 
+### 6.6 InfluxDB
+
+The shipper on galileo copies closed runs to the bucket `infra-telemetry`: see [influx-shipper.md](../3-operations/influx-shipper.md).
+
+| Tag | Value |
+|---|---|
+| `run_id` | The agent run ID (TD63) |
+| `node`, `condition` | The node name, and the condition ID from the label |
+| `ethos_run_id`, `job_id` | `meta.run_id` and `meta.job_id`. A run without them has no such tag. |
+
+| Table | Shipped |
+|---|---|
+| `power.csv`, `thermal.csv`, and the detailed tables when present | Always |
+| `cores.csv` | Only with `meta.ship_cpu` true |
+| `threads.csv`, `roles.csv`, `cpufreq.csv`, `redfish.csv` | Never |
+
+ETHOS reads the energy from InfluxDB today. It reads `ocloud_power`, field `watts`, filtered by the tag `run_id`, with a lookback of 24 h and no stop (`execution/telemetry_reader.py:262-268`). It switches to `/window` in the ETHOS part: see [tracker.md](../tracker.md), section 5.
+
 ## 7. ETHOS flow
 
 ```mermaid
@@ -291,8 +324,6 @@ sequenceDiagram
         ET->>ET: verify the state, mark the baseline window
     end
     ET->>TB: deploy the gNB
-    ET->>AG: POST /experiment/start (archive)
-    AG-->>ET: agent run ID
     opt baseline B_gnb_noUE
         ET->>ET: verify the state, mark the baseline window
     end
@@ -305,23 +336,25 @@ sequenceDiagram
         ET->>AG: GET /window for the baseline window
         AG-->>ET: energy and coverage
     end
-    loop each traffic point
+    loop each traffic point (one ETHOS run)
+        ET->>AG: POST /experiment/start (meta with the ETHOS IDs)
+        AG-->>ET: agent run ID
         ET->>TB: run the traffic
         ET->>ET: t_traffic_start, t_traffic_end, traffic confirmed
         ET->>AG: GET /healthz for the clock offset
         ET->>AG: GET /window for the traffic window
         AG-->>ET: energy, roles and coverage
+        ET->>AG: POST /experiment/stop (on every exit path)
         ET->>ET: write the run record
     end
-    ET->>AG: POST /experiment/stop (on every exit path)
     ET->>TB: detach the UE, remove the gNB
 ```
 
 Rules:
 
-1. One archive covers one deploy cycle. A job with several repeats makes one archive for each repeat.
-2. The archive starts after the deploy. The agent copies the gNB configuration at the start (TD21), and an earlier start copies the old file. The window for `A_no_gnb` needs no archive, because the agent samples all the time.
-3. ETHOS stops the archive on every exit path: end, stop by the user, failure and restart of ETHOS. Without the stop, the next start gets 409.
+1. One capture covers one ETHOS run, which is one traffic point (TD62). A repeat is a new ETHOS run, so it gets a new capture.
+2. A baseline window needs no capture, because the agent samples all the time.
+3. ETHOS stops the capture on every exit path: end, stop by the user, failure and restart of ETHOS. Without the stop, the next start gets 409.
 4. A telemetry failure never fails the traffic measurement. ETHOS then leaves the power fields `null` and records the reason.
 5. If the start returns 409 for an active run, ETHOS still asks for the windows. `agent_run_id` is then `null`.
 
@@ -390,7 +423,6 @@ Detailed IDs stay on the agent REST API (TD6).
 - Redfish platform power: joule has no route to its BMC. The ID is reserved.
 - Prometheus and the `/metrics` endpoint.
 - The `o2ims-perf` adapter and the FOCOM client.
-- kepler, until it is onboarded (TD58).
 - `S1_cu_only` in ETHOS.
 - A chart of live values in the console.
 
@@ -403,8 +435,8 @@ Detailed IDs stay on the agent REST API (TD6).
 | 3 | Deployment ID: the agent finds it, or ETHOS sends it | TD9 (Proposed) |
 | 4 | PMU owner in a mixed configuration of OAI and OCUDU functions. Until it is measured, one OAI function blocks all detailed IDs. | Tracker, section 3 |
 | 5 | Settling time after the deploy or the attach before a baseline window opens | Tracker, section 3 |
-| 6 | `t_traffic_start` is set before ETHOS starts the iperf server (`execution/iperf_runner.py:1182-1210`). The traffic window then has some seconds without traffic. | Tracker, section 4 |
-| 7 | The ETHOS KPI reads InfluxDB before the run record (`o1/correlate.py:594-621`). It can replace the window value with the mean of the whole archive. | Tracker, section 4 |
+| 6 | `t_traffic_start` is set before ETHOS starts the iperf server (`execution/iperf_runner.py:1182-1210`). The traffic window then has some seconds without traffic. | Tracker, section 5 (E4) |
+| 7 | The ETHOS KPI reads InfluxDB before the run record (`o1/correlate.py:594-621`). It can replace the window value with the mean of the whole archive. | Tracker, section 5 (E9) |
 
 ## 12. References
 

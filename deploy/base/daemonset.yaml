@@ -46,7 +46,6 @@ spec:
             - {name: api, containerPort: 5010, hostPort: 5010}
           volumeMounts:
             - {name: sys, mountPath: /host/sys, readOnly: true}
-            - {name: logs, mountPath: /mnt/debugging-logs, readOnly: true}
             - {name: runs, mountPath: /mnt/debugging-logs/runs}
             - {name: ptp-socket, mountPath: /var/run/ptp4l-ptp-fh}
             # ptp4l answers to this path, so it is the same on the host
@@ -64,8 +63,6 @@ spec:
       volumes:
         - name: sys
           hostPath: {path: /sys, type: Directory}
-        - name: logs
-          hostPath: {path: /mnt/debugging-logs, type: Directory}
         - name: runs        # kubelet makes a missing folder: owner root, mode 755
           hostPath: {path: /mnt/debugging-logs/runs, type: DirectoryOrCreate}
         - name: ptp-socket

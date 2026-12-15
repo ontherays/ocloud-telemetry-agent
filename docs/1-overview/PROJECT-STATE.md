@@ -1,25 +1,24 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-15, after the rounds R0, R1a and R1b (merged). The new agent is in use on joule and kepler. The shipper update on galileo is pending. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-15, after the rounds R0, R1a and R1b (merged). The new agent is in use on joule and kepler. The shipper update on galileo and the image with TD62 to TD66 are pending. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
 ## 1. Summary
 
-The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule as a DaemonSet, version `b97eceb`. It keeps 6 h of energy data in memory and answers window queries. The agent writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB. The agent limits the size of the run folder. It can also compress old runs, but this is off at the start. No O2 interface and no Prometheus endpoint exist yet.
+The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule and kepler as a DaemonSet, version `b97eceb`. It keeps 6 h of energy data in memory and answers window queries. The agent writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB, with the ETHOS run ID and job ID as tags when the run has them (branch, TD63). The agent limits the size of the run folder. It can also compress old runs, but this is off at the start. No O2 interface and no Prometheus endpoint exist yet.
 
 ## 2. Repository state
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `f240bf7`, with all R1b work, the galileo update steps and the kepler onboarding | V |
-| `bmwlab/main` | `5cda82f`, the lab branch. It still removes the sideloader comparison. | V |
-| Branch `record-the-kepler-deployment` | From `main`. Documents only. Not merged. | V |
-| Branch `shipper-skip-unreadable-config` | From `record-the-kepler-deployment`. Shipper fix, launcher, guides with variables. Not merged. | V |
+| `main`, `origin/main` | `0568eb2`, with all R1b work, the kepler deployment record and the shipper fix for unreadable configuration copies | V |
+| `bmwlab/main` | `ff25d81`, the lab branch | V |
+| Branch `ethos-ids-and-config-archive-removal` | From `main`. ETHOS IDs as InfluxDB tags, lighter shipper, no configuration archive (TD62 to TD66). Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
-| Tests | `python3 -m tests.test_correctness` passes, and 105 unit tests pass on Python 3.12. In the Python 3.9 image, 103 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
+| Tests | `python3 -m tests.test_correctness` passes, and 107 unit tests pass on Python 3.12. In the Python 3.9 image, 105 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
 
 ## 3. Components
 
@@ -28,7 +27,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Collectors: cpuidle, procstat, rapl, threads, perf, redfish, topology, cpufreq, numa, uncore, health (11) | In the code | gNB node | V |
 | Role model (`GNB_ROLES`) and role CPU per socket | In the code, tested with recorded process names | gNB node | V |
 | Role model on a deployed split gNB | Not run by 2026-09-04 | - | R |
-| Run folder, manifest, completeness check | In the code | gNB node | V |
+| Run folder, manifest, completeness check. No gNB configuration archive on the branch (TD65). ETHOS records its own configuration. | In the code | gNB node | V |
 | Agent: DaemonSet `b97eceb`, port 5010. RAPL loop, `/window`, `/catalog`, chosen measurements | In use since 2026-12-14 11:58:43 UTC. The token check is off until ETHOS sends the token (TB43). | joule | V |
 | Old agent service, code of commit `05da550` | Disabled. The folder and the unit file stay for the rollback. | joule | L |
 | Run folders | 123: 122 older ones and the smoke run of 2026-12-14 | joule | V |
@@ -36,7 +35,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Capture scripts | Monolithic conditions only | joule | V |
 | Run viewer (`toolview/`), pandas loader (`analysis/`) | In the code | any host with run files | V |
 | InfluxDB shipper `ocloud-shipper.service`, older version `/root/ocloud-influx-shipper/influx-ship.py`, source joule, mirror `runs-mirror` with 2544 run folders and 2544 marks. Two update attempts on 2026-12-15 were rolled back (tracker, section 2.1). | Running | galileo | L |
-| New shipper: closed runs only, exact times, joule and kepler, `gnb-config.yml` not pulled, manual runs through `systemd-run` | Built and tested on the KVM. Installed on galileo beside the older program, unused. Reinstall steps: [influx-shipper.md](../3-operations/influx-shipper.md), section 4. | galileo (planned) | V |
+| New shipper: closed runs only, exact times, joule and kepler, `gnb-config.yml` not pulled, manual runs through `systemd-run`. On the branch: tags `ethos_run_id` and `job_id`, CPU rows only with `meta.ship_cpu` (TD63, TD64). | Built and tested on the KVM. Installed on galileo beside the older program, unused. Reinstall steps: [influx-shipper.md](../3-operations/influx-shipper.md), section 4. | galileo (planned) | V |
 | Agent on kepler: DaemonSet `b97eceb`, port 5010, token required, health on | In use since 2026-12-15 03:18 UTC (Ravi). Smoke test passed. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
@@ -90,7 +89,8 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | Unknown | Tracked in |
 |---|---|
 | perf and uncore in the pod | tracker, section 3 |
-| Turn off the gNB configuration archive in the pod (decision of Ravi) | tracker, section 3 |
+| Total point count of one re-shipped August run (overwrite already shown by one `condition` value) | tracker, section 3 |
+| Retention of the InfluxDB buckets `infra-telemetry` and `ethos-results` | Ravi reads it in the InfluxDB UI |
 | Key of the shipper for kepler: galileo's key is not accepted (decision of Ravi) | tracker, section 3 |
 | Cause of the DRAM power difference between joule and kepler | tracker, section 3 |
 | O2ims specification version for the adapter | TD10 in [design.md](design.md) |
@@ -110,6 +110,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-15 | kepler onboarding prepared: VF 2, PTP domain 24, health on, token required, no gNB configuration archive. The run folder is made when missing, which restarts the joule pod once at the apply. Same image `b97eceb`. Next step: Ravi merges and deploys from the KVM. |
 | 2026-12-15 | Agent `b97eceb` deployed on kepler (Ravi, 03:18 UTC). CPU affinity 0, 1, 4, 8, 12: TD7 check closed. Smoke test passed from the KVM. New open check: idle DRAM power of joule and kepler. Next step: the ETHOS part sets the kepler site profile. |
 | 2026-12-15 | Two galileo update attempts rolled back (Ravi): a pasted placeholder, then rsync code 23 on unreadable `gnb-config.yml` copies. Fixes: rsync leaves out `gnb-config.yml` (TB37), manual runs through `systemd-run`, guides with one variables block and no placeholders. Open check: the points of one re-shipped August run (264). Next step: Ravi reinstalls the shipper with section 4. |
+| 2026-12-15 | Read-only study of the ETHOS code (`1742dcc`). TD62 to TD66 agreed: one capture for each ETHOS run, tags `ethos_run_id` and `job_id`, CPU rows only on request, no configuration archive, no index file. Branch `ethos-ids-and-config-archive-removal`: agent, shipper, contract, tracker section 5 (ETHOS part requirements). Next step: Ravi merges, updates the image on joule and kepler, then reinstalls the shipper on galileo. |
 
 ## 9. References
 

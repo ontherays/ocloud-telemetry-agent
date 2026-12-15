@@ -45,7 +45,7 @@ Source: `docs/BLUEPRINT.md`, `docs/architecture.md`, `docs/ics.md` and `docs/spl
 | TD18 | Measure the sampling window from midpoint to midpoint with the monotonic clock. Never assume it from `sleep`. | Agreed (historic) | 2026-07-18 | Reading 32 cores takes real time. | `agent/core/sampler.py:50-64` |
 | TD19 | Use `hostPID: true` and direct file reads. Do not use `nsenter`. | Agreed (historic) | 2026-07-18 | The predecessor `cpu_service.py` used about 80 process starts per sample. That cost changed the measurement. | `deploy/daemonset.yaml:15-18` |
 | TD20 | The run files are the authoritative record. They are append-only, one folder per run. InfluxDB is only a copy for dashboards. | Agreed (historic) | 2026-07-18 | No data is lost when a network path fails. The files stay readable without any service. | `agent/sinks/filesink.py:1-8` |
-| TD21 | Archive the rendered gNB configuration with every run. | Agreed (historic) | 2026-07-18 | Two deployments differed by about 10 W, and only the configuration explained it. | `agent/main.py:239`, `agent/core/run.py:43-51` |
+| TD21 | Archive the rendered gNB configuration with every run. | Replaced by TD65 | 2026-07-18 | Two deployments differed by about 10 W, and only the configuration explained it. | `agent/main.py:239`, `agent/core/run.py:43-51` |
 | TD22 | Correlate samples by the monotonic offset from the run start, not by wall-clock time. | Agreed (historic) | 2026-07-18 | The `phc2sys` options changed once during the project. | `agent/core/run.py:37-38` |
 | TD23 | The agent never links to, patches or reads the source of a RAN stack. The only RAN-specific input is configuration (`GNB_COMM`, `GNB_ROLES`). | Agreed (historic) | 2026-07-18 | The same tool then measures OCUDU and OAI. | `agent/config.py:24-34` |
 | TD24 | All idle states count as idle. An idle counter that does not advance is marked stale and gives no busy value. | Agreed (historic) | 2026-07-18 | cpuidle counters advance only when a core leaves an idle state. | `agent/collectors/cpuidle.py:23`, `:71-93` |
@@ -77,7 +77,7 @@ Source: `docs/BLUEPRINT.md`, `docs/architecture.md`, `docs/ics.md` and `docs/spl
 | TD45 | Archive the achieved data rate (the iperf3 receiver output) with the run. Parse it only in `analysis/`. | Open | 2026-09-02 | The efficiency values then come from the run folder alone. | [plan.md](plan.md), section 6 |
 | TD46 | Run perf and uncore on their own schedule, with their own measured window. | Agreed | 2026-12-14 | They blocked the sample loop of the older agent. | TB1 |
 | TD47 | Pin the agent to a fixed platform core and record its own CPU cost. | Open | 2026-09-02 | On joule its cost can land on both sockets: see TD7. | TD7 covers the DaemonSet. TB29 covers the scripts. |
-| TD48 | Extend the manifest: hash of the archived configuration, RAPL power limits, turbo state, idle-state settings per core, and a fingerprint of the thread placement. | Open | 2026-09-02 | A changed power limit leaves no trace today. | TB28 |
+| TD48 | Extend the manifest: RAPL power limits, turbo state, idle-state settings per core, and a fingerprint of the thread placement. | Open | 2026-09-02 | A changed power limit leaves no trace today. | TB28 |
 
 ## 5. Decisions of round R1a (telemetry contract)
 
@@ -99,7 +99,19 @@ The contract is in [telemetry-contract.md](../2-interfaces/telemetry-contract.md
 | TD60 | The `/metrics` endpoint stays in R2. | Agreed | 2026-12-14 | `/window` covers the need of ETHOS. | `/metrics` in R1b |
 | TD61 | Run retention on the node is a safety net for the `/var` volume of StarlingX, not a way to save space. Defaults: `RUNS_MAX_MB=2048` and `RUNS_COMPRESS_AFTER_DAYS=30`. Above the limit, the oldest archives are deleted first, then the oldest closed runs. Starting value on joule and kepler: `RUNS_COMPRESS_AFTER_DAYS=0`, until the mirror on galileo holds every old joule run. An active run, a run younger than 7 days and a foreign file are never touched. 0 turns a limit off. Each action is in the log and in `/health`. | Agreed | 2026-12-14 | A full `/var` stops platform services (assumed). On joule, 122 runs use 17 MB, so the limit is far away. | A clean-up job outside the agent |
 
-## 6. References
+## 6. Decisions of 2026-12-15 (ETHOS IDs and the shipper)
+
+Facts behind these rows: the read-only study of the ETHOS code at commit `1742dcc` (2026-12-15). ETHOS reads `ocloud_power` by the tag `run_id` (`execution/telemetry_reader.py:262-268`). It sends `meta` with its own `run_id` (`execution/capture_client.py:125-162`).
+
+| ID | Decision | Status | Date | Reason | Rejected alternatives |
+|---|---|---|---|---|---|
+| TD62 | One agent capture for each ETHOS run, as the ETHOS capture client does. `/window` still gives the exact energy of each traffic window. | Agreed | 2026-12-15 | An ETHOS run is one traffic point. One capture keeps the run and its files one to one. | One archive for each deploy cycle (`multi-<job_id>`) |
+| TD63 | InfluxDB tags: `run_id` stays the agent run ID. The shipper adds `ethos_run_id` and `job_id` from `meta.run_id` and `meta.job_id` of the manifest. A run without them gets no such tag. | Agreed | 2026-12-15 | Old data and the ETHOS reader keep working. Both tags map onto one agent run, so they add no series. | `run_id` holds the ETHOS ID, with `agent_run_id` for the agent |
+| TD64 | Shipper tables: `ocloud_power`, thermal and the detailed tables (perf, frequency, C-state, memory bandwidth) when present. `ocloud_cpu` only when `meta.ship_cpu` is true. Never threads, roles, cpufreq or Redfish. | Agreed | 2026-12-15 | ETHOS reads only `ocloud_power`. CPU rows are about 85 to 89 % of the points of a light run on a 32-CPU node (assumed: the thermal zone count is unknown). | Ship all tables |
+| TD65 | The agent archives no gNB configuration. ETHOS records its rendered configuration itself (`config_ref`, `config_hash`). The shipper still leaves `gnb-config.yml` out, and `analysis/load.py` still reads it, for the old runs. | Agreed | 2026-12-15 | No reader needs the copy. ETHOS reads only the flag `gnb_config_archived`, and a missing flag gives no warning (`execution/capture_client.py:406-411`). | Keep the archive with an empty `GNB_CONFIG_PATH` on each node |
+| TD66 | No index file on the node. The manifest (`meta`) and the InfluxDB tags link an agent run to its ETHOS run. | Agreed | 2026-12-15 | The agent cuts the label to 40 characters in its run ID (`agent/core/run.py:134-137`), so the folder name cannot be the link. The manifest holds the full IDs. | An index file of agent and ETHOS IDs |
+
+## 7. References
 
 - O-RAN.WG6.TS.O2IMS-INTERFACE and the other specifications: [standards.md](standards.md).
 - Code: `agent/`, `scripts/`, `tools/`, `influxDB/`, `pm-dictionary/`, `o2/`.

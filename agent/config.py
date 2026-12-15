@@ -88,9 +88,6 @@ class Config:
         self.pmu_owner_comms = s.names("PMU_OWNER_COMMS", "nr-softmodem,nr-cuup")
         self.pmu_shared_comms = s.names("PMU_SHARED_COMMS", "gnb,odu,ocuup,ocucp")
         self.min_samples = int(s.number("MIN_SAMPLES", 3))
-        # Rendered config the gNB actually ran. Archived per run: two joule
-        # deployments differed by 10 W and only the config explained it.
-        self.gnb_config_path = s.text("GNB_CONFIG_PATH", "/mnt/debugging-logs/gnb-config.yml")
         # serve: a run can ask for them. once: they run when they are on.
         self.enable_perf = s.flag("ENABLE_PERF")
         self.perf_window = s.number("PERF_WINDOW", 1.0)

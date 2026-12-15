@@ -41,6 +41,8 @@ The bucket is `infra-telemetry`. Older documents named `ocloud-metrics`, which w
 | Mark | The file `.shipped` in the mirror folder holds the time, the number of points and the size and time of each CSV file. |
 | Runs of the older shipper | Their mark holds only a time. Their points have a resolution of 1 s. The shipper leaves them out, because a second shipment would double them (`influxDB/influx_ship.py:204-214`). |
 | Several nodes | Each node has its own mirror folder and its tag `node`. A failure of one node does not stop the others. |
+| ETHOS IDs | `meta.run_id` and `meta.job_id` of the manifest become the tags `ethos_run_id` and `job_id` (TD63). A run without them gets no such tag. |
+| Tables | `power.csv`, `thermal.csv` and the detailed tables when present. `cores.csv` only when `meta.ship_cpu` is true. Never `threads.csv`, `roles.csv`, `cpufreq.csv` or `redfish.csv` (TD64). |
 | Files that are not pulled | `*.tar.gz`, `*.part` and `gnb-config.yml`. Older runs hold copies of `gnb-config.yml` that the SSH user cannot read (TB37). Any other rsync error stops the node, so no part of a run is shipped. |
 | Archives | If compression is on, the agent compresses a run 30 days after its end: see [run-a-measurement.md](run-a-measurement.md), section 11. |
 | Manual runs | `ship_influx.sh` starts the shipper with `systemd-run`, so systemd reads the settings file as for the service. Do not load the file with `set -a; . FILE`: bash runs an unquoted value such as `RSYNC_RSH=ssh -o ...` as a command. The launcher needs systemd 236 or later. |
@@ -104,7 +106,14 @@ systemctl is-active ocloud-shipper   # Expected: active
 | Copies of an earlier version | `influx_ship.py` and `ship_influx.sh` beside the older program, unused. `/root/ocloud-shipper-new/` holds the 3 files and `SHA256SUMS`. |
 | Quarantine | `/root/ocloud-shipper-quarantine-20261215/`: 123 run copies. It stays until the check of the points in the tracker passes. |
 
-Only `influx_ship.py` and `ship_influx.sh` changed. The unit file in `/root/ocloud-shipper-new/` is still current. Run the galileo commands as root, after the variables block of section 0.
+Only `influx_ship.py` and `ship_influx.sh` changed. The unit file in `/root/ocloud-shipper-new/` is still current.
+
+| File | sha256 on `main` after the merge of `ethos-ids-and-config-archive-removal` |
+|---|---|
+| `influx_ship.py` | `02d13fd9c98a49a730c90e0d34bb201ee3833bc5cbad6d8e90f98d82c0a2be81` |
+| `ship_influx.sh` | `238156da95a8646fbb34829fc0a0b83c3db2cb1f01a21c52c9fa21e1686db543` |
+
+The `once` pass and the live proof in sections 4.5 and 4.6 ship no CPU rows, because those runs have no `meta.ship_cpu`. Run the galileo commands as root, after the variables block of section 0.
 
 ### 4.1 Check of the state
 
@@ -130,7 +139,7 @@ Stop if one output differs.
 
 ```bash
 cd ~/ocloud-telemetry-agent && git branch --show-current   # clone on main after the merge. Expected: main
-sha256sum influxDB/influx_ship.py influxDB/ship_influx.sh | tee /tmp/SHA256SUMS   # sums for the check on galileo. Expected: two lines
+sha256sum influxDB/influx_ship.py influxDB/ship_influx.sh | tee /tmp/SHA256SUMS   # sums for the check on galileo. Expected: the two sums in the table below
 scp influxDB/influx_ship.py influxDB/ship_influx.sh /tmp/SHA256SUMS root@"${GALILEO:?run the variables block first}":/root/ocloud-shipper-fix/   # Expected: one line for each file, after the password
 ```
 
@@ -269,25 +278,25 @@ The service starts by itself after a reboot of galileo. It restarts after a fail
 
 ## 6. Data in InfluxDB
 
-Every point has the tags `run_id`, `node` and `condition`. `condition` is the condition ID of the telemetry contract. The shipper maps the older labels: see [telemetry-contract.md](../2-interfaces/telemetry-contract.md), section 5.1. Points of the older shipper keep their first letter (`A` to `D`), or the ID for ETHOS runs.
+Every point has the tags `run_id` (the agent run ID), `node` and `condition`. A point of an ETHOS run also has `ethos_run_id` and `job_id` (TD63). `condition` is the condition ID of the telemetry contract. The shipper maps the older labels: see [telemetry-contract.md](../2-interfaces/telemetry-contract.md), section 5.1. Points of the older shipper keep their first letter (`A` to `D`), or the ID for ETHOS runs.
 
 | Measurement | Extra tags | Fields |
 |---|---|---|
 | `ocloud_power` | `domain`, `name`, `socket` | `watts`, `joules` |
-| `ocloud_cpu` | `cpu`, `isolated` | `ps_busy_pct`, `idle_busy_pct` (stale values are left out) |
+| `ocloud_cpu` | `cpu`, `isolated` | `ps_busy_pct`, `idle_busy_pct` (stale values are left out). Only for a run with `meta.ship_cpu` true. |
 | `ocloud_perf` | - | `ipc`, `mpki`, `instructions`, `cache_misses`, `context_switches` |
 | `ocloud_freq` | - | `delivered_ratio`, `aperf`, `mperf` |
 | `ocloud_cstate` | - | `c1_residency`, `c6_residency` |
 | `ocloud_membw` | `socket` | `read_mib`, `write_mib`, `total_mib` |
 | `ocloud_thermal` | `zone`, `type` | `temp_c` |
 
-Roles, threads and Redfish data are not shipped (TB27). OAI runs have no perf, frequency, C-state or memory data.
+Roles, threads, cpufreq and Redfish data are not shipped (TB27, TD64). OAI runs have no perf, frequency, C-state or memory data.
 
 ## 7. Reading the data
 
 - **InfluxDB UI.** Set the time range to the capture dates. Points have the capture time, not the shipping time.
 - **Grafana.** Add an InfluxDB data source with the URL, the organisation, the bucket and a token with read access. Use `ocloud_power`, field `watts`, `name=package-1`, grouped by `condition`.
-- **ETHOS.** It can read the same bucket with the tags `run_id` and `condition`.
+- **ETHOS.** It reads `ocloud_power` by the tag `run_id` today. A person finds the points of an ETHOS run by the tag `ethos_run_id`, or of a job by `job_id`.
 
 ## 8. Troubleshooting
 

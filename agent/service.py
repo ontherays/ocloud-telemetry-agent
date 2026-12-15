@@ -245,7 +245,7 @@ class Agent:
             archive = Archive(self.cfg.runs_dir, new_run_id(label), label, meta,
                               tables, self.cfg.thread_min_pct)
             run_collectors = self._light_collectors(ids)
-            archived = self._describe(archive, ids, run_collectors, worker)
+            self._describe(archive, ids, run_collectors, worker)
             self._run_ids = ids
             self.light.run_collectors = run_collectors
             archive.accept_from = time.monotonic()
@@ -255,7 +255,7 @@ class Agent:
                 worker.start()
             log("run started: %s (label=%s)" % (archive.run.run_id, label))
             return {"run_id": archive.run.run_id, "dir": archive.run.dir,
-                    "gnb_config_archived": archived, "measurements": ids}
+                    "measurements": ids}
 
     def _light_collectors(self, ids):
         """Collectors that sample only during a run. cores.csv is in every run."""
@@ -285,9 +285,8 @@ class Agent:
             self._sampling_error)
 
     def _describe(self, archive, ids, run_collectors, worker):
-        """Write the manifest, the gNB configuration and the health record."""
+        """Write the manifest and the health record."""
         run, roles = archive.run, self.roles_report()
-        archived = bool(run.archive(self.cfg.gnb_config_path, "gnb-config.yml"))
         static = dict(self.static)
         for key, name in (("threads", "threads"), ("rapl", "rapl"), ("numa", "numa"),
                           ("cpufreq_thermal", "cpufreq"), ("uncore", "uncore")):
@@ -303,22 +302,16 @@ class Agent:
             "measurements": ids,
             "collectors_active": active,
             "collectors_skipped": self.reasons,
-            "gnb_config_archived": archived,
-            "gnb_config_source": self.cfg.gnb_config_path,
             "roles": roles,
         })
         if not roles.get("complete"):
             log("WARN: roles incomplete, missing %s - per-role attribution "
                 "will be partial" % (roles.get("missing"),))
-        if not archived:
-            log("WARN: no gnb-config.yml at %s - run is NOT reproducible"
-                % self.cfg.gnb_config_path)
         if self.health and "health.ptp_vf" in ids:
             try:
                 archive.write_json("health.json", self.health.check(force=True))
             except Exception as e:
                 log("health record failed: %r" % e)
-        return archived
 
     def stop(self):
         """End the run. Does not wait for a running perf window."""

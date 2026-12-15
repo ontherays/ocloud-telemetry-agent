@@ -48,7 +48,7 @@ class KeplerEntryTest(unittest.TestCase):
         c = node_config("kepler")
         self.assertTrue(c.enable_health and c.auth_required)
         self.assertTrue(c.enable_perf and c.enable_uncore)
-        self.assertEqual(c.gnb_config_path, "")
+        self.assertFalse(hasattr(c, "gnb_config_path"))
         self.assertEqual(c.runs_dir, "/mnt/debugging-logs/runs")
 
     def test_retention_as_joule(self):
@@ -73,6 +73,7 @@ class DaemonSetTest(unittest.TestCase):
         text = read("daemonset.yaml")
         self.assertIn("{name: RUNS_DIR, value: /mnt/debugging-logs/runs}", text)
         self.assertIn("{name: runs, mountPath: /mnt/debugging-logs/runs}", text)
+        self.assertNotIn("mountPath: /mnt/debugging-logs,", text)   # no config file (TD65)
 
     def test_image_tag_is_set_at_render(self):
         self.assertRegex(read("daemonset.yaml"), r"image: \S+/ocloud-telemetry-agent:IMAGE_TAG\n")

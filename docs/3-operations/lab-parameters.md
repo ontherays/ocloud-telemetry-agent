@@ -85,7 +85,7 @@ The kepler values without "unknown" come from Ravi (2026-12-14 and 2026-12-15), 
 |---|---|---|
 | joule | Clone of this repository | `~/ocloud-telemetry-agent/` (a clone of the lab copy: `~/ravi-ocloud-telemetry-agent/`). galileo has no clone (Ravi, 2026-12-14). |
 | joule | Run folders | `/mnt/debugging-logs/runs/<run_id>/` |
-| joule | OCUDU configuration: code default, unit and DaemonSet | `/mnt/debugging-logs/gnb-config.yml` |
+| joule | OCUDU configuration file of Ravi. The agent no longer archives it (TD65). | `/mnt/debugging-logs/gnb-config.yml` |
 | ETHOS host (KVM) | Copy of the old agent code of joule | `~/joule-agent-copy-2026-12-14.tgz` |
 | joule | OAI DU configuration, inside the container | `/tmp/du.conf` |
 | galileo | Shipper settings, mode 600 | `/etc/ocloud-shipper.env` |

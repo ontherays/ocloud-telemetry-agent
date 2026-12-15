@@ -71,9 +71,9 @@ These tables exist only in a run that asks for them, and never while OAI uses th
 | `manifest.json` | Run ID, label, `meta`, start time, agent version, measurement IDs, node facts, configuration, collectors that ran and skipped collectors, resolved roles |
 | `summary.json` | `duration_s`, `n_samples`, `completeness`, `roles_complete`, `roles_missing`, `roles_restarted`, `sampler_errors`, `measurements`, `detailed_stopped` |
 | `health.json` | One health snapshot at the run start |
-| `gnb-config.yml` | Copy of the gNB configuration, if the source file exists |
+| `gnb-config.yml` | Only in runs before 2026-12-15: a copy of the gNB configuration. The agent no longer archives it (TD65). |
 
-The run ID is `<UTC time>-<label>-<6 hex digits>`. The completeness check needs `power.csv` and `cores.csv` with data, at least `MIN_SAMPLES` samples, and 80 % of the requested window (`agent/core/run.py:68-118`).
+The run ID is `<UTC time>-<first 40 characters of the label>-<6 hex digits>`. The completeness check needs `power.csv` and `cores.csv` with data, at least `MIN_SAMPLES` samples, and 80 % of the requested window (`agent/core/run.py:68-118`).
 
 ## 6. Health values
 

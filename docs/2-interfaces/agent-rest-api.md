@@ -25,7 +25,7 @@ If the token is required and its file is missing or empty, the agent does not st
 | `GET /healthz` | - | 200 `{ok, ts, version, node, uptime_s, auth_required}` | - |
 | `GET /catalog` | - | 200, section 3 | - |
 | `GET /window` | Query: `from`, `to` (Unix seconds), `measurements` (IDs with commas) | 200, section 4 | 410 `{error, oldest}`, 422 `{error}` |
-| `POST /experiment/start` | `{"label": "...", "meta": {...}, "measurements": [...]}`, all optional | 201 `{run_id, dir, gnb_config_archived, measurements}` | 400, 409, 422 `{error}` |
+| `POST /experiment/start` | `{"label": "...", "meta": {...}, "measurements": [...]}`, all optional | 201 `{run_id, dir, measurements}` | 400, 409, 422 `{error}` |
 | `POST /experiment/stop` | - | 200 with the content of `summary.json` | 409 if no run is active |
 | `GET /experiment/status` | - | 200, section 6 | - |
 | `GET /health` | - | 200, section 7 | 404 `{error, run_retention}` if health is off |
@@ -64,7 +64,9 @@ If `to` is the present time, the call waits for the next sample.
 
 - Without `measurements`, the run gets every light ID that the node can give. perf and uncore stay off.
 - With `measurements`, the run writes the tables of these IDs. It always writes `power.csv` and `cores.csv`, because the completeness check needs them.
-- If `label` is missing, the agent uses `run`. It stores `meta` without change in `manifest.json`.
+- If `label` is missing, the agent uses `run`. The run ID holds the first 40 characters of the label.
+- The agent stores `meta` without change in `manifest.json`. ETHOS puts its IDs there: see [telemetry-contract.md](telemetry-contract.md), section 6.3. The shipper turns `meta.run_id` and `meta.job_id` into InfluxDB tags, and `meta.ship_cpu` decides whether the CPU rows are shipped.
+- The agent archives no gNB configuration (TD65).
 - The manifest records the IDs, the collectors that ran and the version of the agent.
 
 | Error | Cause |
@@ -129,7 +131,7 @@ NOW=$(date +%s); curl -s -H "Authorization: Bearer $(cat <token-file>)" "$AGENT/
 
 ```bash
 curl -s -H "Authorization: Bearer $(cat <token-file>)" -X POST $AGENT/experiment/start -d '{"label": "test", "meta": {"stack": "OCUDU"}}'
-# {"run_id": "<run_id>", "dir": "<run folder>", "gnb_config_archived": true, "measurements": [...]}
+# {"run_id": "<run_id>", "dir": "<run folder>", "measurements": [...]}
 ```
 
 ```bash

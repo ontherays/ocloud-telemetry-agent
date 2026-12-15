@@ -36,7 +36,7 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | TB4 | review | Labels: two schemes. C means "UE, no traffic" in one script and "iperf" in the other. InfluxDB keeps only the first letter. TD56 settles the names: [telemetry-contract.md](2-interfaces/telemetry-contract.md), section 5. | `scripts/capture.sh:58-63`, `tools/run_campaign.sh:12-17`, `influxDB/influx.py:102-106` | medium | fixed | R1b | branch `run-retention-and-shipper-fixes`: both scripts write the canonical IDs. `analyze.sh` and the shipper map the old labels. |
 | TB5 | review | Shipper: the unit and the launcher run `influx-ship.py`. The repository file is `influx.py`. | `influxDB/ocloud-ship.service:10`, `influxDB/ship_influx.sh:15` | medium | fixed | R1b | branch `run-retention-and-shipper-fixes`: one name, `influx_ship.py`. A test compares the unit and the launcher with the file. |
 | TB6 | review | Shipper: timestamps have 1 s resolution, so samples can overwrite each other. String fields are not escaped. | `influxDB/influx.py:59-68`, `:80` | medium | fixed | R1b | branch `run-retention-and-shipper-fixes`: time from the run start and `t_offset_s`, in nanoseconds. Tags and strings are escaped. |
-| TB7 | review | The default of `GNB_CONFIG_PATH` differs between the code and the DaemonSet. A run then logs "NOT reproducible". | `agent/config.py:38-39`, `deploy/daemonset.yaml:45-46` | low | fixed | R1b | branch `run-retention-and-shipper-fixes`: one default, `/mnt/debugging-logs/gnb-config.yml`, also for `capture.sh`. |
+| TB7 | review | The default of `GNB_CONFIG_PATH` differs between the code and the DaemonSet. A run then logs "NOT reproducible". | `agent/config.py:38-39`, `deploy/daemonset.yaml:45-46` | low | closed | R1b | branch `run-retention-and-shipper-fixes`: one default. Branch `ethos-ids-and-config-archive-removal`: the archive and `GNB_CONFIG_PATH` are removed (TD65). |
 | TB8 | review | Stop: the wait (interval x 3 + 5 s) can be shorter than one slow loop (assumed). A late write then opens the CSV file again after the close. | `agent/main.py:291-292`, `agent/sinks/filesink.py:48-59` | medium | fixed | R1b | branch `window-query-and-catalog`: a closed run ignores late rows |
 | TB9 | review, corrected in R0 | If the isolated CPU set is empty, uncore reads the C-states of all CPUs. The other part, perf skipped without a reason, is fixed in R1b branch 1. | `agent/collectors/uncore.py` | low | fixed | R1b | branch `run-retention-and-shipper-fixes`: `hw.cstate` is unavailable without isolated CPUs. |
 | TB10 | review | Port 5010 is also the port of `cpu_service.py`. There is no collision: `cpu_service.py` does not run, and the agent owns port 5010 (Ravi, 2026-12-14). | `agent/config.py:60` | medium | won't fix (closed, no fault) | R1a | - |
@@ -54,7 +54,7 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | TB22 | R0 | Redfish: the columns `watts` and `capacity_watts` are always empty in the agent output. | `agent/collectors/redfish.py:105-110`, `agent/sinks/filesink.py:29-30` | low | planned R1b | R1b | - |
 | TB23 | R0 | `capture.sh` hides the error text of the agent. | `scripts/capture.sh:119-122` | low | planned R1b | R1b | - |
 | TB24 | split plan | The scripts have no split conditions. Condition A passes while an OCUDU split runs, because no process is named `gnb`. `DEPLOYMENT` is free text. Conditions A to C ignore the rate argument. Package-0 is called a control in every case. | `scripts/capture.sh:58-82`, `:117`, `:159`, `scripts/analyze.sh:23`, `tools/run_campaign.sh:112-148` | high | planned R1b | R1b | - |
-| TB25 | split plan | OAI runs archive the OCUDU configuration and record `gnb_config_archived: true`. | `scripts/capture.sh:54`, `agent/config.py:38-39` | medium | planned R1b | R1b | - |
+| TB25 | split plan | OAI runs archive the OCUDU configuration and record `gnb_config_archived: true`. | `scripts/capture.sh:54`, `agent/config.py:38-39` | medium | closed | - | Branch `ethos-ids-and-config-archive-removal`: no run archives a configuration (TD65). |
 | TB26 | split plan | OAI runs have no delivered frequency, because one switch turns off all uncore data. | `scripts/capture.sh:54`, `agent/collectors/uncore.py:173-177` | medium | planned R1b | R1b | - |
 | TB27 | split plan | Roles, threads and Redfish tables are not shipped to InfluxDB. | `influxDB/influx.py:118-182` | low | planned R2 | R2 | - |
 | TB28 | split plan | The manifest has no RAPL power limits, no turbo state, no idle-state settings per core and no hash of the configuration. | `agent/collectors/topology.py:36`, `:100-121` | low | planned R1b | R1b | - |
@@ -97,7 +97,6 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 |---|---|---|
 | joule, galileo | Compression stays off (TD61) until the comparison of old and new runs is done. That comparison needs the August runs as folders, because `analyze.sh` reads folders only. The galileo mirror holds all 123 joule runs (Ravi, 2026-12-15). | After the comparison, set `RUNS_COMPRESS_AFTER_DAYS=30` in `deploy/base/nodes.yaml` |
 | joule | Comparison of old and new runs of the same condition | Compare the watts. Then do the cleanup of section 3.1. |
-| joule, decision | Turn off the gNB configuration archive in the pod (`GNB_CONFIG_PATH` empty)? The file on joule is from 2026-09-22, owner 1000, mode 600 (Ravi, 2026-12-14). The pod cannot read it, and it is out of date. | Ravi decides |
 | joule | Do perf and uncore work in the pod? | One short detailed run without an OAI gNB |
 | kepler, decision | Key of the shipper for kepler. kepler does not accept galileo's `/root/.ssh/joule_key` (Ravi, 2026-12-15). The shipper stays joule only until Ravi decides. A new key is a host change on kepler. | Ravi decides. Then [influx-shipper.md](3-operations/influx-shipper.md), section 4.7 |
 | StarlingX | Version of `oran-o2` | Show the application on the active controller |
@@ -105,7 +104,7 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | StarlingX | Which taints do the nodes have (a radio taint is planned)? | Describe the nodes |
 | joule, kepler | Idle DRAM power on joule (0.44 W and 0.70 W, 2026-12-14) is about 5 times lower than on kepler (2.60 W and 2.84 W, 2026-12-15). Package power is about 64 W per socket on both. Settle this before any DRAM number is published. | Ravi records the joule CPU model with `lscpu`. Then compare DRAM with an August joule run of the same condition. |
 | galileo | Update the shipper (pending, two attempts on 2026-12-15: section 2.1). The unit, the program and the settings are known, and there is no clone (Ravi, 2026-12-14). The mark check passed on 2026-12-15. | [influx-shipper.md](3-operations/influx-shipper.md), section 4 |
-| galileo, InfluxDB | Did the second shipment of the 123 joule runs (section 2.1) overwrite the points, or double them? One August run, for example `20260827T104134Z-D-ocudu-iperf-100M-fbf56c`, must still show its single count of 264 points. The quarantine folder on galileo stays until this check passes. | Ravi counts the points of this `run_id` in InfluxDB |
+| galileo, InfluxDB | Did the second shipment of the 123 joule runs (section 2.1) overwrite the points, or double them? One August run, for example `20260827T104134Z-D-ocudu-iperf-100M-fbf56c`, must still show its single count of 264 points. Partial result (Ravi, 2026-12-15): the run has one `condition` value, `D`, so the second shipment overwrote the points. The total count is still to be read. The quarantine folder on galileo stays until this check passes. | Ravi reads the total with the Flux query of the investigation of 2026-12-15 (one field per measurement, `group()`, `count()`) |
 | galileo | Which older runs in InfluxDB are cut short (TB38)? | Compare the number of points of some runs with the rows in their CSV files |
 | Publication | Do the energy numbers in the August conference paper equal the numbers of the campaign reports? The reports use the mean of `watts`, not summed joules: see [PROJECT-STATE.md](1-overview/PROJECT-STATE.md), section 6. The paper is not on this host. | Ravi compares the energy table of the paper with the reports |
 | Contract | Settling time after a deploy or an attach before a baseline window opens | Capture the power after a deploy and find when it is stable |
@@ -136,15 +135,30 @@ These items have no TB number here.
 | `o2-focom-nfo` | The example RAPL sidecar |
 | `o2-focom-nfo` | The FOCOM kubeconfig route |
 | StarlingX cluster | `regcred`: closed. Ravi replaced the secret in `ravi-ns` on 2026-12-14, and it works. The secret in `nfo` belongs to the image of another user, not to this project. Do not change it. |
-| ETHOS | The kepler site profile has an empty `agent_host` (`deployment/site_profiles.yaml:100`), and kepler has `energy_capture: none` (`validation/compatibility.yaml:276`). Both change in the ETHOS part, after the agent runs on kepler. |
-| ETHOS | `t_traffic_start` is set before ETHOS starts the iperf server (`execution/iperf_runner.py:1182-1210`). The traffic window then has some seconds without traffic. |
-| ETHOS | The KPI reads InfluxDB before the run record (`o1/correlate.py:594-621`). It can replace a window value with the mean of the whole capture. |
+| ETHOS | The requirements of the ETHOS part: section 5 |
 
-## 5. Rules
+## 5. ETHOS part requirements
+
+The Main session builds these in the ETHOS repository (TD52). This repository does not change ETHOS. References are for `ravi-ethos-rApp` at commit `1742dcc` (read on 2026-12-15).
+
+| # | Requirement | Today | Reference |
+|---|---|---|---|
+| E1 | Send `job_id` and `session_run_id` in `meta` | Not sent | `execution/capture_client.py:125-162` |
+| E2 | One capture for each ETHOS run in the campaign flow (TD62) | Only the manual routes `/runs/{id}/capture/*` start a capture | `api/routers/execution.py:1369-1640`, `campaign/runner.py` |
+| E3 | `/window` for each traffic window, with the clock offset from `/healthz` (TD54) | No code uses `/window` | [telemetry-contract.md](2-interfaces/telemetry-contract.md), section 6.2 |
+| E4 | Trim the traffic window: `t_traffic_start` is set before the iperf server starts, so the window has some seconds without traffic | Window about 6 s longer than the traffic in a 60 s run | `execution/iperf_runner.py:1182-1210` |
+| E5 | A baseline window | No baseline field | [telemetry-contract.md](2-interfaces/telemetry-contract.md), section 2 |
+| E6 | Send the agent token (TD57). kepler requires it now. | Not sent | `execution/agent_client.py` |
+| E7 | Read the energy from `/window`, not from InfluxDB (TD12) | `ocloud_power` by the tag `run_id` | `execution/telemetry_reader.py:262-268` |
+| E8 | The InfluxDB reader has a lookback of 24 h and no stop. Until E7, a query for an older run finds nothing. | `range(start: -24h)` | `execution/telemetry_reader.py:262-268`, `execution/config.py:468` |
+| E9 | The KPI reads InfluxDB before the run record. It can replace a window value with the mean of the whole capture. | As stated | `o1/correlate.py:594-621` |
+| E10 | kepler site profile: set `agent_host`, and `energy_capture` to `rapl` | `agent_host: ""`, `energy_capture: none` | `deployment/site_profiles.yaml:100`, `validation/compatibility.yaml:276` |
+
+## 6. Rules
 
 A bug found outside the current task gets a row in section 2.
 It is fixed only in a planned round, on its own branch (TD14 in [design.md](1-overview/design.md)).
 
-## 6. References
+## 7. References
 
 - Split support plan: git history, commit `d5df1ec`.

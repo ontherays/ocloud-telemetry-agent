@@ -24,6 +24,10 @@ Settings, from the environment. The token is never in the code or in a log:
   MIRROR_DIR      default ./runs-mirror
   SHIP_INTERVAL   default 60
   RSYNC_RSH       optional, the ssh command with the key
+
+Tags of every point: run_id (the agent run ID), node, condition, and the ETHOS
+IDs ethos_run_id and job_id when the run's meta holds them. cores.csv is
+shipped only when meta.ship_cpu is true.
 """
 import csv
 import json
@@ -148,7 +152,8 @@ def is_stale(row):
     return str(row.get("idle_stale")).lower() in ("true", "1")
 
 
-#: (file, measurement, tag columns, field columns)
+#: (file, measurement, tag columns, field columns). threads, roles, cpufreq and
+#: redfish are never shipped (TD-C).
 TABLES = (
     ("power.csv", "ocloud_power", ("domain", "name", "socket"), ("watts", "joules")),
     ("cores.csv", "ocloud_cpu", ("cpu", "isolated"), ("ps_busy_pct", "idle_busy_pct")),
@@ -173,12 +178,15 @@ def read_json(path):
 
 def build_lines(run_dir, node):
     m = read_json(os.path.join(run_dir, "manifest.json")) or {}
+    meta = m.get("meta") if isinstance(m.get("meta"), dict) else {}
+    # ETHOS IDs (TD-B): a tag without a value is left out by line()
     base = {"run_id": m.get("run_id") or os.path.basename(run_dir), "node": node,
-            "condition": condition_of(m.get("label"))}
+            "condition": condition_of(m.get("label")),
+            "ethos_run_id": meta.get("run_id"), "job_id": meta.get("job_id")}
     out = []
     for name, measurement, tags, fields in TABLES:
         path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
+        if not os.path.exists(path) or (name == "cores.csv" and meta.get("ship_cpu") is not True):
             continue
         with open(path, newline="") as f:
             for row in csv.DictReader(f):

@@ -390,7 +390,6 @@ RUNS_DIR=~/old-runs bash scripts/analyze.sh
 | `roles incomplete` | No process matched. Check the stack argument or `GNB_ROLES`. |
 | `capture failed` without a reason | The script hides the agent error (TB23). Run the command of section 6. |
 | Two conditions give the same watts | The state did not change. Check it and capture again. |
-| `no gnb-config.yml` | The configuration file was not found. Set `GNB_CONFIG_PATH`. |
 
 A controlled ladder uses its own `once` process. The agent service on joule is separate: see [deploy-daemonset.md](deploy-daemonset.md).
 

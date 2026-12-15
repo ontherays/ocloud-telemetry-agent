@@ -166,7 +166,7 @@ ETHOS sends `label` and `meta` only (`RestAgentClient.start_capture` in `executi
 | ETHOS reads | Result with the new agent |
 |---|---|
 | `collectors` before the start, to find an active PMU collector | perf and uncore are absent when no run uses them. ETHOS then no longer refuses an OAI capture. |
-| `run_id`, `dir`, `gnb_config_archived` | Same |
+| `run_id`, `dir` | Same. `gnb_config_archived` is no longer in the answer (TD65). ETHOS then stores no value and gives no warning. |
 | The summary of the stop call | Same fields. `n_samples` is now the number of energy samples. |
 
 **One effect, accepted by Ravi on 2026-12-14:** an OCUDU capture from ETHOS has no perf data until ETHOS asks for a detailed ID. ETHOS then adds its warning that the PMU collectors are off. The manifest records which collectors ran.

@@ -57,12 +57,12 @@ class ShipperTest(unittest.TestCase):
         self.shipper = S.Shipper(S.Settings(self.env))
 
     def make_run(self, name="20260806T060640Z-D_iperf-x-0a0b0c", node="joule",
-                 label="D_iperf-x", closed=True, rows=None):
+                 label="D_iperf-x", closed=True, rows=None, meta=None):
         """A run in the mirror. rows: lines of each table, header included."""
         folder = os.path.join(self.mirror, node, name)
         os.makedirs(folder)
         with open(os.path.join(folder, "manifest.json"), "w") as f:
-            json.dump({"run_id": name, "label": label, "t0_epoch": T0}, f)
+            json.dump({"run_id": name, "label": label, "t0_epoch": T0, "meta": meta or {}}, f)
         for table in os.listdir(TABLES):
             with open(os.path.join(TABLES, table)) as src, \
                     open(os.path.join(folder, table), "w") as dst:
@@ -95,6 +95,38 @@ class ShipperTest(unittest.TestCase):
         sent = self.influx.requests
         self.ship()
         self.assertEqual(self.influx.requests, sent)
+
+    def series_of(self, measurement):
+        return [k[0] for k in self.influx.points if k[0].startswith(measurement + ",")]
+
+    def test_ethos_ids_are_tags_only_when_the_meta_holds_them(self):
+        self.make_run(meta={"run_id": "20261214T0635Z-ocudu-mono_x_kepler-DL100M-168",
+                            "job_id": "j-20261214T063337Z", "condition": "D_iperf"})
+        self.make_run(name="20260806T070000Z-A_no_gnb-y-0d0e0f", label="A_no_gnb-y")
+        self.ship()
+        tagged = [s for s in self.series_of("ocloud_power") if ",job_id=" in s]
+        self.assertTrue(tagged)
+        self.assertTrue(all(",ethos_run_id=20261214T0635Z-ocudu-mono_x_kepler-DL100M-168" in s
+                            and ",job_id=j-20261214T063337Z" in s and "0a0b0c" in s
+                            for s in tagged))
+        untagged = [s for s in self.series_of("ocloud_power") if "0d0e0f" in s]
+        self.assertTrue(untagged)
+        self.assertFalse(any("ethos_run_id=" in s or "job_id=" in s for s in untagged))
+
+    def test_cpu_rows_only_with_ship_cpu_and_never_threads(self):
+        self.make_run()
+        self.make_run(name="20260806T070000Z-D_iperf-y-0d0e0f", meta={"ship_cpu": True})
+        self.make_run(name="20260806T080000Z-D_iperf-z-1a1b1c", meta={"ship_cpu": "true"})
+        self.ship()
+        cpu = self.series_of("ocloud_cpu")
+        self.assertTrue(cpu)
+        self.assertTrue(all("0d0e0f" in s for s in cpu))
+        for measurement in ("ocloud_power", "ocloud_thermal", "ocloud_perf", "ocloud_freq",
+                            "ocloud_cstate", "ocloud_membw"):
+            self.assertTrue(any("1a1b1c" in s for s in self.series_of(measurement)), measurement)
+        names = {k[0].split(",")[0] for k in self.influx.points}
+        self.assertFalse(names & {"ocloud_threads", "ocloud_roles", "ocloud_cpufreq",
+                                  "ocloud_redfish"})
 
     def test_open_run_waits_and_is_then_complete(self):
         folder = self.make_run(closed=False, rows=2)

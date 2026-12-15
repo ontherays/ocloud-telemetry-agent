@@ -35,7 +35,7 @@ GALILEO=192.168.8.35; JOULE=192.168.206.82; KEPLER=192.168.206.238   # lab addre
 | User 0 | Only root can read `energy_uj` |
 | Capabilities: only `PERFMON` | perf with `perf_event_paranoid` 2. `/proc` needs no capability (tested on the KVM, 2026-12-14). |
 | Host `/sys` at `/host/sys`, read-only | A container runtime can hide the powercap folder of the pod's own `/sys` (assumed) |
-| `/mnt/debugging-logs` read-only, `runs` in it read-write | gNB configuration and run files. Kubernetes makes `runs` if it is missing. |
+| `/mnt/debugging-logs/runs`, read-write | Run files. Kubernetes makes the folder if it is missing. The agent reads no other file of `/mnt/debugging-logs` (TD65). |
 | `/var/run/ptp4l-ptp-fh`, only this socket | Health check of PTP |
 | `/run/ocloud-telemetry`, same path in the pod and on the host, read-write | Client socket of `pmc`: `ptp4l` sends its answer there (TB45). Kubernetes makes the folder if it is missing. |
 | No service account token | The agent does not use the Kubernetes API |
@@ -86,7 +86,7 @@ The pod has no right to pass file permissions, so root must own these paths or t
 **joule**
 
 ```bash
-stat -c '%U %a %n' /mnt/debugging-logs /mnt/debugging-logs/runs /mnt/debugging-logs/gnb-config.yml
+stat -c '%U %a %n' /mnt/debugging-logs /mnt/debugging-logs/runs
 # root 755 /mnt/debugging-logs/runs (runs: owner root, or mode 777)
 ls -l /var/run/ptp4l-ptp-fh
 # srw-rw---- ... /var/run/ptp4l-ptp-fh (a socket: without it, the pod does not start)
@@ -313,7 +313,9 @@ The run has the neutral label `kepler-smoke` (accepted by Ravi). The agent check
 
 ## 5. Update to a new image
 
-A trial on port 5011 is not necessary. The update ends an active run and clears the 6 h in memory, so do not start it during a test run.
+A trial on port 5011 is not necessary. The update ends an active run on joule and kepler, and clears the 6 h in memory. Do not start it during a test run.
+
+The image of branch `ethos-ids-and-config-archive-removal` also removes `GNB_CONFIG_PATH` from the ConfigMap and the read-only mount of `/mnt/debugging-logs` from the DaemonSet (TD65). `kubectl apply` makes both changes.
 
 Compression is off on both nodes at the start (TD61). Before you set `RUNS_COMPRESS_AFTER_DAYS=30`, do the check of the mirror in [tracker.md](../tracker.md), section 3. One minute after the next start, the agent then compresses every closed run that ended more than 30 days ago. The shipper does not copy archives. The rules are in [run-a-measurement.md](run-a-measurement.md), section 11.
 
@@ -324,8 +326,9 @@ Compression is off on both nodes at the start (TD61). Before you set `RUNS_COMPR
    **KVM**
 
    ```bash
-   curl -s -m 10 http://$JOULE:5010/experiment/status | head -c 40
-   # {"active": false, ...
+   curl -s -m 5 http://127.0.0.1:8081/lock   # ETHOS job lock. Expected: {"held": false, ...}. If true, wait until the job ends.
+   for h in $JOULE $KEPLER; do curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$h:5010/experiment/status | head -c 40; echo; done
+   # {"active": false, ...   (two lines, joule then kepler)
    kubectl -n ocloud-telemetry get ds/ocloud-telemetry-agent cm/ocloud-telemetry-nodes -o yaml > ~/agent-before-update.yaml; grep 'image: ' ~/agent-before-update.yaml
    # image: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:OLD_COMMIT
    kubectl apply -f ~/agent-base.yaml && kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
@@ -333,15 +336,16 @@ Compression is off on both nodes at the start (TD61). Before you set `RUNS_COMPR
    # daemon set "ocloud-telemetry-agent" successfully rolled out
    ```
 
-3. Check the version, and after two minutes the retention.
+3. Check the version on both nodes, and after two minutes the retention.
 
    **KVM**
 
    ```bash
-   curl -s -m 5 http://$JOULE:5010/healthz
+   for h in $JOULE $KEPLER; do curl -s -m 5 http://$h:5010/healthz; echo; done
    # {"ok": true, ..., "version": "NEW_COMMIT", "node": "joule", ...}
-   curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$JOULE:5010/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["run_retention"])'
-   # {'enabled': True, 'max_mb': 2048.0, 'compress_after_days': 0.0, 'actions': [], 'last_pass_utc': 'TIME', ...}
+   # {"ok": true, ..., "version": "NEW_COMMIT", "node": "kepler", ...}
+   for h in $JOULE $KEPLER; do curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$h:5010/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["run_retention"])'; done
+   # {'enabled': True, 'max_mb': 2048.0, 'compress_after_days': 0.0, 'actions': [], 'last_pass_utc': 'TIME', ...}   (two lines)
    ```
 
 **Rollback.** Set the old image tag:
@@ -389,7 +393,6 @@ Order of the sources: process environment, then the file `NODE_CONFIG_DIR/NODE_N
 | `MIN_SAMPLES` | 3 | Minimum samples of a complete run |
 | `RUNS_MAX_MB` | 2048 | Size limit of the run folder in MB. 0 turns it off. |
 | `RUNS_COMPRESS_AFTER_DAYS` | 30. The ConfigMap sets 0. | Days from the end of a run to its compression. 0 turns it off. |
-| `GNB_CONFIG_PATH` | `/mnt/debugging-logs/gnb-config.yml` | Configuration file to archive |
 | `ENABLE_PERF`, `ENABLE_UNCORE` | false | `serve`: a run can ask for them. `once`: they run. |
 | `PERF_WINDOW`, `UNCORE_WINDOW` | 1 | Seconds for each PMU window |
 | `UNCORE_PROBE` | false | UPI and AVX-512 counters |
@@ -416,7 +419,6 @@ Order of the sources: process environment, then the file `NODE_CONFIG_DIR/NODE_N
 | `failed to fetch oauth token: 401 UNAUTHORIZED` when the node pulls the image | The password in `regcred` is wrong or out of date. Delete this secret in `ocloud-telemetry` only, and make it again as in section 2, step 3. Then delete the pod. |
 | Port 5011 or 5010 does not answer from the KVM | A firewall of the platform can be the cause (assumed). Run the same `curl` on joule with `localhost`. |
 | `no answer from ptp4l` in `/health` | The PTP offset is unknown. If `ptp4l` started again, start the pod again: see section 8. |
-| `gnb_config_archived` is `false` in the answer of a start | The gNB configuration is missing, or the pod cannot read it. The run continues. |
 
 **KVM**
 

@@ -1,11 +1,9 @@
 """Run lifecycle and the immutable manifest.
 
-The manifest exists because of a specific failure: two OCUDU deployments on
-joule showed +20.83 W and +10.71 W over the same idle baseline, and the cause
-was unrecoverable because the rendered gnb-config.yml was not captured with the
-measurement. Every run therefore archives:
+The manifest records the state of the node for each run. The configuration of
+the gNB is recorded by the orchestrator that deployed it (ETHOS: config_ref and
+config_hash of its run). Every run archives:
 
-  * the rendered gnb-config.yml the gNB actually ran
   * kernel cmdline, topology, isolated set, idle states, cpufreq driver
   * phc2sys/ptp4l argv  (the -O value silently sets the clock epoch and has
     already changed once mid-project)
@@ -15,7 +13,6 @@ Correlation uses monotonic offset from t0, never wall clock.
 """
 import json
 import os
-import shutil
 import time
 import uuid
 
@@ -39,16 +36,6 @@ class Run:
 
     def path(self, name):
         return os.path.join(self.dir, name)
-
-    def archive(self, src, name=None):
-        if not src or not os.path.exists(src):
-            return None
-        dst = self.path(name or os.path.basename(src))
-        try:
-            shutil.copy2(src, dst)
-            return dst
-        except OSError:
-            return None
 
     def write_manifest(self, static, extra=None):
         m = {

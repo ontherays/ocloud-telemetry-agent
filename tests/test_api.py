@@ -103,7 +103,11 @@ class RoutesTest(ApiCase):
         status, b = self.call("POST", "/experiment/start",
                               {"label": "A_no_gnb-r1", "meta": meta})
         self.assertEqual(status, 201, b)
-        self.assertEqual(set(b) >= {"run_id", "dir", "gnb_config_archived"}, True)
+        self.assertEqual(set(b), {"run_id", "dir", "measurements"})
+        with open(os.path.join(b["dir"], "manifest.json")) as f:
+            manifest = json.load(f)
+        self.assertEqual(manifest["meta"], meta)
+        self.assertFalse(any("gnb_config" in k for k in manifest))
         self.assertEqual(self.call("POST", "/experiment/start", {"label": "x"})[0], 409)
         s = self.call("GET", "/experiment/status")[1]
         self.assertTrue(s["active"])
