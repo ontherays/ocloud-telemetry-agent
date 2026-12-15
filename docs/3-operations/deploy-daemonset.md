@@ -237,7 +237,7 @@ If `energy.package` is `False`, stop: remove the label as in section 3, and repo
 | Settings | `kepler.env` in `deploy/base/nodes.yaml`: VF 2 of `enp202s0f1`, PTP domain 24, health on, token required, no gNB configuration archive |
 | Run folder | `/mnt/debugging-logs/runs` does not exist (Ravi, 2026-12-15). The kubelet makes it at the first start (`DirectoryOrCreate`), mode 755. The owner is the kubelet user, root (assumed). |
 | Access to the run files | The agent runs as root and writes folders with mode 755 and files with mode 644, so a later shipper can read them over SSH |
-| Shipper | joule only. galileo's key is not accepted on kepler (Ravi, 2026-12-15). |
+| Shipper | Source kepler on galileo since 2026-12-15 (Ravi): see [influx-shipper.md](influx-shipper.md), section 4.10 |
 | Result of step 4.3 (Ravi, 2026-12-15) | Pod Running. Log: `version b97eceb, node kepler, sampling: rapl, threads`. CPU affinity `[0, 1, 4, 8, 12]`: no isolated DU CPU. CPU 1 is on socket 1, the DU socket, as on joule. |
 | Smoke test from the KVM (2026-12-15) | Passed: see section 4.5 |
 

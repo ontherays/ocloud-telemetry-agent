@@ -255,7 +255,7 @@ The IDs in the example come from an ETHOS run record of 2026-12-14.
 | `job_id` | No | Stored in the manifest. Becomes the InfluxDB tag `job_id`. |
 | `session_run_id` | No | The session run of a held gNB. `null` otherwise. |
 | `nf_deployment_id` | No | `null` when ETHOS did not deploy through O2dms (TD9) |
-| `ship_cpu` | No | `true` ships `cpu.core_busy` rows to InfluxDB (TD64). Default: not shipped. |
+| `ship_cpu` | No | `true` ships `cpu.core_busy` rows to InfluxDB (TD64). The default is off. Only a run that Ravi chooses to observe sets it, for example `"meta": {"ship_cpu": true}` in the start body. ETHOS sends `false` or leaves it out. |
 
 | Rule | Text |
 |---|---|

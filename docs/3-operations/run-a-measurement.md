@@ -274,6 +274,25 @@ The summary goes to stdout as JSON. The log goes to stderr.
 
 With the REST API: see [agent-rest-api.md](../2-interfaces/agent-rest-api.md).
 
+### 6.1 CPU rows in InfluxDB
+
+The shipper sends the CPU rows (`cores.csv`, measurement `ocloud_cpu`) only for a run with `"ship_cpu": true` in `meta`. The default is off. Turn it on only for a run that you choose to observe. `cores.csv` stays in the run folder in every case.
+
+**joule**
+
+```bash
+# run from: ~/ocloud-telemetry-agent
+sudo -E python3 -m agent.once --label D_iperf-ocudu-cpu --window 30 --meta '{"ship_cpu": true}' --require-complete   # Expected: { ... "run_id": "RUN_ID" ... }
+```
+
+**KVM**
+
+```bash
+curl -s -m 10 -X POST -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" -d '{"label": "D_iperf-ocudu-cpu", "meta": {"ship_cpu": true}}' http://"${KEPLER:?run the variables block first}":5010/experiment/start | head -c 80   # Expected: {"run_id": "2026...-D_iperf-ocudu-cpu-...", ...
+```
+
+Only the JSON value `true` turns it on. The text `"true"` does not (`influxDB/influx_ship.py:189`).
+
 ## 7. Automatic detection
 
 **joule**

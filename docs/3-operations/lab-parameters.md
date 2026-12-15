@@ -11,7 +11,7 @@ Other documents use the names in this table. The guides with host steps copy the
 |---|---|---|---|
 | joule | 192.168.206.82 (user `sysadmin`) | StarlingX worker, gNB node, runs the agent as a DaemonSet | older shipper, `influxDB/influx.py:24` in commit `74dd246` |
 | kepler | 192.168.206.238 (user `sysadmin`) | StarlingX worker, gNB node where the UE attaches. Shares RU-B with the DGX Spark. Runs the agent as a DaemonSet since 2026-12-15. | node InternalIP, ETHOS `deployment/site_profiles.yaml:97` (2026-10-23) |
-| galileo | 192.168.8.35 | Runs the InfluxDB shipper. Reaches joule and InfluxDB. | older shipper guide |
+| galileo | 192.168.8.35 | Runs the InfluxDB shipper. Reaches joule, kepler and InfluxDB. | older shipper guide |
 | Active StarlingX controller | 10.10.10.2 (user `sysadmin`). controller-1 held it on 2026-12-14. | The KVM has no route to this network | Ravi, 2026-12-14 |
 | SMO host (InfluxDB) | 192.168.8.69 | Runs InfluxDB | older shipper, `influxDB/influx.py:20` in commit `74dd246` |
 | Host that reaches the BMC | 192.168.8.78 | Runs `tools/redfish_probe.py` | older manifest, commit `fb6f44c` |
@@ -93,7 +93,11 @@ The kepler values without "unknown" come from Ravi (2026-12-14 and 2026-12-15), 
 | galileo | Shipper folder in the unit file | `/root/ocloud-influx-shipper/` |
 | galileo | Mirror of the older version, one folder for each run (2544 folders, Ravi, 2026-12-15) | `/root/ocloud-influx-shipper/runs-mirror/<run_id>/` |
 | galileo | Mirrors of the shipper in use since 2026-12-15 (`MIRROR_DIR`) | `/root/ocloud-influx-shipper/mirrors/<node>/`, with `mirrors/joule` a link to `../runs-mirror` |
-| galileo | SSH key for joule | `/root/.ssh/joule_key` |
+| galileo | Shipper sources (`SHIP_SOURCES`), since 2026-12-15 (Ravi) | `joule=sysadmin@192.168.206.82:/mnt/debugging-logs/runs/` and `kepler=sysadmin@192.168.206.238:/mnt/debugging-logs/runs/` |
+| galileo | SSH key of the shipper for joule and kepler. The file name says joule. | `/root/.ssh/joule_key` |
+| kepler | Run folders | `/mnt/debugging-logs/runs/<run_id>/` |
+| kepler | Backup of `authorized_keys` of `sysadmin` before the shipper key | `~/.ssh/authorized_keys.bak-20261215` |
+| galileo | Backup of the settings before kepler | `/etc/ocloud-shipper.env.bak-20261215-kepler` |
 
 ## 6. References
 

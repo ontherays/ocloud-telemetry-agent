@@ -1,7 +1,7 @@
 # InfluxDB shipper
 
 **Purpose:** install and operate the shipper on galileo that copies run files to InfluxDB.
-**Status:** 2026-12-15. galileo runs this version, `f345716`, since 2026-12-15, with source joule (Ravi, section 4.9). The tests ran on the KVM, with a stand-in for InfluxDB. Each block names its host. Every command has its expected output in a comment.
+**Status:** 2026-12-15. galileo runs this version, `f345716`, since 2026-12-15, with the sources joule and kepler (Ravi, sections 4.9 and 4.10). The tests ran on the KVM, with a stand-in for InfluxDB. Each block names its host. Every command has its expected output in a comment.
 
 The shipper stays the path to the analysis store for full run detail (TD12). ETHOS run fields come only from `/window`, never from InfluxDB.
 
@@ -42,7 +42,7 @@ The bucket is `infra-telemetry`. Older documents named `ocloud-metrics`, which w
 | Runs of the older shipper | Their mark holds only a time. Their points have a resolution of 1 s. The shipper leaves them out, because a second shipment would double them (`influxDB/influx_ship.py:204-214`). |
 | Several nodes | Each node has its own mirror folder and its tag `node`. A failure of one node does not stop the others. |
 | ETHOS IDs | `meta.run_id` and `meta.job_id` of the manifest become the tags `ethos_run_id` and `job_id` (TD63). A run without them gets no such tag. |
-| Tables | `power.csv`, `thermal.csv` and the detailed tables when present. `cores.csv` only when `meta.ship_cpu` is true. Never `threads.csv`, `roles.csv`, `cpufreq.csv` or `redfish.csv` (TD64). |
+| Tables | `power.csv`, `thermal.csv` and the detailed tables when present. `cores.csv` only for a run with `meta.ship_cpu` set to `true`, which Ravi chooses for each run. The default is off: see [run-a-measurement.md](run-a-measurement.md), section 6.1. Never `threads.csv`, `roles.csv`, `cpufreq.csv` or `redfish.csv` (TD64). |
 | Files that are not pulled | `*.tar.gz`, `*.part` and `gnb-config.yml`. Older runs hold copies of `gnb-config.yml` that the SSH user cannot read (TB37). Any other rsync error stops the node, so no part of a run is shipped. |
 | Archives | If compression is on, the agent compresses a run 30 days after its end: see [run-a-measurement.md](run-a-measurement.md), section 11. |
 | Manual runs | `ship_influx.sh` starts the shipper with `systemd-run`, so systemd reads the settings file as for the service. Do not load the file with `set -a; . FILE`: bash runs an unquoted value such as `RSYNC_RSH=ssh -o ...` as a command. The launcher needs systemd 236 or later. |
@@ -216,16 +216,17 @@ journalctl -u ocloud-shipper -f   # Ctrl-C to end. Expected, within one minute: 
 
 ### 4.7 kepler
 
-kepler does not accept `/root/.ssh/joule_key` from galileo (Ravi, 2026-12-15). Do this step only after Ravi decides the key: see the tracker. `KEPLER_KEY` is the path of that key.
+**Done on 2026-12-15** by Ravi: result in section 4.10. One key serves both nodes. Its file name `/root/.ssh/joule_key` says joule, but it is the shipper key of galileo. `RSYNC_RSH` therefore does not change.
 
 **galileo**
 
 ```bash
-ssh -o BatchMode=yes -i "${KEPLER_KEY:?set the key path first}" sysadmin@"${KEPLER:?run the variables block first}" 'echo ok'   # key check. Expected: ok
-cp -p /etc/ocloud-shipper.env /root/ocloud-shipper-env-before-kepler   # backup, mode 600 is kept. Expected: no output
+ssh-copy-id -i /root/.ssh/joule_key.pub sysadmin@"${KEPLER:?run the variables block first}"   # key to kepler. Expected: Number of key(s) added: 1
+ssh -o BatchMode=yes -i /root/.ssh/joule_key sysadmin@"$KEPLER" 'echo ok'   # key check. Expected: ok
+cp -p /etc/ocloud-shipper.env /etc/ocloud-shipper.env.bak-20261215-kepler   # backup, mode 600 is kept. Expected: no output
 ```
 
-Then add `kepler=sysadmin@192.168.206.238:/mnt/debugging-logs/runs/` to the `SHIP_SOURCES` line. A second key also needs a change of `RSYNC_RSH`, because it names one key. Restart the service. kepler gets its own folder `mirrors/kepler`.
+Then add `kepler=sysadmin@192.168.206.238:/mnt/debugging-logs/runs/` to the `SHIP_SOURCES` line, and restart the service. kepler gets its own folder `mirrors/kepler`.
 
 ### 4.8 Rollback
 
@@ -256,6 +257,16 @@ The new files, the link and the quarantine folder stay. The older program reads 
 | Service log | `watch mode, every 60s, sources: joule` |
 | Live proof | Run `20261215T050117Z-tag-check-b19a75`, with `meta.run_id` `tagcheck-ethos-run-20261215` and `meta.job_id` `j-tagcheck-20261215`. In `infra-telemetry`: `ocloud_power` 152 values, `ocloud_thermal` 57 values, no `ocloud_cpu`. |
 | Rollback | The older program `influx-ship.py` stays on galileo, unused, with `/root/ocloud-shipper-backup.tgz` (section 4.8) |
+
+### 4.10 Result for kepler
+
+| Check (Ravi, 2026-12-15) | Result |
+|---|---|
+| Run folder on kepler | `/mnt/debugging-logs/runs`, the same `hostPath` as on joule. `sysadmin` can read it, and no file is unreadable. |
+| Key | `/root/.ssh/joule_key.pub` of galileo added to `authorized_keys` of `sysadmin` on kepler with `ssh-copy-id`. The file now has 2 lines, mode 600. Backup on kepler: `~/.ssh/authorized_keys.bak-20261215`. |
+| Settings | `SHIP_SOURCES="joule=sysadmin@192.168.206.82:/mnt/debugging-logs/runs/ kepler=sysadmin@192.168.206.238:/mnt/debugging-logs/runs/"`. Backup: `/etc/ocloud-shipper.env.bak-20261215-kepler`. |
+| Service log | `watch mode, every 60s, sources: joule, kepler`, then `shipped 20261215T032007Z-kepler-smoke-5ed4e2 from kepler (203 points) -> infra-telemetry` |
+| InfluxDB (`node=kepler`, 90 days) | `ocloud_power` 232 values, `ocloud_thermal` 87 values, no `ocloud_cpu`. The 232 power values are 116 points with 2 fields each. 116 power points and 87 thermal points give 203 points, as in the log. |
 
 ## 5. Operation
 

@@ -7,12 +7,12 @@ ETHOS used this service, and now uses the DaemonSet at the same address: see its
 
 ## 0. Variables
 
-Run this block first, in every new shell on the KVM. The value comes from [lab-parameters.md](lab-parameters.md).
+Run this block first, in every new shell on the KVM. The values come from [lab-parameters.md](lab-parameters.md).
 
 **KVM**
 
 ```bash
-JOULE=192.168.206.82   # lab address. Expected: no output
+GALILEO=192.168.8.35; JOULE=192.168.206.82; KEPLER=192.168.206.238   # lab addresses. Expected: no output
 ```
 
 ## 1. Service facts

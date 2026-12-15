@@ -13,8 +13,8 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | R1a | merged | `telemetry-contract-v1` | `fb6f44c` | Documents only: contract, condition vocabulary, live state |
 | R1b, branch 1 | merged, in use on joule | `window-query-and-catalog` | `74dd246` | RAPL thread, window query, catalog, measurements for each run, token check, DaemonSet. |
 | R1b, branch 2 | merged, replaced in use by `f345716` | `run-retention-and-shipper-fixes` | `b97eceb` | Run retention, shipper fixes, smaller agent fixes. Smoke test passed on 2026-12-14. |
-| kepler onboarding | merged, agent in use on kepler | `kepler-onboarding` | `f240bf7` | In use since 2026-12-15 03:18 UTC, image `b97eceb`. Smoke test passed: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 4.5. Shipper still joule only. |
-| ETHOS IDs and archive removal | merged, in use on joule, kepler and galileo | `ethos-ids-and-config-archive-removal` | `f345716` | Agent on both nodes and shipper on galileo since 2026-12-15 (Ravi). Live proof: tags `ethos_run_id` and `job_id` in InfluxDB, no `ocloud_cpu`. Shipper still joule only. |
+| kepler onboarding | merged, agent in use on kepler | `kepler-onboarding` | `f240bf7` | In use since 2026-12-15 03:18 UTC, image `b97eceb`. Smoke test passed: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 4.5. Shipper on kepler since 2026-12-15: [influx-shipper.md](3-operations/influx-shipper.md), section 4.10. |
+| ETHOS IDs and archive removal | merged, in use on joule, kepler and galileo | `ethos-ids-and-config-archive-removal` | `f345716` | Agent on both nodes and shipper on galileo since 2026-12-15 (Ravi). Live proof: tags `ethos_run_id` and `job_id` in InfluxDB, no `ocloud_cpu`. Shipper sources joule and kepler since 2026-12-15. |
 | ETHOS part | not started | - | - | Main session, in the ETHOS repository |
 | Console part | not started | - | - | Console session, in the console repository |
 | R2 | not started | - | - | Needs TD11 and the checks for StarlingX |
@@ -97,9 +97,8 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | Topic | Question | How to check |
 |---|---|---|
 | joule, galileo | Compression stays off (TD61) until the comparison of old and new runs is done. That comparison needs the August runs as folders, because `analyze.sh` reads folders only. The galileo mirror holds all 123 joule runs (Ravi, 2026-12-15). | After the comparison, set `RUNS_COMPRESS_AFTER_DAYS=30` in `deploy/base/nodes.yaml` |
-| joule | Comparison of old and new runs of the same condition | Compare the watts. Then do the cleanup of section 3.1. |
+| joule | Comparison of old and new runs of the same condition | Compare the watts. Then do the cleanup of section 3.2. |
 | joule | Do perf and uncore work in the pod? | One short detailed run without an OAI gNB |
-| kepler, decision | Key of the shipper for kepler. kepler does not accept galileo's `/root/.ssh/joule_key` (Ravi, 2026-12-15). The shipper stays joule only until Ravi decides. A new key is a host change on kepler. | Ravi decides. Then [influx-shipper.md](3-operations/influx-shipper.md), section 4.7 |
 | StarlingX | Version of `oran-o2` | Show the application on the active controller |
 | StarlingX | CPU assignment of joule and kepler | List the host CPUs and their functions on the active controller |
 | StarlingX | Which taints do the nodes have (a radio taint is planned)? | Describe the nodes |
@@ -114,7 +113,15 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | Repository | decide whether the sideloader comparison stays (bmwlab commit 8817b80 deletes it) | Ravi decides |
 | Repository | Does anything outside the repository use the old folder name `sripts`? | Search the clone on joule, the cron entries and the shipper folder on galileo |
 
-### 3.1 joule cleanup checklist
+### 3.1 Decisions closed on 2026-12-15
+
+| Topic | Decision of Ravi (2026-12-15) | Where it applies |
+|---|---|---|
+| Shipper key for kepler | galileo's key `/root/.ssh/joule_key` serves joule and kepler. The file name says joule, but it is the shipper key of galileo. Done: sources joule and kepler. | [influx-shipper.md](3-operations/influx-shipper.md), sections 4.7 and 4.10 |
+| Variables block | The 4 operations guides (`deploy-daemonset.md`, `host-service.md`, `influx-shipper.md`, `run-a-measurement.md`) start with one variables block with the real values of `lab-parameters.md`. The commands below it use only these variables, with no `<...>` placeholder. | The 4 guides, section 0. `host-service.md` now also holds `GALILEO` and `KEPLER`. |
+| `ship_cpu` | CPU rows go to InfluxDB only for a run that Ravi chooses to observe. The default is off. No script sets `meta.ship_cpu`. | [run-a-measurement.md](3-operations/run-a-measurement.md), section 6.1; [telemetry-contract.md](2-interfaces/telemetry-contract.md), section 6.3; TD64 |
+
+### 3.2 joule cleanup checklist
 
 Planned after about one week of runs and the comparison of old and new runs. Ravi runs it. Remove nothing without his OK. Do each verify step first.
 
