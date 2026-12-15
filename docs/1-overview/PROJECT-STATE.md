@@ -16,9 +16,10 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | `main`, `origin/main` | `f240bf7`, with all R1b work, the galileo update steps and the kepler onboarding | V |
 | `bmwlab/main` | `5cda82f`, the lab branch. It still removes the sideloader comparison. | V |
 | Branch `record-the-kepler-deployment` | From `main`. Documents only. Not merged. | V |
+| Branch `shipper-skip-unreadable-config` | From `record-the-kepler-deployment`. Shipper fix, launcher, guides with variables. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
-| Tests | `python3 -m tests.test_correctness` passes, and 103 unit tests pass, on Python 3.12 and 3.9. One of them needs rsync and is skipped in the 3.9 image. `tools/test_classify.sh`: 9 pass. | V |
+| Tests | `python3 -m tests.test_correctness` passes, and 105 unit tests pass on Python 3.12. In the Python 3.9 image, 103 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
 
 ## 3. Components
 
@@ -34,8 +35,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | `once` mode | In the code | gNB node | V |
 | Capture scripts | Monolithic conditions only | joule | V |
 | Run viewer (`toolview/`), pandas loader (`analysis/`) | In the code | any host with run files | V |
-| InfluxDB shipper `ocloud-shipper.service`, older version `/root/ocloud-influx-shipper/influx-ship.py`, source joule, mirror `runs-mirror` with 2544 run folders and 2544 marks | Running | galileo | L |
-| New shipper: closed runs only, exact times, joule and kepler | Built and tested on the KVM. Not installed. Update steps: link `mirrors/joule` to the existing mirror, nothing moved (option B, agreed 2026-12-15). | galileo (planned) | V |
+| InfluxDB shipper `ocloud-shipper.service`, older version `/root/ocloud-influx-shipper/influx-ship.py`, source joule, mirror `runs-mirror` with 2544 run folders and 2544 marks. Two update attempts on 2026-12-15 were rolled back (tracker, section 2.1). | Running | galileo | L |
+| New shipper: closed runs only, exact times, joule and kepler, `gnb-config.yml` not pulled, manual runs through `systemd-run` | Built and tested on the KVM. Installed on galileo beside the older program, unused. Reinstall steps: [influx-shipper.md](../3-operations/influx-shipper.md), section 4. | galileo (planned) | V |
 | Agent on kepler: DaemonSet `b97eceb`, port 5010, token required, health on | In use since 2026-12-15 03:18 UTC (Ravi). Smoke test passed. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
@@ -108,6 +109,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-15 | Shipper update steps for galileo rewritten: backup, required mark check (passed: 2544 marks, 0 runs without a mark), link to the existing mirror, rollback. Tracker: `regcred` closed, TB48, joule cleanup checklist. Two diagrams of Ravi added to architecture.md (machines and data paths, one test run). Next step: Ravi updates galileo. |
 | 2026-12-15 | kepler onboarding prepared: VF 2, PTP domain 24, health on, token required, no gNB configuration archive. The run folder is made when missing, which restarts the joule pod once at the apply. Same image `b97eceb`. Next step: Ravi merges and deploys from the KVM. |
 | 2026-12-15 | Agent `b97eceb` deployed on kepler (Ravi, 03:18 UTC). CPU affinity 0, 1, 4, 8, 12: TD7 check closed. Smoke test passed from the KVM. New open check: idle DRAM power of joule and kepler. Next step: the ETHOS part sets the kepler site profile. |
+| 2026-12-15 | Two galileo update attempts rolled back (Ravi): a pasted placeholder, then rsync code 23 on unreadable `gnb-config.yml` copies. Fixes: rsync leaves out `gnb-config.yml` (TB37), manual runs through `systemd-run`, guides with one variables block and no placeholders. Open check: the points of one re-shipped August run (264). Next step: Ravi reinstalls the shipper with section 4. |
 
 ## 9. References
 

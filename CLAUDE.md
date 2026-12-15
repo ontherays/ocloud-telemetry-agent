@@ -42,6 +42,7 @@ Read these files before any task: `docs/README.md`, `docs/1-overview/PROJECT-STA
 
 - Follow the rules in `docs/README.md`, section 2.
 - Write no throughput limits, maximum rates or link limits of the lab nodes.
+- A guide with host steps (`influx-shipper.md`, `deploy-daemonset.md`, `host-service.md`, `run-a-measurement.md`) starts with one variables block: `GALILEO`, `JOULE`, `KEPLER`, as in `lab-parameters.md`. Every command uses the variables. No `<...>` placeholder in a command block. Each block has its host as the title.
 - Take every fact from the code or the documents. Never invent a value.
 
 ## End of a task

@@ -1,9 +1,9 @@
 # Lab parameters
 
-**Purpose:** the only place for lab addresses, ports, node names and paths.
+**Purpose:** the source of the lab addresses, ports, node names and paths.
 **Status:** current on 2026-12-15, from the code and the older documents. Ravi read the kepler values and the service values on the hosts on 2026-12-14 and 2026-12-15. The other values were not checked on a host.
 
-Other documents use the names in this table, not the addresses. This file holds no secret.
+Other documents use the names in this table. The guides with host steps copy the addresses into one variables block at their start: `GALILEO`, `JOULE`, `KEPLER`. Change an address here and in those blocks. This file holds no secret.
 
 ## 1. Hosts
 

@@ -181,6 +181,24 @@ class ShipperTest(unittest.TestCase):
         self.assertTrue(os.path.exists(mark))
         self.ship(lambda: self.assertFalse(self.shipper.pull("kepler", "/no/such/folder/")))
 
+    @unittest.skipUnless(shutil.which("rsync"), "rsync is not installed")
+    @unittest.skipIf(os.geteuid() == 0, "root reads every file")
+    def test_unreadable_gnb_config_is_left_out_and_other_errors_block(self):
+        run = "20260827T125615Z-A-ocudu-no-gnb-0a0b0c"
+        source = os.path.join(self.root, "joule")
+        shutil.copytree(TABLES, os.path.join(source, run))
+        self.close_run(os.path.join(source, run))
+        secret = os.path.join(source, run, "gnb-config.yml")
+        open(secret, "w").close()
+        os.chmod(secret, 0)
+        self.assertIn("shipped %s from joule" % run, self.ship(self.shipper.cycle))
+        self.assertNotIn("gnb-config.yml", os.listdir(os.path.join(self.mirror, "joule", run)))
+        other = os.path.join(source, run, "threads.csv")
+        open(other, "w").close()
+        os.chmod(other, 0)
+        self.assertIn("joule: rsync failed", self.ship(lambda: self.shipper.pull(
+            "joule", source + "/")))
+
 
 class LineTest(unittest.TestCase):
     def test_time_of_a_row(self):
@@ -234,6 +252,17 @@ class SettingsTest(unittest.TestCase):
     def test_missing_token_is_named_without_a_value(self):
         with self.assertRaisesRegex(S.SettingsError, "INFLUX_TOKEN"):
             S.Settings({k: v for k, v in self.GOOD.items() if k != "INFLUX_TOKEN"})
+
+    def test_manual_runs_read_the_settings_like_the_service(self):
+        folder = os.path.join(ROOT, "influxDB")
+        with open(os.path.join(folder, "ship_influx.sh")) as f:
+            launcher = f.read()
+        with open(os.path.join(folder, "ocloud-shipper.service")) as f:
+            unit = dict(re.findall(r"^(\w+)=(.*)$", f.read(), re.M))
+        self.assertIsNone(re.search(r"^\s*(\.|source)\s", launcher, re.M))
+        self.assertIn("exec systemd-run ", launcher)
+        self.assertIn('ENV_FILE:-%s}' % unit["EnvironmentFile"], launcher)
+        self.assertIn('SHIPPER_DIR:-%s}' % unit["WorkingDirectory"], launcher)
 
     def test_one_file_name_and_no_address_in_the_code(self):
         folder = os.path.join(ROOT, "influxDB")

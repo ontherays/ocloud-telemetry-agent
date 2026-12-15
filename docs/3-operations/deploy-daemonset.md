@@ -3,9 +3,19 @@
 **Purpose:** install, check, roll back and configure the agent on joule and kepler (TD58).
 **Status:** in use on joule since 2026-12-14 11:58:43 UTC, version `b97eceb`, port 5010 (verified over REST). In use on kepler since 2026-12-15 03:18 UTC, same version (verified over REST). Ravi ran the steps. The lines after a command show the expected output, not a captured one.
 
-Addresses and names are in [lab-parameters.md](lab-parameters.md). The old agent is the rollback on joule: see [host-service.md](host-service.md).
+The old agent is the rollback on joule: see [host-service.md](host-service.md).
 
 Each command block starts with the host that runs it. All `kubectl` steps run on the KVM, because its context `ravi-context` reaches the StarlingX cluster. Nothing goes to a controller.
+
+## 0. Variables
+
+Run this block first, in every new shell on the KVM. The values come from [lab-parameters.md](lab-parameters.md).
+
+**KVM**
+
+```bash
+GALILEO=192.168.8.35; JOULE=192.168.206.82; KEPLER=192.168.206.238   # lab addresses. Expected: no output
+```
 
 ## 1. Content
 
@@ -42,9 +52,9 @@ Each command block starts with the host that runs it. All `kubectl` steps run on
 git status --short
 # (no output: the image then holds only committed code)
 TAG=$(git rev-parse --short HEAD); IMAGE=bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent; echo $TAG
-# <commit>
+# COMMIT
 docker build --build-arg VERSION=$TAG -t $IMAGE:$TAG .
-# ... naming to <image>:<commit>
+# ... naming to bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:COMMIT
 docker login bmw.ece.ntust.edu.tw
 # Login Succeeded (it can ask for the password first)
 ```
@@ -53,9 +63,9 @@ docker login bmw.ece.ntust.edu.tw
 
 ```bash
 docker push $IMAGE:$TAG
-# <commit>: digest: sha256:...
+# COMMIT: digest: sha256:...
 for v in trial base; do docker run --rm -v "$PWD/deploy":/d:ro registry.k8s.io/kustomize/kustomize:v5.4.3 build /d/$v | sed "s/IMAGE_TAG/$TAG/" > ~/agent-$v.yaml; done; grep image: ~/agent-*.yaml
-# two lines, both with the tag <commit>
+# two lines, both with the tag COMMIT
 kubectl config current-context
 # ravi-context
 ```
@@ -66,7 +76,7 @@ Make the token once. The command does not print it:
 
 ```bash
 (umask 077; openssl rand -hex 32 > ~/.ocloud-agent-token); wc -c ~/.ocloud-agent-token
-# 65 /home/<user>/.ocloud-agent-token
+# 65 /home/USER/.ocloud-agent-token
 ```
 
 ### Step 2: checks on the node
@@ -125,7 +135,7 @@ kubectl label node joule ocloud-telemetry=enabled
 kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
 # daemon set "ocloud-telemetry-agent" successfully rolled out
 kubectl -n ocloud-telemetry logs ds/ocloud-telemetry-agent
-# ... version <commit>, node joule, sampling: rapl, threads
+# ... version COMMIT, node joule, sampling: rapl, threads
 # ... serving on 0.0.0.0:5011
 kubectl -n ocloud-telemetry exec ds/ocloud-telemetry-agent -- python3 -c "import os; print(sorted(os.sched_getaffinity(0)))"
 # [0, 1, 4, 8, 12] on joule: platform CPUs, no isolated DU CPU
@@ -138,14 +148,14 @@ Check the API:
 **KVM**
 
 ```bash
-curl -s -m 5 http://<joule-address>:5011/healthz
-# {"ok": true, ..., "version": "<commit>", "node": "joule", ...}
-curl -s -m 5 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://<joule-address>:5011/catalog | python3 -c 'import json,sys; [print(m["id"], m["available"], m["reason"]) for m in json.load(sys.stdin)["measurements"]]'
+curl -s -m 5 http://$JOULE:5011/healthz
+# {"ok": true, ..., "version": "COMMIT", "node": "joule", ...}
+curl -s -m 5 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$JOULE:5011/catalog | python3 -c 'import json,sys; [print(m["id"], m["available"], m["reason"]) for m in json.load(sys.stdin)["measurements"]]'
 # energy.package True
 # energy.dram True
 # ...
-curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://<joule-address>:5011/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["ptp"])'
-# {..., 'master_offset_ns': <number>, ...}
+curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$JOULE:5011/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["ptp"])'
+# {..., 'master_offset_ns': N, ...}
 ```
 
 If `energy.package` is `False`, stop: remove the label as in section 3, and report the reason text. The trial does not touch the old agent.
@@ -159,7 +169,7 @@ If `energy.package` is `False`, stop: remove the label as in section 3, and repo
    **KVM**
 
    ```bash
-   curl -s -m 10 http://<joule-address>:5010/experiment/status | head -c 40
+   curl -s -m 10 http://$JOULE:5010/experiment/status | head -c 40
    # {"active":false, ...
    ```
 
@@ -183,8 +193,8 @@ If `energy.package` is `False`, stop: remove the label as in section 3, and repo
    # daemonset.apps/ocloud-telemetry-agent configured
    kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
    # daemon set "ocloud-telemetry-agent" successfully rolled out
-   curl -s -m 5 http://<joule-address>:5010/healthz
-   # {"ok": true, ..., "version": "<commit>", "node": "joule", ..., "auth_required": false}
+   curl -s -m 5 http://$JOULE:5010/healthz
+   # {"ok": true, ..., "version": "COMMIT", "node": "joule", ..., "auth_required": false}
    ```
 
 ## 3. Rollback on joule
@@ -214,8 +224,8 @@ If `energy.package` is `False`, stop: remove the label as in section 3, and repo
    **KVM**
 
    ```bash
-   curl -s -m 5 http://<joule-address>:5010/healthz
-   # {"ok":true,"ts":<unix s>}
+   curl -s -m 5 http://$JOULE:5010/healthz
+   # {"ok":true,"ts":UNIX_S}
    ```
 
 ## 4. kepler
@@ -240,11 +250,11 @@ If `energy.package` is `False`, stop: remove the label as in section 3, and repo
 ```bash
 curl -s -m 5 http://127.0.0.1:8081/lock   # ETHOS job lock. Expected: {"held": false, ...}. If true, wait until the job ends.
 cd ~/ocloud-telemetry-agent && git status --short && git branch --show-current   # clone on main after the merge. Expected: main
-docker run --rm -v "$PWD/deploy":/d:ro registry.k8s.io/kustomize/kustomize:v5.4.3 build /d/base | sed "s/IMAGE_TAG/b97eceb/" > ~/agent-base.yaml; grep 'image:' ~/agent-base.yaml   # render with the image in use. Expected: image: <image>:b97eceb
+docker run --rm -v "$PWD/deploy":/d:ro registry.k8s.io/kustomize/kustomize:v5.4.3 build /d/base | sed "s/IMAGE_TAG/b97eceb/" > ~/agent-base.yaml; grep 'image:' ~/agent-base.yaml   # render with the image in use. Expected: image: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:b97eceb
 kubectl config current-context   # cluster. Expected: ravi-context
-kubectl -n ocloud-telemetry get ds/ocloud-telemetry-agent cm/ocloud-telemetry-nodes -o yaml > ~/agent-before-kepler.yaml; grep 'image: ' ~/agent-before-kepler.yaml   # backup of the state in use. Expected: image: <image>:b97eceb
+kubectl -n ocloud-telemetry get ds/ocloud-telemetry-agent cm/ocloud-telemetry-nodes -o yaml > ~/agent-before-kepler.yaml; grep 'image: ' ~/agent-before-kepler.yaml   # backup of the state in use. Expected: image: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:b97eceb
 kubectl diff -f ~/agent-base.yaml   # preview, changes nothing. Expected: only the kepler.env lines and "type: DirectoryOrCreate"
-curl -s -m 10 http://<joule-address>:5010/experiment/status | head -c 40   # no run on joule. Expected: {"active": false, ...
+curl -s -m 10 http://$JOULE:5010/experiment/status | head -c 40   # no run on joule. Expected: {"active": false, ...
 ```
 
 ### 4.2 Apply and label
@@ -254,7 +264,7 @@ curl -s -m 10 http://<joule-address>:5010/experiment/status | head -c 40   # no 
 ```bash
 kubectl apply -f ~/agent-base.yaml   # new ConfigMap and DaemonSet. Expected: configmap/... configured, daemonset.apps/... configured
 kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s   # the joule pod starts again. Expected: daemon set "ocloud-telemetry-agent" successfully rolled out
-curl -s -m 5 http://<joule-address>:5010/healthz   # joule is back. Expected: {"ok": true, ..., "version": "b97eceb", "node": "joule", "uptime_s": <small>, ...}
+curl -s -m 5 http://$JOULE:5010/healthz   # joule is back. Expected: {"ok": true, ..., "version": "b97eceb", "node": "joule", "uptime_s": N, ...}
 kubectl label node kepler ocloud-telemetry=enabled   # start the kepler pod. Expected: node/kepler labeled
 kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s   # Expected: daemon set "ocloud-telemetry-agent" successfully rolled out
 kubectl -n ocloud-telemetry get pods -o wide   # Expected: two pods Running, one on joule and one on kepler
@@ -267,10 +277,10 @@ kubectl -n ocloud-telemetry get pods -o wide   # Expected: two pods Running, one
 **KVM**
 
 ```bash
-POD=$(kubectl -n ocloud-telemetry get pod -l app=ocloud-telemetry-agent --field-selector spec.nodeName=kepler -o name); echo $POD   # Expected: pod/ocloud-telemetry-agent-<id>
+POD=$(kubectl -n ocloud-telemetry get pod -l app=ocloud-telemetry-agent --field-selector spec.nodeName=kepler -o name); echo $POD   # Expected: pod/ocloud-telemetry-agent-ID
 kubectl -n ocloud-telemetry logs $POD   # start log. Expected: ... version b97eceb, node kepler, sampling: rapl, threads ... serving on 0.0.0.0:5010
 kubectl -n ocloud-telemetry exec $POD -- python3 -c "import os; print(sorted(os.sched_getaffinity(0)))"   # CPU affinity. Expected: platform CPUs only, none of 3, 5, ..., 31
-curl -s -m 5 http://<kepler-address>:5010/healthz   # REST API from the KVM. Expected: {"ok": true, ..., "version": "b97eceb", "node": "kepler", ..., "auth_required": true}
+curl -s -m 5 http://$KEPLER:5010/healthz   # REST API from the KVM. Expected: {"ok": true, ..., "version": "b97eceb", "node": "kepler", ..., "auth_required": true}
 ```
 
 Stop and do the rollback if the log contains `collector rapl SKIPPED`, or if the affinity holds an odd CPU from 3 to 31. If the last command gets no answer, report it and change nothing.
@@ -314,10 +324,10 @@ Compression is off on both nodes at the start (TD61). Before you set `RUNS_COMPR
    **KVM**
 
    ```bash
-   curl -s -m 10 http://<joule-address>:5010/experiment/status | head -c 40
+   curl -s -m 10 http://$JOULE:5010/experiment/status | head -c 40
    # {"active": false, ...
    kubectl -n ocloud-telemetry get ds/ocloud-telemetry-agent cm/ocloud-telemetry-nodes -o yaml > ~/agent-before-update.yaml; grep 'image: ' ~/agent-before-update.yaml
-   # image: <image>:<old commit>
+   # image: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:OLD_COMMIT
    kubectl apply -f ~/agent-base.yaml && kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
    # daemonset.apps/ocloud-telemetry-agent configured
    # daemon set "ocloud-telemetry-agent" successfully rolled out
@@ -328,10 +338,10 @@ Compression is off on both nodes at the start (TD61). Before you set `RUNS_COMPR
    **KVM**
 
    ```bash
-   curl -s -m 5 http://<joule-address>:5010/healthz
-   # {"ok": true, ..., "version": "<new commit>", "node": "joule", ...}
-   curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://<joule-address>:5010/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["run_retention"])'
-   # {'enabled': True, 'max_mb': 2048.0, 'compress_after_days': 0.0, 'actions': [], 'last_pass_utc': '<time>', ...}
+   curl -s -m 5 http://$JOULE:5010/healthz
+   # {"ok": true, ..., "version": "NEW_COMMIT", "node": "joule", ...}
+   curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$JOULE:5010/health | python3 -c 'import json,sys; print(json.load(sys.stdin)["run_retention"])'
+   # {'enabled': True, 'max_mb': 2048.0, 'compress_after_days': 0.0, 'actions': [], 'last_pass_utc': 'TIME', ...}
    ```
 
 **Rollback.** Set the old image tag:
@@ -339,7 +349,9 @@ Compression is off on both nodes at the start (TD61). Before you set `RUNS_COMPR
 **KVM**
 
 ```bash
-kubectl -n ocloud-telemetry set image ds/ocloud-telemetry-agent agent=bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:<old commit> && kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
+OLD_TAG=$(grep -o 'ocloud-telemetry-agent:[0-9a-f]*' ~/agent-before-update.yaml | head -1 | cut -d: -f2); echo $OLD_TAG
+# OLD_COMMIT, the tag saved in step 2
+kubectl -n ocloud-telemetry set image ds/ocloud-telemetry-agent agent=bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:"${OLD_TAG:?no saved tag}" && kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s
 # daemonset.apps/ocloud-telemetry-agent image updated
 # daemon set "ocloud-telemetry-agent" successfully rolled out
 ```
@@ -359,7 +371,7 @@ kubectl -n ocloud-telemetry rollout restart ds/ocloud-telemetry-agent
 
 A restart ends the active run and clears the 6 h in memory. Do not restart during a test run.
 
-Order of the sources: process environment, then the file `<NODE_CONFIG_DIR>/<NODE_NAME>.env`, then the default of the code.
+Order of the sources: process environment, then the file `NODE_CONFIG_DIR/NODE_NAME.env`, then the default of the code.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -410,7 +422,7 @@ Order of the sources: process environment, then the file `<NODE_CONFIG_DIR>/<NOD
 
 ```bash
 kubectl -n ocloud-telemetry delete pod -l app=ocloud-telemetry-agent
-# pod "ocloud-telemetry-agent-<id>" deleted
+# pod "ocloud-telemetry-agent-ID" deleted
 ```
 
 This command restarts the agent on every labelled node.

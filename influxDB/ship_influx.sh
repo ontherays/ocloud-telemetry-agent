@@ -1,6 +1,7 @@
 #!/bin/bash
-# One-command launcher for the InfluxDB shipper on galileo.
-# Loads the settings from /etc/ocloud-shipper.env.
+# Manual run of the InfluxDB shipper on galileo, as root.
+# systemd reads the settings file, as for the service: bash would run an
+# unquoted value such as RSYNC_RSH=ssh -o ... as a command. Needs systemd 236.
 #
 #   ./ship_influx.sh once              ship new runs, then exit
 #   ./ship_influx.sh local             ship from the mirror, without a pull
@@ -10,16 +11,13 @@
 
 set -u
 ENV_FILE="${ENV_FILE:-/etc/ocloud-shipper.env}"
-SHIPPER="${SHIPPER:-/root/ocloud-influx-shipper/influx_ship.py}"
+DIR="${SHIPPER_DIR:-/root/ocloud-influx-shipper}"
 
 if [ ! -f "$ENV_FILE" ]; then
     echo "ERROR: env file not found: $ENV_FILE (see docs/3-operations/influx-shipper.md)"
     exit 1
 fi
 
-set -a
-# shellcheck disable=SC1090
-. "$ENV_FILE"
-set +a
-
-exec python3 "$SHIPPER" "${@:-once}"
+exec systemd-run --wait --pipe --collect --quiet \
+    --property=EnvironmentFile="$ENV_FILE" --property=WorkingDirectory="$DIR" \
+    /usr/bin/python3 "$DIR/influx_ship.py" "${@:-once}"

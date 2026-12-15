@@ -39,9 +39,10 @@ The comparison with the sideloader is in the repository root: [ocloud-telemetry-
 1. Write ASD-STE100 plain English. Use short sentences and no em dashes.
 2. Put the purpose and the status at the top of each document.
 3. Write a fact in one place only. Link to it from other documents.
-4. Put lab addresses only in `lab-parameters.md`.
-5. Never write a secret. Use a placeholder such as `<influx-token>`.
+4. Put lab addresses in `lab-parameters.md`. A guide with host steps starts with one variables block that copies them, and its commands use the variables.
+5. Never write a secret. A command reads a secret from a file or a prompt, never from the guide.
 6. If a document and the code disagree, the code is right. Correct the document and add a tracker row.
 7. Write "unknown" for an unknown value, and add an open check to the tracker.
 8. Write a new decision in `design.md` with the next TD number.
 9. Do not change numbers, labels or claims in `4-reports`.
+10. A guide has no `<...>` placeholder in a command block. Each command block names its host in bold above it.

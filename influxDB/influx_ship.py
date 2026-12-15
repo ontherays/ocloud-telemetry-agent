@@ -238,7 +238,10 @@ class Shipper:
     def pull(self, node, source):
         target = os.path.join(self.s.mirror, node)
         os.makedirs(target, exist_ok=True)
-        cmd = ["rsync", "-a", "--timeout=30", "--exclude=*.tar.gz", "--exclude=*.part"]
+        # gnb-config.yml is never shipped, and older runs hold copies that the
+        # SSH user cannot read. Any other rsync error still blocks the node.
+        cmd = ["rsync", "-a", "--timeout=30", "--exclude=*.tar.gz", "--exclude=*.part",
+               "--exclude=gnb-config.yml"]
         if not os.environ.get("RSYNC_RSH"):
             # BatchMode: a missing key fails at once, without a password prompt
             cmd += ["-e", "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new"]

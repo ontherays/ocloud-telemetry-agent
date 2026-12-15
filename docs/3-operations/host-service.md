@@ -1,9 +1,19 @@
 # Agent as a host service on joule
 
 **Purpose:** read the state of the old agent service on joule, and keep it as the rollback.
-**Status:** disabled since 2026-12-14 and kept as the rollback. The DaemonSet replaced it (TD58). Section 1 holds the state that Ravi read on 2026-12-14, before the change. Each block holds one command. The lines after the command show the expected output.
+**Status:** disabled since 2026-12-14 and kept as the rollback. The DaemonSet replaced it (TD58). Section 1 holds the state that Ravi read on 2026-12-14, before the change. Each block names its host. Every command has its expected output in a comment.
 
-ETHOS used this service, and now uses the DaemonSet at the same address: see its decision D10 in `DESIGN_DECISIONS.md:160-168` (repository `ravi-ethos-rApp-doc`). Addresses and paths are in [lab-parameters.md](lab-parameters.md).
+ETHOS used this service, and now uses the DaemonSet at the same address: see its decision D10 in `DESIGN_DECISIONS.md:160-168` (repository `ravi-ethos-rApp-doc`).
+
+## 0. Variables
+
+Run this block first, in every new shell on the KVM. The value comes from [lab-parameters.md](lab-parameters.md).
+
+**KVM**
+
+```bash
+JOULE=192.168.206.82   # lab address. Expected: no output
+```
 
 ## 1. Service facts
 
@@ -35,41 +45,21 @@ The service runs on the host. It is not a pod.
 
 ## 2. Service state
 
-Run these commands on joule.
+**joule**
 
 ```bash
-systemctl status ocloud-telemetry-agent --no-pager
-# ocloud-telemetry-agent.service - O-Cloud Telemetry Agent (serve mode, REST on 5010)
-#      Active: inactive (dead) (active only after a rollback)
-```
-
-Read the code folder and the start setting. This command does not print the environment of the unit:
-
-```bash
-systemctl show ocloud-telemetry-agent -p FragmentPath -p WorkingDirectory -p UnitFileState
-# FragmentPath=<unit file>
-# WorkingDirectory=<code folder>
-# UnitFileState=<enabled or disabled>
-```
-
-```bash
-journalctl -u ocloud-telemetry-agent -n 20 --no-pager
-# ... collectors active: <names>
-# ... serving on 0.0.0.0:5010
+systemctl status ocloud-telemetry-agent --no-pager | head -3   # Expected: ... Active: inactive (dead). Active only after a rollback.
+systemctl show ocloud-telemetry-agent -p FragmentPath -p WorkingDirectory -p UnitFileState   # no environment of the unit. Expected: FragmentPath=/etc/systemd/system/ocloud-telemetry-agent.service, WorkingDirectory=/var/home/sysadmin/ocloud-telemetry-agent, UnitFileState=disabled
+journalctl -u ocloud-telemetry-agent -n 20 --no-pager   # Expected: ... collectors active: NAMES and ... serving on 0.0.0.0:5010
 ```
 
 ## 3. Agent state over REST
 
-Run these commands on joule, or on the ETHOS host with the address of joule in place of `localhost`.
+**KVM**
 
 ```bash
-curl -s -m 5 localhost:5010/healthz
-# {"ok":true,"ts":<time>}
-```
-
-```bash
-curl -s -m 5 localhost:5010/experiment/status
-# {"active":false,"collectors":[...],"skipped":{...},...}
+curl -s -m 5 http://$JOULE:5010/healthz   # Expected, old agent: {"ok":true,"ts":UNIX_S}
+curl -s -m 5 http://$JOULE:5010/experiment/status   # Expected: {"active":false,"collectors":[...],"skipped":{...},...}
 ```
 
 This agent has no version in `/healthz`, no `/catalog` and no `/window`. Port 5010 now belongs to the new agent: see [agent-rest-api.md](../2-interfaces/agent-rest-api.md). The commands above show the old agent only after a rollback.
