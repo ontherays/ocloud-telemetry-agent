@@ -281,7 +281,7 @@ flowchart LR
 1. Both agents cannot use port 5010 together. The old unit must stop first.
 2. "Disabled" matters: after a reboot, an enabled old unit takes the port again.
 3. The rollback needs the old code folder on joule. Nobody changes or deletes it.
-4. `AUTH_REQUIRED` is false on joule until ETHOS sends the token (TB43).
+4. `AUTH_REQUIRED` is false in the running ConfigMap of joule until Ravi applies [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 6.1 (TB43). `deploy/base/nodes.yaml` no longer sets it.
 5. ETHOS needs no change, because the address and the port stay the same.
 
 ### 11.1 Compatibility with the shipper

@@ -419,6 +419,42 @@ Order of the sources: process environment, then the file `NODE_CONFIG_DIR/NODE_N
 | `AUTH_REQUIRED` | true | Token check (TD57) |
 | `AUTH_TOKEN_FILE` | empty | File with the token |
 
+### 6.1 Token check on joule (TB43)
+
+From branch `contract-notes-and-joule-auth`, `joule.env` has no `AUTH_REQUIRED=false`, so the code default `true` applies (TD72). ETHOS sends the token to joule and kepler. The steps change only the ConfigMap and restart only the joule pod. The kepler pod keeps running. Run them on `main` after the merge, after the variables block of section 0.
+
+**KVM**
+
+```bash
+curl -s -m 5 http://127.0.0.1:8081/lock   # ETHOS job lock. Expected: {"held": false, ...}. If true, wait until the job ends.
+curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$JOULE:5010/experiment/status | head -c 40   # no active run on joule. Expected: {"active": false, ...
+cd ~/ocloud-telemetry-agent && git status --short && grep -c AUTH_REQUIRED deploy/base/nodes.yaml   # Expected: no changes, then 1 (the kepler line)
+kubectl -n ocloud-telemetry get cm/ocloud-telemetry-nodes -o yaml > ~/agent-nodes-before-tb43.yaml; grep AUTH_REQUIRED ~/agent-nodes-before-tb43.yaml   # backup. Expected: AUTH_REQUIRED=false and AUTH_REQUIRED=true
+docker run --rm -v "$PWD/deploy":/d:ro registry.k8s.io/kustomize/kustomize:v5.4.3 build /d/base | sed "s/IMAGE_TAG/f345716/" > ~/agent-base.yaml; grep -c 'AUTH_REQUIRED' ~/agent-base.yaml; grep 'image:' ~/agent-base.yaml   # Expected: 1, then image: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:f345716
+kubectl apply -f ~/agent-base.yaml   # Expected: namespace unchanged, configmap/ocloud-telemetry-nodes configured, daemonset.apps/ocloud-telemetry-agent unchanged
+POD=$(kubectl -n ocloud-telemetry get pod -l app=ocloud-telemetry-agent --field-selector spec.nodeName=joule -o name); echo $POD   # Expected: pod/ocloud-telemetry-agent-XXXXX (one name)
+kubectl -n ocloud-telemetry delete "${POD:?no joule pod found}" && kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s   # the DaemonSet makes a new joule pod. Expected: pod "..." deleted, then successfully rolled out
+```
+
+Checks:
+
+**KVM**
+
+```bash
+curl -s -m 5 http://$JOULE:5010/healthz   # Expected: {"ok": true, ..., "version": "f345716", "node": "joule", ..., "auth_required": true}
+curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://$JOULE:5010/catalog   # without the token. Expected: 401
+curl -s -m 5 -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$JOULE:5010/catalog   # with the token. Expected: 200
+curl -s -m 20 'http://127.0.0.1:8081/telemetry/catalog?config_id=ocudu-mono_swphy_pega_samsung_o5gs_joule' | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["server"], d["agent_reachable"], d.get("reason", ""))'   # ETHOS reaches joule with its token. Expected: joule True
+```
+
+**Rollback.** Apply the saved ConfigMap, then restart the joule pod with the same two `POD` commands:
+
+**KVM**
+
+```bash
+grep -v '^  resourceVersion:' ~/agent-nodes-before-tb43.yaml | kubectl apply -f -   # the saved version without its resource version. Expected: configmap/ocloud-telemetry-nodes configured
+```
+
 ## 7. Troubleshooting
 
 | Symptom | Cause and action |

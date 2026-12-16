@@ -1,7 +1,7 @@
 # Lab parameters
 
 **Purpose:** the source of the lab addresses, ports, node names and paths.
-**Status:** current on 2026-12-15, from the code and the older documents. Ravi read the kepler values and the service values on the hosts on 2026-12-14 and 2026-12-15. The other values were not checked on a host.
+**Status:** current on 2026-12-16, from the code and the older documents. Ravi read the kepler values and the service values on the hosts on 2026-12-14, 2026-12-15 and 2026-12-16. The other values were not checked on a host.
 
 Other documents use the names in this table. The guides with host steps copy the addresses into one variables block at their start: `GALILEO`, `JOULE`, `KEPLER`. Change an address here and in those blocks. This file holds no secret.
 
@@ -11,17 +11,19 @@ Other documents use the names in this table. The guides with host steps copy the
 |---|---|---|---|
 | joule | 192.168.206.82 (user `sysadmin`) | StarlingX worker, gNB node, runs the agent as a DaemonSet | older shipper, `influxDB/influx.py:24` in commit `74dd246` |
 | kepler | 192.168.206.238 (user `sysadmin`) | StarlingX worker, gNB node where the UE attaches. Shares RU-B with the DGX Spark. Runs the agent as a DaemonSet since 2026-12-15. | node InternalIP, ETHOS `deployment/site_profiles.yaml:97` (2026-10-23) |
-| galileo | 192.168.8.35 | Runs the InfluxDB shipper. Reaches joule, kepler and InfluxDB. | older shipper guide |
-| Active StarlingX controller | 10.10.10.2 (user `sysadmin`). controller-1 held it on 2026-12-14. | The KVM has no route to this network | Ravi, 2026-12-14 |
+| galileo | 192.168.8.35, and 192.168.206.200 on the cluster network (`stxbr2`) | Runs the InfluxDB shipper. Reaches joule, kepler (agents: HTTP 200) and InfluxDB. Python 3.9.25, NTP offset 0.1 ms. | older shipper guide; Ravi, 2026-12-16 |
+| Active StarlingX controller | 10.10.10.2 (user `sysadmin`). controller-1 held it on 2026-12-14. | StarlingX `SW_VERSION` 24.09, build 20250124T210100Z. No Prometheus and no operator installed. It reaches galileo through 10.10.10.1. The KVM has no route to this network. | Ravi, 2026-12-14 and 2026-12-16 |
 | SMO host (InfluxDB) | 192.168.8.69 | Runs InfluxDB | older shipper, `influxDB/influx.py:20` in commit `74dd246` |
 | Host that reaches the BMC | 192.168.8.78 | Runs `tools/redfish_probe.py` | older manifest, commit `fb6f44c` |
 | BMC in the probe example | 192.168.8.222 | Redfish | `tools/redfish_probe.py:7` |
 
 To copy a file from the KVM to the active controller, go through galileo. No step of this repository needs it:
 
+**KVM**
+
 ```bash
-scp -J root@192.168.8.35 <file> sysadmin@10.10.10.2:
-# <file>  100% ...
+GALILEO=192.168.8.35; CONTROLLER=10.10.10.2   # lab addresses. Expected: no output
+scp -J root@"$GALILEO" "${FILE:?set FILE to the path of the file first}" sysadmin@"$CONTROLLER":   # Expected: FILE_NAME  100% ...
 ```
 
 Other addresses of StarlingX, and those of FOCOM and the NFO belong to the `o2-focom-nfo` repository.

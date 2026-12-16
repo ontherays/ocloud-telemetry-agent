@@ -1,7 +1,7 @@
 # Plan
 
 **Purpose:** the rounds of work, with their goal, done criteria and dependencies.
-**Status:** current on 2026-12-14. R0 and R1a are merged. Branch 1 of R1b is built and waits for the deployment on joule. The live status of each round is in [tracker.md](../tracker.md), section 1.
+**Status:** current on 2026-12-16. R0, R1a, R1b and the kepler onboarding are merged and deployed. R6a comes before R2 (TD73). The live status of each round is in [tracker.md](../tracker.md), section 1.
 
 ## 1. Round overview
 
@@ -19,6 +19,8 @@ flowchart LR
   R4 --> R5["R5 ETHOS backend change to FOCOM"]
   CP --> R5
   R2 --> R6["R6 validation report"]
+  KO --> R6a["R6a PDU platform power"]
+  R6a --> R2
 ```
 
 ## 2. Rounds
@@ -35,6 +37,7 @@ flowchart LR
 | R3 | this repository | Build the `o2ims-perf` adapter. | `o2ims-perf-adapter` | R2, TD10 settled from the specification text |
 | R4 | `o2-focom-nfo` | Add the FOCOM performance client and its northbound route. Add a pointer line to this repository in its PROJECT-STATE. | `focom-performance-client` | R3 |
 | R5 | ETHOS | Change the telemetry backend from the agent REST API to the FOCOM report. The console and the plan block do not change. | `energy-fields-from-focom` | R4, ETHOS part |
+| R6a | this repository | Add server and RU power from the lab PDU through a collector on galileo, for EE at the CPU, server and site level (TD67 to TD74). The ETHOS and console rounds for these levels follow. Then R2 (TD73). | `contract-notes-and-joule-auth`, `pdu-collector` | kepler onboarding, the view-only PDU user of Ravi |
 | R6 | this repository | Write the validation report: RAPL against Redfish, and a Kepler comparison on the same nodes. | `energy-validation-report` | R2 |
 
 ## 3. Done criteria
@@ -51,6 +54,7 @@ flowchart LR
 | R3 | The conformance table in [standards.md](standards.md) is correct for the chosen version. A report for a window equals the Prometheus `increase()` for the same window. The four checks in section 7 are done. |
 | R4 | FOCOM returns a report for a window and a resource. Its failure cases are tested. |
 | R5 | An ETHOS run record holds the same fields as before, with the new backend value. The report ID in `o2_telemetry_ref` leads back to the report. |
+| R6a | `/window` of the collector gives the kepler server power near 238 W at idle. Its integrated energy agrees with the PDU Wh counter within 1 % over one day. No call other than a read call reaches the PDU. |
 | R6 | The report states the difference between RAPL and Redfish, and between the Kepler attribution and the socket attribution, for the same runs. |
 
 ## 4. Agent code work (R1b)

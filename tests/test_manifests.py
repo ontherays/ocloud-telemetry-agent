@@ -51,6 +51,12 @@ class KeplerEntryTest(unittest.TestCase):
         self.assertFalse(hasattr(c, "gnb_config_path"))
         self.assertEqual(c.runs_dir, "/mnt/debugging-logs/runs")
 
+    def test_token_required_on_both_nodes(self):
+        # TB43: ETHOS sends the token to joule and kepler, so neither node turns it off
+        for node in ("joule", "kepler"):
+            self.assertNotIn("AUTH_REQUIRED=false", node_file(node), node)
+            self.assertTrue(node_config(node).auth_required, node)
+
     def test_retention_as_joule(self):
         k, j = node_config("kepler"), node_config("joule")
         self.assertEqual((k.runs_max_mb, k.runs_compress_after_days), (2048.0, 0.0))

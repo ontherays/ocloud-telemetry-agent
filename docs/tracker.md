@@ -15,7 +15,8 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | R1b, branch 2 | merged, replaced in use by `f345716` | `run-retention-and-shipper-fixes` | `b97eceb` | Run retention, shipper fixes, smaller agent fixes. Smoke test passed on 2026-12-14. |
 | kepler onboarding | merged, agent in use on kepler | `kepler-onboarding` | `f240bf7` | In use since 2026-12-15 03:18 UTC, image `b97eceb`. Smoke test passed: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 4.5. Shipper on kepler since 2026-12-15: [influx-shipper.md](3-operations/influx-shipper.md), section 4.10. |
 | ETHOS IDs and archive removal | merged, in use on joule, kepler and galileo | `ethos-ids-and-config-archive-removal` | `f345716` | Agent on both nodes and shipper on galileo since 2026-12-15 (Ravi). Live proof: tags `ethos_run_id` and `job_id` in InfluxDB, no `ocloud_cpu`. Shipper sources joule and kepler since 2026-12-15. |
-| ETHOS part | not started | - | - | Main session, in the ETHOS repository |
+| R6a, branch 1 | built, not merged | `contract-notes-and-joule-auth` | - | Contract notes, token check on for joule, TD67 to TD74 |
+| ETHOS part | in progress | - | - | Main session, in the ETHOS repository. At `db599c5` ETHOS makes one capture for each run and reads `/window` (`execution/energy_capture.py`). |
 | Console part | not started | - | - | Console session, in the console repository |
 | R2 | not started | - | - | Needs TD11 and the checks for StarlingX |
 | R3 | not started | - | - | Needs TD10 |
@@ -73,7 +74,7 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | TB40 | R1a, 2026-12-14 | The agent that runs on joule has perf and uncore on (Ravi, 2026-12-14). Every capture now has the gap of TB1. ETHOS refuses an OAI capture with 409. | `agent/config.py:40-48`, `agent/main.py:92-107` | high | fixed | R1b | branch `window-query-and-catalog`: perf and uncore run only in a run that asks for them |
 | TB41 | R1a, 2026-12-14 | The R0 documents described the DaemonSet as the deployment in use on joule. The agent in use is a systemd service. | `docs/3-operations/deploy-daemonset.md`, `docs/1-overview/architecture.md` | medium | fixed | R1a | branch `telemetry-contract-v1` |
 | TB42 | R1a, 2026-12-14 | `run_campaign.sh` uses the label `B-gnb-idle` when it cannot read the UE count. A run with an attached UE can then look like a run without a UE. `C-iperf` also does not prove an attached UE. | `tools/run_campaign.sh:133-146` | medium | fixed | R1b | branch `run-retention-and-shipper-fixes`: an unknown UE count, or iperf without a UE, stops `run_campaign.sh`. |
-| TB43 | R1b, 2026-12-14 | Remove the switch `AUTH_REQUIRED` after ETHOS sends the token (TD57). | `agent/config.py`, `deploy/base/nodes.yaml` | medium | open | after the ETHOS part | - |
+| TB43 | R1b, 2026-12-14 | Remove the switch `AUTH_REQUIRED` after ETHOS sends the token (TD57). | `agent/config.py`, `deploy/base/nodes.yaml` | medium | in progress | R6a | Branch `contract-notes-and-joule-auth`: joule no longer turns the token check off (TD72). Ravi applies it with [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 6.1. The switch leaves the code one week after the apply. |
 | TB44 | R1b, 2026-12-14 | The agent runs perf as a test when it starts, before any request. It does this also when OAI uses the PMU. | `agent/collectors/perf.py:38-41`, `agent/collectors/uncore.py:143-151` | medium | fixed | R1b | branch `window-query-and-catalog`: no PMU access at the agent start |
 | TB45 | R1b, 2026-12-14 | PTP check in the pod: `ptp4l` sends its answer to the socket path of `pmc`. That path existed only in the pod, so the offset stayed unknown. | `deploy/base/daemonset.yaml`, `agent/collectors/health.py` | medium | fixed | R1b | branch `window-query-and-catalog`: host folder `/run/ocloud-telemetry` for the client socket. A restart of `ptp4l` still needs a pod restart: see [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 8 |
 | TB46 | sideloader comparison, row A3, 2026-12-14 | Redfish: if a BMC has only `PowerSubsystem`, `watts` is the number of power supplies. This is the same fault as TB3. | `ocloud-telemetry-agent-vs-sideloader.md:645`, `agent/collectors/redfish.py` | high | fixed | R1b | with TB3 |
@@ -160,6 +161,8 @@ The Main session builds these in the ETHOS repository (TD52). This repository do
 | E8 | The InfluxDB reader has a lookback of 24 h and no stop. Until E7, a query for an older run finds nothing. | `range(start: -24h)` | `execution/telemetry_reader.py:262-268`, `execution/config.py:468` |
 | E9 | The KPI reads InfluxDB before the run record. It can replace a window value with the mean of the whole capture. | As stated | `o1/correlate.py:594-621` |
 | E10 | kepler site profile: set `agent_host`, and `energy_capture` to `rapl` | `agent_host: ""`, `energy_capture: none` | `deployment/site_profiles.yaml:100`, `validation/compatibility.yaml:276` |
+| E11 | Store the server, RU and site power of each window from the PDU collector, with coverage, samples, source and reason. A missing value is null with a reason, never 0. | No platform power | R6a branch `pdu-collector` |
+| E12 | EE total and incremental at the server and site level. Site only when the run's server held that RU (`deployment/site_profiles.yaml`, RU gate `api/routers/servers.py:55`). The label for server minus RAPL is "rest of server (incl. power-supply loss)" (TD74). | CPU level only | [design.md](1-overview/design.md), TD74 |
 
 ## 6. Rules
 

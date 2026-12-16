@@ -160,7 +160,7 @@ Rules for the mapping:
 
 The label is `<condition ID>-<free text>`. The shipper takes the text before the first hyphen as the condition, after it maps the old names (`condition_of` in `influxDB/influx_ship.py`). A condition ID therefore never contains a hyphen.
 
-ETHOS sends the label `<condition ID>-<ETHOS run_id>` (`execution/capture_client.py:117`). The agent keeps the first 40 characters of the label in its run ID (`agent/core/run.py:134-137`). The folder name therefore does not hold the full ETHOS run ID. The full IDs are in `meta`, in `manifest.json` (TD66).
+ETHOS sends the label `<condition ID>-<ETHOS run_id>` (`execution/capture_client.py:117`). The agent keeps the first 40 characters of the label in its run ID (`agent/core/run.py:134-137`). The folder name therefore does not hold the full ETHOS run ID. The full IDs are in `meta`, in `manifest.json` (TD66). A reader takes the ETHOS run ID only from `meta.run_id`, never from the label or the folder name.
 
 ## 6. Agent API version 1
 
@@ -262,6 +262,7 @@ The IDs in the example come from an ETHOS run record of 2026-12-14.
 | Success | 201 with `run_id`, `dir` and `measurements`. The agent archives no gNB configuration (TD65). ETHOS records its own (`config_ref`, `config_hash`). |
 | Missing `measurements` | All available light IDs. No detailed ID. |
 | `energy.package` and `cpu.core_busy` | Always archived, because the completeness check needs them (`agent/core/run.py:68-118`) |
+| DRAM energy | Always archived, whatever the measurement list. `power.csv` is always written (`agent/core/archive.py:8`), and it holds a row for every RAPL domain, DRAM included. |
 | `meta` | The agent stores it without change in `manifest.json` |
 | 409, run active | Another archive is active. The agent has one archive at a time. |
 | 409, PMU in use | The request names a detailed ID and the stack uses the PMU. The agent finds the processes from its configuration, not from `config_id` (TD23). |
@@ -280,7 +281,7 @@ The IDs in the example come from an ETHOS run record of 2026-12-14.
 | Output | No party prints, logs or returns the token |
 | Change | Ravi creates and replaces the token on both hosts |
 
-The switch `AUTH_REQUIRED` is true by default. Ravi sets it to false on a node only until ETHOS sends the token (TD57, TB43). The transport is HTTP without TLS, so it is allowed only in the closed lab network.
+The switch `AUTH_REQUIRED` is true by default. ETHOS sends the token to joule and kepler. The repository turns it off on no node. joule keeps it off only until Ravi applies the new ConfigMap (TD72, TB43). The transport is HTTP without TLS, so it is allowed only in the closed lab network.
 
 ### 6.5 Time
 
@@ -295,7 +296,7 @@ The shipper on galileo copies closed runs to the bucket `infra-telemetry`: see [
 | Tag | Value |
 |---|---|
 | `run_id` | The agent run ID (TD63) |
-| `node`, `condition` | The node name, and the condition ID from the label |
+| `node`, `condition` | The node name, and the condition ID from the label. ETHOS runs its baseline window inside the `D_iperf` capture, so the baseline seconds also carry `condition=D_iperf`. Use the window times of the run record to tell them apart. |
 | `ethos_run_id`, `job_id` | `meta.run_id` and `meta.job_id`. A run without them has no such tag. |
 
 | Table | Shipped |

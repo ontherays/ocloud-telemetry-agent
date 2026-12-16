@@ -1,7 +1,7 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-15, after the rounds R0, R1a and R1b (merged). Agent `f345716` is in use on joule and kepler, and the new shipper on galileo (2026-12-15). Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-16, after the rounds R0, R1a and R1b (merged) and the phase A study of R2 and R6a. Agent `f345716` is in use on joule and kepler, and the new shipper on galileo (2026-12-15). Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
@@ -13,12 +13,12 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `9db614c`: code `f345716` (ETHOS IDs as InfluxDB tags, lighter shipper, no configuration archive, TD62 to TD66) and the rollout record | V |
-| `bmwlab/main` | `48ac2af`, the lab branch, with `main` merged | V |
-| Branch `record-kepler-shipping-and-decisions` | From `main`. Documents only. Not merged. | V |
+| `main`, `origin/main` | `29f1f70`: code `f345716` (ETHOS IDs as InfluxDB tags, lighter shipper, no configuration archive, TD62 to TD66), the rollout record and kepler as a shipper source | V |
+| `bmwlab/main` | `b551005`, the lab branch | V |
+| Branch `contract-notes-and-joule-auth` | From `main`. Contract notes, token check on for joule in `nodes.yaml`, TD67 to TD74. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
-| Tests | `python3 -m tests.test_correctness` passes, and 107 unit tests pass on Python 3.12. In the Python 3.9 image, 105 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
+| Tests | `python3 -m tests.test_correctness` passes, and 108 unit tests pass on Python 3.12. In the Python 3.9 image, 106 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
 
 ## 3. Components
 
@@ -28,7 +28,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Role model (`GNB_ROLES`) and role CPU per socket | In the code, tested with recorded process names | gNB node | V |
 | Role model on a deployed split gNB | Not run by 2026-09-04 | - | R |
 | Run folder, manifest, completeness check. No gNB configuration archive (TD65). ETHOS records its own configuration. | In the code | gNB node | V |
-| Agent: DaemonSet `f345716`, port 5010. RAPL loop, `/window`, `/catalog`, chosen measurements | In use since 2026-12-15 (Ravi), first version `b97eceb` since 2026-12-14. The token check is off until ETHOS sends the token (TB43). | joule | V |
+| Agent: DaemonSet `f345716`, port 5010. RAPL loop, `/window`, `/catalog`, chosen measurements | In use since 2026-12-15 (Ravi), first version `b97eceb` since 2026-12-14. The token check is off in the running ConfigMap. The repository turns it on (TB43, TD72); Ravi applies it. | joule | V |
 | Old agent service, code of commit `05da550` | Disabled. The folder and the unit file stay for the rollback. | joule | L |
 | Run folders | 123: 122 older ones and the smoke run of 2026-12-14 | joule | V |
 | `once` mode | In the code | gNB node | V |
@@ -93,6 +93,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | Retention of the InfluxDB buckets `infra-telemetry` and `ethos-results` | Ravi reads it in the InfluxDB UI |
 | Cause of the DRAM power difference between joule and kepler | tracker, section 3 |
 | O2ims specification version for the adapter | TD10 in [design.md](design.md) |
+| kepler second power cord, if any | Ravi checks. Until then kepler server power is PDU outlet 6 only. |
 
 ## 8. Change log
 
@@ -112,6 +113,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-15 | Read-only study of the ETHOS code (`1742dcc`). TD62 to TD66 agreed: one capture for each ETHOS run, tags `ethos_run_id` and `job_id`, CPU rows only on request, no configuration archive, no index file. Branch `ethos-ids-and-config-archive-removal`: agent, shipper, contract, tracker section 5 (ETHOS part requirements). Next step: Ravi merges, updates the image on joule and kepler, then reinstalls the shipper on galileo. |
 | 2026-12-15 | Rollout of `f345716` (Ravi): agent on joule and kepler, `/healthz` shows `f345716` on both. New shipper on galileo, source joule. Live proof run `20261215T050117Z-tag-check-b19a75`: `ocloud_power` 152 and `ocloud_thermal` 57 values with the ETHOS tags, no `ocloud_cpu`. Older program kept as the rollback. Next step: the ETHOS part (tracker, section 5) and the 264-point total. |
 | 2026-12-15 | kepler added to the shipper (Ravi): galileo's shipper key on kepler, `SHIP_SOURCES` with joule and kepler. The kepler smoke run shipped 203 points, as InfluxDB shows. Decisions of Ravi: one variables block in the 4 operations guides (`host-service.md` now has all three hosts), and `ship_cpu` off by default, on only for a chosen run. Next step: the ETHOS part and the 264-point total. |
+| 2026-12-16 | Phase A of R2 and R6a approved (Ravi). TD67 to TD74: Prometheus on the controllers, joule server power not metered until the cord move, PDU poll 5 s then 1 s, `regcred` kept, mirror kept, token check on joule now, R6a before R2, label "rest of server (incl. power-supply loss)". Branch `contract-notes-and-joule-auth`. Next step: Ravi merges and applies [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 6.1. |
 
 ## 9. References
 

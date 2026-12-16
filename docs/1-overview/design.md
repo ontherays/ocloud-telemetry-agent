@@ -28,7 +28,7 @@
 | TD8 | An `o2ims-perf` adapter is our own service on the O-Cloud side, beside StarlingX `oran-o2`. `oran-o2` is not modified. The adapter implements a subset of `O2ims_InfrastructurePerformance`: measurement definitions (from `pm-dictionary/`), virtual measurement jobs, and a report for a time window. Each report is a Prometheus `increase()` over the window, keyed by the O2ims `resourceId` of the host. | Agreed (direction) | 2026-12-14 | StarlingX 24.09 ships `oran-o2` 2.0.4, which has no performance API. A change to `oran-o2` is lost on upgrade. FOCOM is on the SMO side, so the specification does not place the service there. The pattern is the same as the `openshift-kni/oran-o2ims` proposal PR #5313 (virtual PM jobs over Prometheus or Thanos). | A patch of `oran-o2`; a performance service inside FOCOM; FM alarms only |
 | TD9 | Join key: the agent resolves the pods on its own node to the label `o2dms.nfDeploymentId`. Each role and socket row then carries the deployment ID. | Proposed | 2026-12-14 | The agent already knows the role and the socket. The label is already on the pods. | Not rejected yet: ETHOS passes the ID in the `meta` of `/experiment/start`; the NFO adds the pod `nodeName` to its status |
 | TD10 | The O2ims specification version for the adapter (v10 or v13). | Open | 2026-12-14 | The specification text must be read before R3. The older conformance statement of this repository cites v12 ([standards.md](standards.md), section 3). | - |
-| TD11 | The place where Prometheus runs. Proposal: the StarlingX controllers, with persistent storage. | Open | 2026-12-14 | - | - |
+| TD11 | The place where Prometheus runs. Proposal: the StarlingX controllers, with persistent storage. | Replaced by TD67 | 2026-12-14 | - | - |
 | TD12 | InfluxDB stays the analysis store for the full run detail. The shipper on galileo is kept and fixed, and gets kepler as a second source. R2 decides whether Prometheus feeds InfluxDB later. The run fields of ETHOS come only from `/window` (contract), never from InfluxDB. | Agreed | 2026-12-14 | Prometheus does not hold the detail of a run (threads, cores, C-states). ETHOS must have one source for its values. | Retire the shipper after the Prometheus path works (the proposal before) |
 | TD13 | Threshold alarms through StarlingX FM wait until the O2ims alarm feed is fixed. | Deferred | 2026-12-14 | The feed has been silent since 2026-11-12. | - |
 | TD14 | Tracking rule: a bug found outside the current task gets a tracker row. It is fixed only in a planned round, on its own branch. | Agreed | 2026-12-14 | It keeps each task small and each fix reviewable. | - |
@@ -111,7 +111,22 @@ Facts behind these rows: the read-only study of the ETHOS code at commit `1742dc
 | TD65 | The agent archives no gNB configuration. ETHOS records its rendered configuration itself (`config_ref`, `config_hash`). The shipper still leaves `gnb-config.yml` out, and `analysis/load.py` still reads it, for the old runs. | Agreed | 2026-12-15 | No reader needs the copy. ETHOS reads only the flag `gnb_config_archived`, and a missing flag gives no warning (`execution/capture_client.py:406-411`). | Keep the archive with an empty `GNB_CONFIG_PATH` on each node |
 | TD66 | No index file on the node. The manifest (`meta`) and the InfluxDB tags link an agent run to its ETHOS run. | Agreed | 2026-12-15 | The agent cuts the label to 40 characters in its run ID (`agent/core/run.py:134-137`), so the folder name cannot be the link. The manifest holds the full IDs. | An index file of agent and ETHOS IDs |
 
-## 7. References
+## 7. Decisions of 2026-12-16 (R2 and R6a, phase A)
+
+Facts behind these rows: the phase A study of 2026-12-16 and Ravi's checks of the same day. The study read public StarlingX, Raritan and Dell documents, and ETHOS at `db599c5`. R6a adds platform power from the lab PDU (power distribution unit) for three levels of energy efficiency (EE): CPU, server and site.
+
+| ID | Decision | Status | Date | Reason | Rejected alternatives |
+|---|---|---|---|---|---|
+| TD67 | Prometheus runs on the StarlingX controllers with a persistent volume of the storage class `general`. It scrapes the PDU collector on galileo at 192.168.206.200 later. | Agreed | 2026-12-16 | StarlingX 24.09 ships no Prometheus. The controllers reach galileo. TD5 and TD8 need Prometheus inside the O-Cloud. | Prometheus on galileo |
+| TD68 | joule has no server power value ("server power not metered yet") until Ravi moves its active power supply to PDU outlet 3. No iDRAC source now. The iDRAC stays a later, optional cross-check. | Agreed | 2026-12-16 | The active supply of joule is on an unmetered wall socket. No new user is made on the BMC of joule. | iDRAC power as a fallback now |
+| TD69 | The PDU collector polls every 5 s in the first week, then every 1 s. | Agreed | 2026-12-16 | The PDU is shared and CortexDC polls it too. The PDU measures each second, so 1 s is the useful limit. | 1 s from the start |
+| TD70 | The StarlingX application keeps the image on `bmw.ece.ntust.edu.tw` with the pull secret `regcred`. | Agreed | 2026-12-16 | It works now and needs no change on the controller. | The StarlingX local registry |
+| TD71 | The rsync mirror on galileo stays after the InfluxDB write of the shipper retires. | Agreed | 2026-12-16 | Node retention (TD61) removes old run folders. The mirror is their long-term copy. | Stop the shipper completely |
+| TD72 | TB43: the token check is on for joule through the node settings now. The switch `AUTH_REQUIRED` leaves the code one week later. | Agreed | 2026-12-16 | ETHOS sends the token to joule and kepler. | Both steps at once |
+| TD73 | Order of work: `contract-notes-and-joule-auth`, then `pdu-collector` (R6a). The R2 branches (`metrics-endpoint`, `starlingx-app-package`, `prometheus-in-ocloud`, `shipper-retirement`) come after the ETHOS and console rounds for R6a. | Agreed | 2026-12-16 | ETHOS and the console need the server and site levels first. | R2 before R6a |
+| TD74 | Label rule: the server power minus the RAPL power is "rest of server (incl. power-supply loss)". | Agreed | 2026-12-16 | The PDU measures AC power at the wall, so it includes the loss of the power supply. | "Server non-CPU" |
+
+## 8. References
 
 - O-RAN.WG6.TS.O2IMS-INTERFACE and the other specifications: [standards.md](standards.md).
 - Code: `agent/`, `scripts/`, `tools/`, `influxDB/`, `pm-dictionary/`, `o2/`.
