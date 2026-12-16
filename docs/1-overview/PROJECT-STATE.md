@@ -13,10 +13,11 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `f0e8e43`: code `f345716`, the contract notes, the token check on for joule and TD67 to TD74 | V |
-| `bmwlab/main` | `e16a7b8`, the lab branch, with `main` merged | V |
+| `main`, `origin/main` | `925302e`: agent code `f345716`, the contract notes, the token check on for joule, the PDU collector with certificate pinning, TD67 to TD80 | V |
+| `bmwlab/main` | `d72dbda`, the lab branch, with `main` merged | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
-| Branch `pdu-collector` | Rebased on `f0e8e43`. PDU collector for galileo with fake-PDU tests, certificate pinning, guide and API (TD75 to TD80). Not merged, not installed. | V |
+| Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
+| Branch `record-pdu-collector-install` | From `main`. Documents only: install results, guide fixes, setup map. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 135 unit tests pass on Python 3.12. In the Python 3.9 image, 133 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
@@ -39,7 +40,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Shipper `ocloud-shipper.service`, version `f345716`: closed runs only, exact times, tags `ethos_run_id` and `job_id`, CPU rows only with `meta.ship_cpu` (TD63, TD64), `gnb-config.yml` not pulled. Sources joule (mirror `runs-mirror` through the link `mirrors/joule`) and kepler (`mirrors/kepler`, since 2026-12-15). | Running since 2026-12-15. Live proof: tags in `infra-telemetry`, no `ocloud_cpu` ([influx-shipper.md](../3-operations/influx-shipper.md), section 4.9). | galileo | L |
 | Agent on kepler: DaemonSet `f345716`, port 5010, token required, health on | In use since 2026-12-15 (Ravi), first version `b97eceb` since 03:18 UTC. Smoke test passed. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
-| PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Built and tested with a fake PDU. Not installed (TD75 to TD80). | galileo (planned) | V |
+| PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Running since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s, PDU user `ravi` with role `view`, certificate pinned (TD75 to TD80) | galileo | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
 | Prometheus, `o2ims-perf` adapter, StarlingX application | Do not exist | - | V |
@@ -82,6 +83,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | Smoke test of the new agent on joule, 2026-12-14, no monolithic gNB process. 30 s window: package-0 64.26 W, package-1 66.45 W, coverage 1.0, clock offset -0.002 s. | `~/o2-evidence/2026-12-14-telemetry-r1b/smoke/` on the KVM |
 | Smoke test on kepler, 2026-12-15, no monolithic gNB process. 30 s run window: package-0 63.72 W, package-1 63.87 W, dram 2.60 W and 2.86 W, coverage 1.0. PTP offset -2 ns. | `~/o2-evidence/2026-12-15-telemetry-kepler/` on the KVM |
 | Idle DRAM power: joule 0.44 W and 0.70 W (2026-12-14), kepler 2.60 W and 2.84 W (2026-12-15), about 5 times higher. Package power is about 64 W per socket on both. Not explained yet. | tracker, section 3 |
+| PDU collector, first `/window` from the KVM, 2026-12-16, 70 s window, kepler idle: kepler 239.6 to 239.9 W (coverage 1.0), joule "server power not metered yet", RU-A 33.0 to 33.2 W, RU-B 29.4 to 29.9 W | Ravi; [pdu-collector.md](../3-operations/pdu-collector.md), section 1 |
 | In the same 30 s window, OCUDU runs had 6 samples and OAI runs had 29. | [osc-contribution.md](osc-contribution.md), section 10.6 |
 | Energy method of July and August 2026: the mean of the sample `watts`, not summed joules. TB1 does not change these values. | `scripts/analyze.sh:25-26`, and `parse_telemetry.py:286-308` of the analysis folder `telemetry-analysis` |
 | perf and uncore were on for OCUDU and off for OAI. The OCUDU means thus come from fewer samples. | `scripts/capture.sh:48-54` |
@@ -118,6 +120,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-16 | Phase A of R2 and R6a approved (Ravi). TD67 to TD74: Prometheus on the controllers, joule server power not metered until the cord move, PDU poll 5 s then 1 s, `regcred` kept, mirror kept, token check on joule now, R6a before R2, label "rest of server (incl. power-supply loss)". Branch `contract-notes-and-joule-auth`. Next step: Ravi merges and applies [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 6.1. |
 | 2026-12-16 | PDU collector built (branch `pdu-collector`): JSON-RPC read allowlist, outlet allowlist, step integration into `/window`, reasons for joule (not metered) and the 50 W floor, back-off, Wh cross-check, fake-PDU tests. Guide and API written. Next step: Ravi merges, makes the view-only PDU user and installs it on galileo. |
 | 2026-12-16 | TB43 applied on joule by Ravi: `/healthz` `auth_required` true, `/catalog` 401 without the token and 200 with it, ETHOS catalog `agent_reachable` true, kepler unchanged. Switch removal from the code after one week (TD72). `pdu-collector` rebased on `f0e8e43`, with certificate pinning to the PDU (TD80) and 27 collector tests. |
+| 2026-12-16 | PDU collector `925302e` installed on galileo (Ravi): service active and enabled, `/healthz` `925302e`, `/metrics` 401 without the token, `/window` with the expected idle values. Incident: the first start used the `admin` account (06:28 to 06:31 UTC); nothing was written. Guide fixed: `>|`, password rule, pin as 64 digits read from two hosts, account check, firewall check, wait 75 s, setup map. Next steps: event log after one hour, Wh check after 24 h. |
 
 ## 9. References
 

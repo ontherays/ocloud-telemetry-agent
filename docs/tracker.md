@@ -1,7 +1,7 @@
 # Tracker
 
 **Purpose:** the status of the rounds, the known bugs and the open checks.
-**Status:** current on 2026-12-15. Update this file in every round.
+**Status:** current on 2026-12-16. Update this file in every round.
 
 ## 1. Rounds
 
@@ -18,7 +18,8 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | R6a, branch 1 | merged, applied on joule | `contract-notes-and-joule-auth` | `f0e8e43` | Contract notes, token check on for joule (applied 2026-12-16), TD67 to TD74 |
 | ETHOS part | in progress | - | - | Main session, in the ETHOS repository. At `db599c5` ETHOS makes one capture for each run and reads `/window` (`execution/energy_capture.py`). |
 | Console part | not started | - | - | Console session, in the console repository |
-| R6a, PDU collector | built, not merged, not installed | `pdu-collector` | - | Collector for galileo with fake-PDU tests (TD75 to TD80). Install: [pdu-collector.md](3-operations/pdu-collector.md). |
+| R6a, PDU collector | merged, installed, running at 5 s | `pdu-collector` | `925302e` | Collector on galileo since 2026-12-16 06:46:52 UTC (TD75 to TD80). Guide: [pdu-collector.md](3-operations/pdu-collector.md). |
+| R6a, install record | built, not merged | `record-pdu-collector-install` | - | Live install results, guide fixes, setup map section |
 | R2 | not started | - | - | Needs TD11 and the checks for StarlingX |
 | R3 | not started | - | - | Needs TD10 |
 | R4 | not started | - | - | In `o2-focom-nfo` |
@@ -90,6 +91,7 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | 2026-12-15 03:41 to 03:46 | galileo update, second attempt. The new shipper ran. rsync ended with code 23: nine joule runs (`20260827T125615Z` to `20260827T130806Z`, `A-ocudu-no-gnb`) hold a `gnb-config.yml` that `sysadmin` cannot read. The new shipper took the joule pull as failed, so the test run `20261215T034210Z-shipper-check-2407fc` reached the mirror but was not shipped. | Ravi rolled back to the older program, which shipped that run (741 points). Fix: TB37. |
 | 2026-12-15 | A manual run with `set -a; . /etc/ocloud-shipper.env` fails in bash: the unquoted `RSYNC_RSH=ssh -o ...` makes bash run `-o` as a command. systemd reads the same line correctly. | Fix: `ship_influx.sh` starts the shipper with `systemd-run`, so systemd reads the file (tested on the KVM with systemd 255). |
 
+| 2026-12-16 06:28 to 06:46:52 (14:28 to 14:46:52 CST, Ravi's times) | PDU collector, first start on galileo. The credentials file held the `admin` account by mistake. Ravi stopped the collector at 06:31, wrote the view-only user `ravi`, and started it again at 06:46:52. | Nothing was written to the PDU: the code allowlist sends only read calls (`pdu_collector/client.py`, `check_call`). Guide fix: the account check before the first start, [pdu-collector.md](3-operations/pdu-collector.md), section 4. The PDU event log check confirms it (section 3). |
 Facts of the same day (Ravi): the marks in the galileo mirror are plain-text times (2544 checked). The new shipper therefore leaves these runs out as runs of the older shipper (`influxDB/influx_ship.py:204-214`, `:311-316`). One stray file `runs-mirror/.shipped` is at the top level. It stays, because the shipper reads only folders.
 
 ## 3. Open checks
@@ -112,9 +114,13 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | Contract | Who owns the PMU in a mixed configuration of OAI and OCUDU functions? | Run the mixed configuration and look for a perf hang |
 | Findings | OCUDU idle CPU use differs: near 0 % in findings F6, and 14.6 to 14.8 % in August | Compare the run configurations and the calculation |
 | Split | Does the role model work on a deployed split gNB? | Run the gates in [plan.md](1-overview/plan.md), section 6.3 |
-| PDU collector | The answer shapes of `newSession` (field `token`) and `performBulk` (field `responses`) follow the Raritan JSON-RPC 4.3.11 documents, not a live answer. A wrong shape stops the start with a clear line and sends no other call. | The first start on galileo: [pdu-collector.md](3-operations/pdu-collector.md), section 4 |
 | PDU collector | Resolution of the PDU Wh counter (assumed 1 Wh) | `outletSensorResolution` in the PDU web interface or MIB |
+| PDU collector | PDU event log after the first hour, from 2026-12-16 07:47 UTC: `ravi` logs in once per start, no switch, no setting change by `ravi` or `admin` | Ravi, PDU web interface, [pdu-collector.md](3-operations/pdu-collector.md), section 5 |
+| PDU collector | Wh cross-check after 24 h, from 2026-12-17 06:47 UTC: `outlet_meter_energy_ratio` from 0.99 to 1.01 | [pdu-collector.md](3-operations/pdu-collector.md), section 5 |
+| PDU collector | Poll every 1 s, not before 2026-12-23, and only if the event log is clean (TD69) | [pdu-collector.md](3-operations/pdu-collector.md), section 6 |
+| joule | Move joule's active power supply to outlet 3, then set `state = connected` (TD68) | Ravi; [pdu-collector.md](3-operations/pdu-collector.md), section 7 |
 | kepler | Does kepler have a second power cord? Until then its server power is outlet 6 only. | Ravi checks the rear of kepler |
+| Agent | Remove the switch `AUTH_REQUIRED` from the code, not before 2026-12-23 (TB43, TD72) | A code round on a new branch |
 | Repository | decide whether the sideloader comparison stays (bmwlab commit 8817b80 deletes it) | Ravi decides |
 | Repository | Does anything outside the repository use the old folder name `sripts`? | Search the clone on joule, the cron entries and the shipper folder on galileo |
 

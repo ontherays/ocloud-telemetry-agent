@@ -17,6 +17,8 @@ Other documents use the names in this table. The guides with host steps copy the
 | Host that reaches the BMC | 192.168.8.78 | Runs `tools/redfish_probe.py` | older manifest, commit `fb6f44c` |
 | iDRAC of joule (Dell PowerEdge R750), the BMC in the probe example | 192.168.8.222 | Redfish. CortexDC reads it every 300 s. No collector reads it (TD68). | `tools/redfish_probe.py:7`; Ravi, 2026-12-16 |
 | PDU | 192.168.10.72 (HTTPS) | Raritan PX4-5256CR, firmware 4.3.11.5-52050. Shared with other teams. CortexDC polls it. Its clock is wrong. | Ravi, 2026-12-16 |
+| PDU login of the collector | User `ravi`, role `view` (only "Unrestricted View Privileges") | Ravi checked the privilege list, 2026-12-16 |
+| PDU certificate pin (`pin_sha256`) | SHA-256 `6A:91:8D:AB:59:A4:34:DB:09:7B:04:74:6C:11:3C:64:C9:F1:25:08:49:7D:1B:95:06:5F:8E:37:3E:3B:14:D2`, stored as 64 hex digits | Read from the KVM and from galileo, equal (Ravi, 2026-12-16) |
 
 To copy a file from the KVM to the active controller, go through galileo. No step of this repository needs it:
 
@@ -35,7 +37,7 @@ Other addresses of StarlingX, and those of FOCOM and the NFO belong to the `o2-f
 |---|---|---|
 | Agent REST API, DaemonSet `ocloud-telemetry-agent` | 5010 | joule, kepler |
 | InfluxDB | 30138 | SMO host |
-| PDU collector `ocloud-pdu-collector` | 5020, on 192.168.8.35 and 192.168.206.200 | galileo |
+| PDU collector `ocloud-pdu-collector`, running since 2026-12-16 | 5020, on 192.168.8.35 and 192.168.206.200 | galileo |
 
 | PDU outlet of the testbed | Device | Map entry |
 |---|---|---|

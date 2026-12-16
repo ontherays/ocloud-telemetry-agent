@@ -1,7 +1,7 @@
 # PDU collector API, version 1
 
 **Purpose:** the REST routes of the PDU collector on galileo, and the way it reads the lab PDU.
-**Status:** 2026-12-16. Built and tested with a fake PDU on the KVM. It has not run on galileo yet. The install steps are in [pdu-collector.md](../3-operations/pdu-collector.md).
+**Status:** 2026-12-16. Running on galileo since 2026-12-16 (Ravi), version `925302e`, poll 5 s. The install steps are in [pdu-collector.md](../3-operations/pdu-collector.md).
 
 The PDU (power distribution unit) is a Raritan PX4-5256CR, firmware 4.3.11. It meters each outlet. The collector reads the testbed outlets. It gives the server power and the RU (radio unit) power for a time window, in the shape of the agent `/window` (TD75). A TD number is a decision in [design.md](../1-overview/design.md).
 
