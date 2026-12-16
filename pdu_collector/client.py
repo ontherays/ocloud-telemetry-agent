@@ -8,8 +8,8 @@ can only read:
   * the account is a view-only role (operations guide), so a bug still cannot
     switch or configure anything;
   * the PDU certificate must match a pinned SHA-256 fingerprint before anything
-    is sent. Its self-signed certificate does not name the address, so the pin,
-    not a CA, is the trust.
+    is sent. The PDU certificate stays as it is, so the pin, not a CA or the
+    host name, is the trust.
 
 Paths and answer shapes follow the Raritan JSON-RPC documentation 4.3.11: a
 call is a JSON-RPC 2.0 POST to the object URI, the value is in result._ret_,
