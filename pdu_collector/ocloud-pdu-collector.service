@@ -1,0 +1,18 @@
+[Unit]
+Description=O-Cloud telemetry PDU collector (read-only)
+After=network-online.target
+Wants=network-online.target
+# a failing start stops after 5 tries in 10 min, so it does not keep logging in to the PDU
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ocloud-pdu
+ExecStart=/usr/bin/python3 -m pdu_collector.main --config /etc/ocloud-pdu/outlets.ini
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

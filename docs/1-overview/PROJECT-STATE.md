@@ -13,9 +13,10 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `29f1f70`: code `f345716` (ETHOS IDs as InfluxDB tags, lighter shipper, no configuration archive, TD62 to TD66), the rollout record and kepler as a shipper source | V |
-| `bmwlab/main` | `b551005`, the lab branch | V |
-| Branch `contract-notes-and-joule-auth` | From `main`. Contract notes, token check on for joule in `nodes.yaml`, TD67 to TD74. Not merged. | V |
+| `main`, `origin/main` | `f0e8e43`: code `f345716`, the contract notes, the token check on for joule and TD67 to TD74 | V |
+| `bmwlab/main` | `e16a7b8`, the lab branch, with `main` merged | V |
+| Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
+| Branch `pdu-collector` | Rebased on `f0e8e43`. PDU collector for galileo with fake-PDU tests, certificate pinning, guide and API (TD75 to TD80). Not merged, not installed. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 108 unit tests pass on Python 3.12. In the Python 3.9 image, 106 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
@@ -38,6 +39,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Shipper `ocloud-shipper.service`, version `f345716`: closed runs only, exact times, tags `ethos_run_id` and `job_id`, CPU rows only with `meta.ship_cpu` (TD63, TD64), `gnb-config.yml` not pulled. Sources joule (mirror `runs-mirror` through the link `mirrors/joule`) and kepler (`mirrors/kepler`, since 2026-12-15). | Running since 2026-12-15. Live proof: tags in `infra-telemetry`, no `ocloud_cpu` ([influx-shipper.md](../3-operations/influx-shipper.md), section 4.9). | galileo | L |
 | Agent on kepler: DaemonSet `f345716`, port 5010, token required, health on | In use since 2026-12-15 (Ravi), first version `b97eceb` since 03:18 UTC. Smoke test passed. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
+| PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Built and tested with a fake PDU. Not installed (TD75 to TD79). | galileo (planned) | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
 | Prometheus, `o2ims-perf` adapter, StarlingX application | Do not exist | - | V |
@@ -114,6 +116,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-15 | Rollout of `f345716` (Ravi): agent on joule and kepler, `/healthz` shows `f345716` on both. New shipper on galileo, source joule. Live proof run `20261215T050117Z-tag-check-b19a75`: `ocloud_power` 152 and `ocloud_thermal` 57 values with the ETHOS tags, no `ocloud_cpu`. Older program kept as the rollback. Next step: the ETHOS part (tracker, section 5) and the 264-point total. |
 | 2026-12-15 | kepler added to the shipper (Ravi): galileo's shipper key on kepler, `SHIP_SOURCES` with joule and kepler. The kepler smoke run shipped 203 points, as InfluxDB shows. Decisions of Ravi: one variables block in the 4 operations guides (`host-service.md` now has all three hosts), and `ship_cpu` off by default, on only for a chosen run. Next step: the ETHOS part and the 264-point total. |
 | 2026-12-16 | Phase A of R2 and R6a approved (Ravi). TD67 to TD74: Prometheus on the controllers, joule server power not metered until the cord move, PDU poll 5 s then 1 s, `regcred` kept, mirror kept, token check on joule now, R6a before R2, label "rest of server (incl. power-supply loss)". Branch `contract-notes-and-joule-auth`. Next step: Ravi merges and applies [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 6.1. |
+| 2026-12-16 | PDU collector built (branch `pdu-collector`): JSON-RPC read allowlist, outlet allowlist, step integration into `/window`, reasons for joule (not metered) and the 50 W floor, back-off, Wh cross-check, 24 fake-PDU tests. Guide and API written. Next step: Ravi merges, makes the view-only PDU user and installs it on galileo. |
 
 ## 9. References
 

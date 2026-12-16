@@ -22,11 +22,13 @@
 | [metrics-catalog.md](2-interfaces/metrics-catalog.md) | Every metric that the agent writes |
 | [agent-rest-api.md](2-interfaces/agent-rest-api.md) | REST routes of the agent, version 1 |
 | [telemetry-contract.md](2-interfaces/telemetry-contract.md) | Contract version 1 between the console, ETHOS and the agent |
+| [pdu-collector-api.md](2-interfaces/pdu-collector-api.md) | REST routes of the PDU collector and its read path to the PDU |
 | **3-operations** | |
 | [run-a-measurement.md](3-operations/run-a-measurement.md) | Capture a ladder or a single run |
 | [host-service.md](3-operations/host-service.md) | The old agent service on joule, disabled and kept as the rollback |
 | [deploy-daemonset.md](3-operations/deploy-daemonset.md) | Install, roll back and configure the DaemonSet |
 | [influx-shipper.md](3-operations/influx-shipper.md) | Shipper on galileo |
+| [pdu-collector.md](3-operations/pdu-collector.md) | View-only PDU user, install and checks of the PDU collector on galileo |
 | [lab-parameters.md](3-operations/lab-parameters.md) | All lab addresses, ports, names and paths |
 | **4-reports** | |
 | [findings.md](4-reports/findings.md) | Energy campaign results, F1 to F16 |

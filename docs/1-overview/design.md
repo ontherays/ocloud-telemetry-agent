@@ -126,7 +126,19 @@ Facts behind these rows: the phase A study of 2026-12-16 and Ravi's checks of th
 | TD73 | Order of work: `contract-notes-and-joule-auth`, then `pdu-collector` (R6a). The R2 branches (`metrics-endpoint`, `starlingx-app-package`, `prometheus-in-ocloud`, `shipper-retirement`) come after the ETHOS and console rounds for R6a. | Agreed | 2026-12-16 | ETHOS and the console need the server and site levels first. | R2 before R6a |
 | TD74 | Label rule: the server power minus the RAPL power is "rest of server (incl. power-supply loss)". | Agreed | 2026-12-16 | The PDU measures AC power at the wall, so it includes the loss of the power supply. | "Server non-CPU" |
 
-## 8. References
+## 8. Decisions of 2026-12-16 (PDU collector)
+
+These rows build on TD67 to TD74 (section 7). They come from the phase A study of 2026-12-16 and the approval of Ravi on the same day.
+
+| ID | Decision | Status | Date | Reason | Rejected alternatives |
+|---|---|---|---|---|---|
+| TD75 | A PDU collector on galileo, in Python 3.9 with the standard library only. It answers `/window` in the shape of the agent and `/metrics` with the prefix `ocloud_telemetry_pdu_`. It reuses `agent/window.py`, `agent/store.py` and `agent/api/auth.py`. | Agreed | 2026-12-16 | galileo reaches the PDU, the agents and the cluster network. ETHOS can read the server and RU power of each run at once. | Prometheus SNMP exporter (no window, no reasons, unscaled values) |
+| TD76 | Read path: JSON-RPC over HTTPS with a view-only role, one session, one `performBulk` of `getReading` per poll. A code allowlist raises before a request for any other call. | Agreed | 2026-12-16 | Standard library only. The role and the allowlist both stop a write. | SNMPv3 (privacy needs a library, and the role limit on SET is not confirmed), Redfish (one request per outlet), Modbus (no authentication) |
+| TD77 | The outlet map is configuration: `allowed_outlets` 1, 2, 3, 6, 12; a server has outlets, a state and a floor of 50 W; an RU has one outlet. An outlet outside the list stops the start. | Agreed | 2026-12-16 | Other teams' servers are on the same PDU. A typing error must not read or touch their outlets. | Outlets in code |
+| TD78 | Window energy comes from the power samples (step integration). The PDU Wh counter is only a cross-check over gap-free spans. | Agreed | 2026-12-16 | 1 Wh is about 15 s of kepler at idle, too coarse for windows of 20 s. | The Wh counter for windows |
+| TD79 | The collector listens on port 5020 at 192.168.8.35 and 192.168.206.200 only, and uses the agent token. | Agreed | 2026-12-16 | The KVM and, later, Prometheus reach these addresses. One token for ETHOS. Port 5011 is the trial port of the agent. | `0.0.0.0`; a second token |
+
+## 9. References
 
 - O-RAN.WG6.TS.O2IMS-INTERFACE and the other specifications: [standards.md](standards.md).
 - Code: `agent/`, `scripts/`, `tools/`, `influxDB/`, `pm-dictionary/`, `o2/`.

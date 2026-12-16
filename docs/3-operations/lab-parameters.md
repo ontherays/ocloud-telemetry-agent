@@ -15,7 +15,8 @@ Other documents use the names in this table. The guides with host steps copy the
 | Active StarlingX controller | 10.10.10.2 (user `sysadmin`). controller-1 held it on 2026-12-14. | StarlingX `SW_VERSION` 24.09, build 20250124T210100Z. No Prometheus and no operator installed. It reaches galileo through 10.10.10.1. The KVM has no route to this network. | Ravi, 2026-12-14 and 2026-12-16 |
 | SMO host (InfluxDB) | 192.168.8.69 | Runs InfluxDB | older shipper, `influxDB/influx.py:20` in commit `74dd246` |
 | Host that reaches the BMC | 192.168.8.78 | Runs `tools/redfish_probe.py` | older manifest, commit `fb6f44c` |
-| BMC in the probe example | 192.168.8.222 | Redfish | `tools/redfish_probe.py:7` |
+| iDRAC of joule (Dell PowerEdge R750), the BMC in the probe example | 192.168.8.222 | Redfish. CortexDC reads it every 300 s. No collector reads it (TD68). | `tools/redfish_probe.py:7`; Ravi, 2026-12-16 |
+| PDU | 192.168.10.72 (HTTPS) | Raritan PX4-5256CR, firmware 4.3.11.5-52050. Shared with other teams. CortexDC polls it. Its clock is wrong. | Ravi, 2026-12-16 |
 
 To copy a file from the KVM to the active controller, go through galileo. No step of this repository needs it:
 
@@ -34,6 +35,17 @@ Other addresses of StarlingX, and those of FOCOM and the NFO belong to the `o2-f
 |---|---|---|
 | Agent REST API, DaemonSet `ocloud-telemetry-agent` | 5010 | joule, kepler |
 | InfluxDB | 30138 | SMO host |
+| PDU collector `ocloud-pdu-collector` | 5020, on 192.168.8.35 and 192.168.206.200 | galileo |
+
+| PDU outlet of the testbed | Device | Map entry |
+|---|---|---|
+| 1 | RU-A (joule's RU), 33 W idle | `[ru.RU-A]` |
+| 2 | RU-B (kepler's and the DGX Spark's RU, shared), 29 W idle | `[ru.RU-B]` |
+| 3 | Free. joule's active power supply moves here later (TD68). | `[server.joule]` |
+| 6 | kepler, 238 W idle, power factor 0.99. A second cord is not known. | `[server.kepler]` |
+| 12 | joule's hot-spare power supply, 3 W, power factor 0.06 | `[server.joule]` |
+
+The readings are from Ravi, 2026-12-16, with no gNB running.
 
 | InfluxDB item | Value |
 |---|---|

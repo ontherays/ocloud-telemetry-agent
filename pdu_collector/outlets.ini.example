@@ -1,0 +1,38 @@
+# /etc/ocloud-pdu/outlets.ini: the outlet map of the testbed (docs/3-operations/pdu-collector.md).
+# This file holds no secret. The credentials and the token are in their own files, mode 600.
+
+[pdu]
+host = 192.168.10.72
+# Only these outlets belong to the testbed. The collector refuses any other.
+allowed_outlets = 1,2,3,6,12
+# Seconds between two power reads: 5 in the first week, then 1 (TD69). Never below 1.
+poll_s = 5
+quality_s = 60
+retention_s = 21600
+timeout_s = 4
+verify_tls = true
+ca_file = /etc/ocloud-pdu/pdu-ca.pem
+credentials_file = /etc/ocloud-pdu/pdu-credentials.ini
+
+[api]
+# galileo on the KVM network and on the cluster network, nothing else
+listen = 192.168.8.35,192.168.206.200
+port = 5020
+token_file = /etc/ocloud-pdu/token
+
+[server.kepler]
+outlets = 6
+state = connected
+floor_w = 50
+
+# joule's active power supply is on a wall socket until Ravi moves it to outlet 3 (TD68)
+[server.joule]
+outlets = 3,12
+state = not_connected
+floor_w = 50
+
+[ru.RU-A]
+outlet = 1
+
+[ru.RU-B]
+outlet = 2

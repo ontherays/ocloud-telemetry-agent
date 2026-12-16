@@ -18,6 +18,7 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | R6a, branch 1 | built, not merged | `contract-notes-and-joule-auth` | - | Contract notes, token check on for joule, TD67 to TD74 |
 | ETHOS part | in progress | - | - | Main session, in the ETHOS repository. At `db599c5` ETHOS makes one capture for each run and reads `/window` (`execution/energy_capture.py`). |
 | Console part | not started | - | - | Console session, in the console repository |
+| R6a, PDU collector | built, not merged, not installed | `pdu-collector` | - | Collector for galileo with fake-PDU tests (TD75 to TD79). Install: [pdu-collector.md](3-operations/pdu-collector.md). |
 | R2 | not started | - | - | Needs TD11 and the checks for StarlingX |
 | R3 | not started | - | - | Needs TD10 |
 | R4 | not started | - | - | In `o2-focom-nfo` |
@@ -111,6 +112,10 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | Contract | Who owns the PMU in a mixed configuration of OAI and OCUDU functions? | Run the mixed configuration and look for a perf hang |
 | Findings | OCUDU idle CPU use differs: near 0 % in findings F6, and 14.6 to 14.8 % in August | Compare the run configurations and the calculation |
 | Split | Does the role model work on a deployed split gNB? | Run the gates in [plan.md](1-overview/plan.md), section 6.3 |
+| PDU collector | The answer shapes of `newSession` (field `token`) and `performBulk` (field `responses`) follow the Raritan JSON-RPC 4.3.11 documents, not a live answer. A wrong shape stops the start with a clear line and sends no other call. | The first start on galileo: [pdu-collector.md](3-operations/pdu-collector.md), section 4 |
+| PDU collector | Does the PDU certificate name 192.168.10.72? If not, the TLS check fails. | The certificate step of [pdu-collector.md](3-operations/pdu-collector.md), section 4 |
+| PDU collector | Resolution of the PDU Wh counter (assumed 1 Wh) | `outletSensorResolution` in the PDU web interface or MIB |
+| kepler | Does kepler have a second power cord? Until then its server power is outlet 6 only. | Ravi checks the rear of kepler |
 | Repository | decide whether the sideloader comparison stays (bmwlab commit 8817b80 deletes it) | Ravi decides |
 | Repository | Does anything outside the repository use the old folder name `sripts`? | Search the clone on joule, the cron entries and the shipper folder on galileo |
 
