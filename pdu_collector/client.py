@@ -6,7 +6,10 @@ can only read:
   * a fixed allowlist of read methods, checked BEFORE a request is sent;
   * performBulk only with getReading inside, checked the same way;
   * the account is a view-only role (operations guide), so a bug still cannot
-    switch or configure anything.
+    switch or configure anything;
+  * the PDU certificate must match a pinned SHA-256 fingerprint before anything
+    is sent. Its self-signed certificate does not name the address, so the pin,
+    not a CA, is the trust.
 
 Paths and answer shapes follow the Raritan JSON-RPC documentation 4.3.11: a
 call is a JSON-RPC 2.0 POST to the object URI, the value is in result._ret_,
@@ -14,6 +17,7 @@ and /bulk answers result.responses[].json. The credentials are never logged or
 returned.
 """
 import base64
+import hashlib
 import http.client
 import json
 import ssl
@@ -48,20 +52,42 @@ def check_call(path, method, inner=()):
     raise NotAllowed("%s on %s is not a read call" % (method, path))
 
 
-class HttpsTransport:
-    """One kept-alive HTTPS connection to the PDU."""
+class PinMismatch(PduError):
+    """The PDU certificate is not the pinned one. Nothing was sent."""
 
-    def __init__(self, host, timeout, verify=True, ca_file=None):
-        self.host, self.timeout = host, timeout
-        self.ctx = (ssl.create_default_context(cafile=ca_file) if verify
-                    else ssl._create_unverified_context())
+
+def pinned_context():
+    """TLS without a CA check: the pin is checked on the connected socket instead."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+class HttpsTransport:
+    """One kept-alive HTTPS connection to the PDU, opened only to the pinned certificate."""
+
+    def __init__(self, host, timeout, pin_sha256, connection=http.client.HTTPSConnection):
+        self.host, self.timeout, self.pin = host, timeout, pin_sha256
+        self.ctx = pinned_context()
+        self.connection = connection
         self.conn = None
+
+    def _open(self):
+        conn = self.connection(self.host, timeout=self.timeout, context=self.ctx)
+        conn.connect()
+        der = conn.sock.getpeercert(binary_form=True) or b""
+        seen = hashlib.sha256(der).hexdigest()
+        if seen != self.pin:
+            conn.close()
+            raise PinMismatch("the PDU certificate (SHA-256 %s) does not match pin_sha256; "
+                              "nothing was sent" % seen)
+        return conn
 
     def __call__(self, path, body, headers):
         for attempt in (0, 1):      # a kept-alive connection can be closed by the PDU
             if self.conn is None:
-                self.conn = http.client.HTTPSConnection(self.host, timeout=self.timeout,
-                                                        context=self.ctx)
+                self.conn = self._open()
             try:
                 self.conn.request("POST", path, body, headers)
                 response = self.conn.getresponse()

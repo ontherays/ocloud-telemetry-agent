@@ -13,7 +13,7 @@ The meaning of the values and flags is in [telemetry-contract.md](telemetry-cont
 | Address | `API_HOST`, default all interfaces |
 | Transport | HTTP, no TLS. Only for the closed lab network (TD57). |
 | Authentication | Header `Authorization: Bearer <agent-token>` on every route except `/healthz`. A wrong or missing token gives 401. |
-| Switch | `AUTH_REQUIRED`, default true. The running joule pod has it false until Ravi applies [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 6.1 (TB43). The switch leaves the code one week later (TD72). |
+| Switch | `AUTH_REQUIRED`, default true. It is true on joule and kepler since 2026-12-16 (TB43). The switch leaves the code one week later (TD72). |
 | Dependency | Python standard library only |
 
 If the token is required and its file is missing or empty, the agent does not start.

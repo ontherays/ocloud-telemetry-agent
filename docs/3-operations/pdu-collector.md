@@ -23,7 +23,6 @@ GALILEO=192.168.8.35; JOULE=192.168.206.82; KEPLER=192.168.206.238; PDU=192.168.
 | Outlet map | `pdu_collector/outlets.ini.example` | `/etc/ocloud-pdu/outlets.ini` |
 | PDU user and password, mode 600 | not in the repository | `/etc/ocloud-pdu/pdu-credentials.ini` |
 | Token of the agent, mode 600 | not in the repository | `/etc/ocloud-pdu/token` |
-| PDU certificate | not in the repository | `/etc/ocloud-pdu/pdu-ca.pem` |
 | systemd unit | `pdu_collector/ocloud-pdu-collector.service` | `/etc/systemd/system/ocloud-pdu-collector.service` |
 
 The collector listens on port 5020, on 192.168.8.35 (KVM network) and 192.168.206.200 (cluster network, for Prometheus later). It does not listen on other interfaces of galileo, for example the controller network 10.10.10.1 or the PDU network.
@@ -80,15 +79,24 @@ read -r -p 'PDU user: ' U; read -rs -p 'PDU password: ' P; echo; printf '[pdu]\n
 stat -c '%a %n' /etc/ocloud-pdu/pdu-credentials.ini /etc/ocloud-pdu/token   # Expected: 600 for both
 ```
 
-Save the certificate of the PDU, and compare its fingerprint with the PDU web interface (Device Settings, then Security, then SSL Certificate):
+Pin the certificate of the PDU. The PDU keeps its certificate (no change on the PDU). The collector stores its SHA-256 fingerprint and refuses any other certificate before it sends anything (TD80). Read the fingerprint once:
 
 **galileo**
 
 ```bash
-openssl s_client -connect "$PDU":443 </dev/null 2>/dev/null | openssl x509 > /etc/ocloud-pdu/pdu-ca.pem && openssl x509 -in /etc/ocloud-pdu/pdu-ca.pem -noout -fingerprint -sha256 -subject   # Expected: the SHA256 fingerprint and the subject of the PDU certificate
+openssl s_client -connect "$PDU":443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256   # read-only TLS handshake. Expected: sha256 Fingerprint=XX:XX:... (32 pairs)
 ```
 
-If the subject does not name `192.168.10.72`, the TLS check of the collector fails at the start. Then do not set `verify_tls = false` without a decision: see section 8.
+Compare it with the fingerprint in the PDU web interface (Device Settings, then Security, then SSL Certificate). They must be equal: this check proves that galileo spoke to the PDU itself. Then write it into the outlet map:
+
+**galileo**
+
+```bash
+FP=$(openssl s_client -connect "$PDU":443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2); echo "$FP"   # Expected: the same 32 pairs as above
+sed -i "s/^pin_sha256 =.*/pin_sha256 = ${FP:?no fingerprint read}/" /etc/ocloud-pdu/outlets.ini && grep '^pin_sha256' /etc/ocloud-pdu/outlets.ini   # Expected: pin_sha256 = XX:XX:... (the fingerprint)
+```
+
+The fingerprint is not a secret. If the PDU gets a new certificate, the collector stops with `does not match pin_sha256`. Then read and compare the new fingerprint as above, and restart the service.
 
 Start the service:
 
@@ -158,13 +166,14 @@ Then repeat the window check of section 5. joule must show a value above 50 W an
 | `cannot start: outlet N ... is not in allowed_outlets` | The outlet map names an outlet of another team. Correct the map. |
 | `cannot start: outlet N has the label ...` | The PDU numbers its outlets in another way. Stop. Report it before any change. |
 | `cannot start: ... HTTP 401` | Wrong user or password, or the role is missing |
-| `cannot start: ... CERTIFICATE_VERIFY_FAILED` | The certificate does not match `pdu-ca.pem` or the address. Ravi decides between a certificate with the address and `verify_tls = false`. |
+| `cannot start: [pdu] pin_sha256 must be the SHA-256 fingerprint ...` | The pin is empty or not 64 hex digits. Do the pin step of section 4. |
+| `... the PDU certificate (SHA-256 ...) does not match pin_sha256; nothing was sent` | The PDU shows another certificate. Compare the new fingerprint with the PDU web interface before you change the pin. |
 | `poll failed (N in a row)` | The PDU did not answer. After 3 errors the collector polls every 5 s, after 6 every 30 s. |
 
 To stop the collector: `systemctl stop ocloud-pdu-collector`. Nothing on the PDU changes. The view-only user stays until Ravi decides to remove it.
 
 ## 9. References
 
-- [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), [lab-parameters.md](lab-parameters.md), [design.md](../1-overview/design.md) TD68, TD69 and TD75 to TD79.
+- [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), [lab-parameters.md](lab-parameters.md), [design.md](../1-overview/design.md) TD68, TD69 and TD75 to TD80.
 - Raritan PX4 user guide 4.3.11: https://cdn1.raritan.com/download/pdu-g4/4.3.11/PDU_G4_UG_H1_4.3.11.pdf
 - Code: `pdu_collector/`, `tests/test_pdu_collector.py`.

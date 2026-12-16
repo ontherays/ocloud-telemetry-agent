@@ -100,6 +100,7 @@ ocloud_telemetry_pdu_server_connected{server="joule"} 0
 | Item | Value |
 |---|---|
 | Protocol | JSON-RPC 2.0 over HTTPS, port 443 |
+| TLS | Certificate pinning (TD80). The SHA-256 fingerprint of the PDU certificate is `pin_sha256` in the outlet map. On each connect the collector compares it before it sends anything, and refuses another certificate with one log line. There is no setting that turns the check off. |
 | Account | A view-only role ("Unrestricted View Privileges"), made by Ravi |
 | Session | One `newSession` at the start. The token is reused, and a new session is made only after a 401. |
 | Start | `getOutlets`, then `getMetaData` and `getSensors` for each configured outlet. A label that is not the outlet number stops the start. |

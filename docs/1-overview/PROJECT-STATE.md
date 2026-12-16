@@ -19,7 +19,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `pdu-collector` | Rebased on `f0e8e43`. PDU collector for galileo with fake-PDU tests, certificate pinning, guide and API (TD75 to TD80). Not merged, not installed. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
-| Tests | `python3 -m tests.test_correctness` passes, and 108 unit tests pass on Python 3.12. In the Python 3.9 image, 106 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
+| Tests | `python3 -m tests.test_correctness` passes, and 135 unit tests pass on Python 3.12. In the Python 3.9 image, 133 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
 
 ## 3. Components
 
@@ -29,7 +29,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Role model (`GNB_ROLES`) and role CPU per socket | In the code, tested with recorded process names | gNB node | V |
 | Role model on a deployed split gNB | Not run by 2026-09-04 | - | R |
 | Run folder, manifest, completeness check. No gNB configuration archive (TD65). ETHOS records its own configuration. | In the code | gNB node | V |
-| Agent: DaemonSet `f345716`, port 5010. RAPL loop, `/window`, `/catalog`, chosen measurements | In use since 2026-12-15 (Ravi), first version `b97eceb` since 2026-12-14. The token check is off in the running ConfigMap. The repository turns it on (TB43, TD72); Ravi applies it. | joule | V |
+| Agent: DaemonSet `f345716`, port 5010. RAPL loop, `/window`, `/catalog`, chosen measurements | In use since 2026-12-15 (Ravi), first version `b97eceb` since 2026-12-14. The token check is on since 2026-12-16 (TB43 applied by Ravi). | joule | V |
 | Old agent service, code of commit `05da550` | Disabled. The folder and the unit file stay for the rollback. | joule | L |
 | Run folders | 123: 122 older ones and the smoke run of 2026-12-14 | joule | V |
 | `once` mode | In the code | gNB node | V |
@@ -39,7 +39,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Shipper `ocloud-shipper.service`, version `f345716`: closed runs only, exact times, tags `ethos_run_id` and `job_id`, CPU rows only with `meta.ship_cpu` (TD63, TD64), `gnb-config.yml` not pulled. Sources joule (mirror `runs-mirror` through the link `mirrors/joule`) and kepler (`mirrors/kepler`, since 2026-12-15). | Running since 2026-12-15. Live proof: tags in `infra-telemetry`, no `ocloud_cpu` ([influx-shipper.md](../3-operations/influx-shipper.md), section 4.9). | galileo | L |
 | Agent on kepler: DaemonSet `f345716`, port 5010, token required, health on | In use since 2026-12-15 (Ravi), first version `b97eceb` since 03:18 UTC. Smoke test passed. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
-| PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Built and tested with a fake PDU. Not installed (TD75 to TD79). | galileo (planned) | V |
+| PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Built and tested with a fake PDU. Not installed (TD75 to TD80). | galileo (planned) | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
 | Prometheus, `o2ims-perf` adapter, StarlingX application | Do not exist | - | V |
@@ -116,7 +116,8 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-15 | Rollout of `f345716` (Ravi): agent on joule and kepler, `/healthz` shows `f345716` on both. New shipper on galileo, source joule. Live proof run `20261215T050117Z-tag-check-b19a75`: `ocloud_power` 152 and `ocloud_thermal` 57 values with the ETHOS tags, no `ocloud_cpu`. Older program kept as the rollback. Next step: the ETHOS part (tracker, section 5) and the 264-point total. |
 | 2026-12-15 | kepler added to the shipper (Ravi): galileo's shipper key on kepler, `SHIP_SOURCES` with joule and kepler. The kepler smoke run shipped 203 points, as InfluxDB shows. Decisions of Ravi: one variables block in the 4 operations guides (`host-service.md` now has all three hosts), and `ship_cpu` off by default, on only for a chosen run. Next step: the ETHOS part and the 264-point total. |
 | 2026-12-16 | Phase A of R2 and R6a approved (Ravi). TD67 to TD74: Prometheus on the controllers, joule server power not metered until the cord move, PDU poll 5 s then 1 s, `regcred` kept, mirror kept, token check on joule now, R6a before R2, label "rest of server (incl. power-supply loss)". Branch `contract-notes-and-joule-auth`. Next step: Ravi merges and applies [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 6.1. |
-| 2026-12-16 | PDU collector built (branch `pdu-collector`): JSON-RPC read allowlist, outlet allowlist, step integration into `/window`, reasons for joule (not metered) and the 50 W floor, back-off, Wh cross-check, 24 fake-PDU tests. Guide and API written. Next step: Ravi merges, makes the view-only PDU user and installs it on galileo. |
+| 2026-12-16 | PDU collector built (branch `pdu-collector`): JSON-RPC read allowlist, outlet allowlist, step integration into `/window`, reasons for joule (not metered) and the 50 W floor, back-off, Wh cross-check, fake-PDU tests. Guide and API written. Next step: Ravi merges, makes the view-only PDU user and installs it on galileo. |
+| 2026-12-16 | TB43 applied on joule by Ravi: `/healthz` `auth_required` true, `/catalog` 401 without the token and 200 with it, ETHOS catalog `agent_reachable` true, kepler unchanged. Switch removal from the code after one week (TD72). `pdu-collector` rebased on `f0e8e43`, with certificate pinning to the PDU (TD80) and 27 collector tests. |
 
 ## 9. References
 

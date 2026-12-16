@@ -19,7 +19,7 @@ VERSION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "VERSION
 def build(cfg):
     """The client with resolved sensors, or an error before any server starts."""
     user, password = cfg.credentials()
-    transport = HttpsTransport(cfg.host, cfg.timeout_s, cfg.verify_tls, cfg.ca_file)
+    transport = HttpsTransport(cfg.host, cfg.timeout_s, cfg.pin_sha256)
     client = PduClient(transport, user, password)
     client.resolve(cfg.outlets)
     return client

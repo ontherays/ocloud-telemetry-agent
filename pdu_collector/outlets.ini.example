@@ -10,8 +10,9 @@ poll_s = 5
 quality_s = 60
 retention_s = 21600
 timeout_s = 4
-verify_tls = true
-ca_file = /etc/ocloud-pdu/pdu-ca.pem
+# SHA-256 fingerprint of the PDU certificate, read once by Ravi (guide, section 4).
+# The collector sends nothing to a PDU with another certificate. Empty: no start.
+pin_sha256 =
 credentials_file = /etc/ocloud-pdu/pdu-credentials.ini
 
 [api]

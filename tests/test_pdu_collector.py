@@ -1,5 +1,6 @@
 """PDU collector against a fake PDU. No test contacts a real device."""
 import contextlib
+import hashlib
 import http.client
 import io
 import json
@@ -11,17 +12,21 @@ import time
 import unittest
 
 from pdu_collector.api import App, exposition, make_servers, serve_all
-from pdu_collector.client import NotAllowed, PduClient, PduError, check_call
+from pdu_collector.client import (HttpsTransport, NotAllowed, PduClient, PduError, PinMismatch,
+                                  check_call)
 from pdu_collector.collector import (IMPLAUSIBLE, NOT_METERED, Collector, WindowTooOld,
                                      poll_interval)
 from pdu_collector.config import Config, ConfigError
 
 PASSWORD = "pw-never-shown-7Q"
+CERT = b"fake DER certificate of the PDU"
+PIN = hashlib.sha256(CERT).hexdigest()
 TOKEN = "token-for-the-test"
 CONFIG = """[pdu]
 host = 192.0.2.10
 allowed_outlets = 1,2,3,6,12
 poll_s = %(poll)s
+pin_sha256 = %(pin)s
 credentials_file = %(dir)s/creds.ini
 [api]
 listen = 127.0.0.1
@@ -50,12 +55,12 @@ def tearDownModule():
 
 
 class Files:
-    def __init__(self, poll="1", ru_b="2", mode=0o600):
+    def __init__(self, poll="1", ru_b="2", mode=0o600, pin=PIN):
         d = tempfile.mkdtemp()
         FOLDERS.append(d)
         self.path = os.path.join(d, "outlets.ini")
         with open(self.path, "w") as f:
-            f.write(CONFIG % {"poll": poll, "dir": d, "ru_b": ru_b})
+            f.write(CONFIG % {"poll": poll, "dir": d, "ru_b": ru_b, "pin": pin})
         for name, text in (("creds.ini", "[pdu]\nuser = viewer\npassword = %s\n" % PASSWORD),
                            ("token", TOKEN)):
             with open(os.path.join(d, name), "w") as f:
@@ -204,11 +209,80 @@ class ConfigTest(unittest.TestCase):
             Files(mode=0o644).config().credentials()
         self.assertEqual(Files().config().credentials(), ("viewer", PASSWORD))
 
-    def test_the_example_file_is_valid(self):
+    def test_a_pin_is_required(self):
+        for value in ("", "abc", "zz" * 32):
+            with self.assertRaises(ConfigError):
+                Files(pin=value).config()
+        openssl_form = "sha256 Fingerprint=" + ":".join(PIN[i:i + 2].upper() for i in range(0, 64, 2))
+        self.assertEqual(Files(pin=openssl_form).config().pin_sha256, PIN)
+
+    def test_the_example_file_is_valid_once_the_pin_is_set(self):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        cfg = Config(os.path.join(here, "pdu_collector", "outlets.ini.example"))
+        with open(os.path.join(here, "pdu_collector", "outlets.ini.example")) as f:
+            text = f.read()
+        with self.assertRaises(ConfigError):
+            Config(_written(text))
+        cfg = Config(_written(text.replace("pin_sha256 =\n", "pin_sha256 = %s\n" % PIN)))
         self.assertEqual((cfg.poll_s, cfg.port, cfg.listen), (5.0, 5020,
                          ["192.168.8.35", "192.168.206.200"]))
+
+
+def _written(text):
+    d = tempfile.mkdtemp()
+    FOLDERS.append(d)
+    path = os.path.join(d, "outlets.ini")
+    with open(path, "w") as f:
+        f.write(text)
+    return path
+
+
+class FakeTls:
+    """An HTTPS connection whose peer shows CERT. It records what is sent."""
+    sent = []
+
+    def __init__(self, host, timeout, context):
+        self.sock = self
+        self.context = context
+
+    def connect(self):
+        pass
+
+    def getpeercert(self, binary_form=False):
+        return CERT
+
+    def request(self, method, path, body, headers):
+        FakeTls.sent.append(path)
+
+    def getresponse(self):
+        return self
+
+    status = 200
+
+    def read(self):
+        return b'{"jsonrpc": "2.0", "id": 1, "result": {"_ret_": 0, "token": "s"}}'
+
+    def close(self):
+        pass
+
+
+class PinningTest(unittest.TestCase):
+    def setUp(self):
+        FakeTls.sent = []
+
+    def test_a_matching_pin_connects(self):
+        t = HttpsTransport("192.0.2.10", 4, PIN, connection=FakeTls)
+        self.assertEqual(t("/session", b"{}", {})[0], 200)
+        self.assertEqual(FakeTls.sent, ["/session"])
+        self.assertFalse(t.ctx.check_hostname)
+
+    def test_a_wrong_pin_refuses_before_any_json_rpc_call(self):
+        t = HttpsTransport("192.0.2.10", 4, "0" * 64, connection=FakeTls)
+        client = PduClient(t, "viewer", PASSWORD)
+        with self.assertRaises(PinMismatch) as caught:
+            client.resolve([6])
+        self.assertEqual(FakeTls.sent, [])
+        self.assertIn(PIN, str(caught.exception))
+        self.assertNotIn(PASSWORD, str(caught.exception))
 
 
 class WindowTest(unittest.TestCase):

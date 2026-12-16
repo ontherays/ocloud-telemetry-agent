@@ -421,7 +421,7 @@ Order of the sources: process environment, then the file `NODE_CONFIG_DIR/NODE_N
 
 ### 6.1 Token check on joule (TB43)
 
-From branch `contract-notes-and-joule-auth`, `joule.env` has no `AUTH_REQUIRED=false`, so the code default `true` applies (TD72). ETHOS sends the token to joule and kepler. The steps change only the ConfigMap and restart only the joule pod. The kepler pod keeps running. Run them on `main` after the merge, after the variables block of section 0.
+**Done on 2026-12-16** by Ravi: result in section 6.2. `joule.env` has no `AUTH_REQUIRED=false`, so the code default `true` applies (TD72). ETHOS sends the token to joule and kepler. The steps change only the ConfigMap and restart only the joule pod. The kepler pod keeps running. Run them on `main` after the merge, after the variables block of section 0.
 
 **KVM**
 
@@ -454,6 +454,20 @@ curl -s -m 20 'http://127.0.0.1:8081/telemetry/catalog?config_id=ocudu-mono_swph
 ```bash
 grep -v '^  resourceVersion:' ~/agent-nodes-before-tb43.yaml | kubectl apply -f -   # the saved version without its resource version. Expected: configmap/ocloud-telemetry-nodes configured
 ```
+
+### 6.2 Result on joule
+
+| Check (Ravi, 2026-12-16) | Result |
+|---|---|
+| Backup | `~/agent-nodes-before-tb43.yaml` saved |
+| Render, tag `f345716` | `AUTH_REQUIRED=false` 0 times |
+| `kubectl apply` | ConfigMap configured. Namespace and DaemonSet unchanged. |
+| joule pod | Deleted and made again by the DaemonSet. Rollout complete. |
+| joule `/healthz` | `version` `f345716`, `auth_required` true |
+| joule `/catalog` | 401 without the token, 200 with it |
+| ETHOS `/telemetry/catalog` for `ocudu-mono_swphy_pega_samsung_o5gs_joule` | `server` joule, `agent_reachable` true, `reason` null |
+| kepler | Unchanged: `f345716`, `auth_required` true |
+| Open | Remove the switch `AUTH_REQUIRED` from the code after one week (TD72) |
 
 ## 7. Troubleshooting
 

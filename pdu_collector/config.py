@@ -38,8 +38,7 @@ class Config:
         self.quality_s = _number(p.get("pdu", "quality_s", fallback="60"), "quality_s")
         self.retention_s = _number(p.get("pdu", "retention_s", fallback="21600"), "retention_s")
         self.timeout_s = _number(p.get("pdu", "timeout_s", fallback="4"), "timeout_s")
-        self.verify_tls = p.getboolean("pdu", "verify_tls", fallback=True)
-        self.ca_file = p.get("pdu", "ca_file", fallback="") or None
+        self.pin_sha256 = pin(p.get("pdu", "pin_sha256", fallback=""))
         self.credentials_file = _need(p, "pdu", "credentials_file")
         self.listen = [a.strip() for a in p.get("api", "listen", fallback="127.0.0.1").split(",")
                        if a.strip()]
@@ -72,6 +71,15 @@ class Config:
         p = configparser.ConfigParser(interpolation=None)
         p.read(self.credentials_file)
         return _need(p, "pdu", "user"), _need(p, "pdu", "password")
+
+
+def pin(text):
+    """The SHA-256 fingerprint of the PDU certificate, as 64 lowercase hex digits."""
+    digits = text.strip().split("=")[-1].replace(":", "").lower()
+    if len(digits) != 64 or any(c not in "0123456789abcdef" for c in digits):
+        raise ConfigError("[pdu] pin_sha256 must be the SHA-256 fingerprint of the PDU "
+                          "certificate (docs/3-operations/pdu-collector.md, section 4)")
+    return digits
 
 
 def private_file(path):

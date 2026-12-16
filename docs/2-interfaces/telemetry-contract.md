@@ -281,7 +281,7 @@ The IDs in the example come from an ETHOS run record of 2026-12-14.
 | Output | No party prints, logs or returns the token |
 | Change | Ravi creates and replaces the token on both hosts |
 
-The switch `AUTH_REQUIRED` is true by default. ETHOS sends the token to joule and kepler. The repository turns it off on no node. joule keeps it off only until Ravi applies the new ConfigMap (TD72, TB43). The transport is HTTP without TLS, so it is allowed only in the closed lab network.
+The switch `AUTH_REQUIRED` is true by default. ETHOS sends the token to joule and kepler. No node turns it off: joule has it on since 2026-12-16 (TD72, TB43). The transport is HTTP without TLS, so it is allowed only in the closed lab network.
 
 ### 6.5 Time
 
