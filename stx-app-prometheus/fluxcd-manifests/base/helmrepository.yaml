@@ -1,0 +1,9 @@
+# The chart repository of the StarlingX platform. The name differs from the one of
+# the agent app in the same namespace, so a remove of one app keeps the other's.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: stx-platform-ocloud-prometheus
+spec:
+  url: http://192.168.206.1:8080/helm_charts/stx-platform
+  interval: 1m

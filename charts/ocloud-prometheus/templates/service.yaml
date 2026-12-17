@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ocloud-prometheus
+  namespace: {{ .Release.Namespace }}
+  labels: {app: ocloud-prometheus}
+spec:
+  type: ClusterIP
+  selector: {app: ocloud-prometheus}
+  ports:
+    - {name: web, port: {{ .Values.service.port }}, targetPort: web}

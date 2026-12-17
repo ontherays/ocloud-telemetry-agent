@@ -1,0 +1,6 @@
+app_name: ocloud-prometheus
+app_version: 24.09-1
+helm_repo: stx-platform
+maintain_user_overrides: true
+supported_k8s_version:
+  minimum: 1.24.4

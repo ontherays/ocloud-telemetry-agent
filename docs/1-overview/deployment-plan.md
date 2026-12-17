@@ -96,11 +96,11 @@ The unknown kepler values are open checks in [tracker.md](../tracker.md), sectio
 
 | Topic | Plan | State |
 |---|---|---|
-| Scrape target | `/metrics` on each agent pod, over the cluster network | endpoint not built (R2) |
-| Discovery | Kubernetes pod or endpoint discovery in the agent namespace | proposed |
-| Place | StarlingX controllers | open (TD11) |
-| Storage | persistent volume | open (TD11) |
-| Retention and scrape interval | - | open |
+| Scrape target | `/metrics` on each agent pod, over the cluster network | endpoint in use since 2026-12-17 (TD81) |
+| Discovery | Kubernetes pod or endpoint discovery in the agent namespace | pod discovery, built (TD86) |
+| Place | StarlingX controllers | agreed (TD67) |
+| Storage | persistent volume | 20 GiB of the class `general` (TD67, TD86) |
+| Retention and scrape interval | 30 days or 16 GiB; every 5 s | proposed (TD86) |
 
 A counter that restarts at zero is normal for Prometheus. `increase()` corrects it. The agent must start each counter at zero when it starts. It must not export the raw RAPL value, because that value wraps.
 

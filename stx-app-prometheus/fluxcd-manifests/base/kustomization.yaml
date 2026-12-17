@@ -1,0 +1,4 @@
+# namespace.yaml is not a resource: the namespace belongs to neither app and holds
+# the token Secret, so a remove of this app must not delete it.
+resources:
+  - helmrepository.yaml

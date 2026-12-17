@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ocloud-prometheus
+description: Prometheus on the StarlingX controllers for the telemetry agents and the PDU collector
+type: application
+version: 0.1.0
+appVersion: "v3.13.7"

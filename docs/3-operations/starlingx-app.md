@@ -79,7 +79,7 @@ Results, 2026-12-17 (Ravi):
 ```bash
 # run from: ~/ocloud-telemetry-agent, on main after the merge
 git status --short   # Expected: no output
-tools/build_stx_app.sh ~   # Expected: /home/oai-gnb/ocloud-telemetry-24.09-1.tgz, then 11 file lines and 4 folder lines, then "helm lint with the chart default values: passed" and "helm_repo stx-platform matches the HelmRepository URL: passed"
+tools/build_stx_app.sh ~   # Expected: /home/oai-gnb/ocloud-telemetry-24.09-1.tgz, then 11 file lines and 4 folder lines, then "helm lint with the chart default values: passed" and "helm_repo stx-platform matches the HelmRepository URL: passed" and "no Secret and no token in the tarball: passed"
 scp -J root@"$GALILEO" ~/"$APP_TAR" sysadmin@"$CONTROLLER":   # Expected: ocloud-telemetry-24.09-1.tgz  100% ...
 ```
 

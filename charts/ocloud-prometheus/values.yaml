@@ -1,0 +1,42 @@
+# The token Secret of the agents is never in the chart: it exists before the install.
+tokenSecret: ocloud-telemetry-token
+tokenKey: token
+
+image:
+  repository: quay.io/prometheus/prometheus
+  tag: ""             # empty = the chart appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+scrape:
+  interval: 5s        # the PDU collector also polls every 5 s
+  timeout: 4s
+
+# The agents are the pods of the agent DaemonSet in the release namespace.
+agents:
+  podSelector: app=ocloud-telemetry-agent
+  port: 5010
+# host:port of the PDU collector; empty = no job
+pduCollector:
+  targets: []
+
+retention:
+  time: 30d
+  size: 16GB          # below the volume, with room for the write-ahead log
+
+persistence:
+  storageClass: general
+  size: 20Gi
+
+nodeSelector:
+  node-role.kubernetes.io/control-plane: ""
+tolerations:
+  - {key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}
+  - {key: node-role.kubernetes.io/master, operator: Exists, effect: NoSchedule}
+
+resources:
+  requests: {cpu: 200m, memory: 512Mi}
+  limits: {cpu: "1", memory: 1536Mi}
+
+service:
+  port: 9090

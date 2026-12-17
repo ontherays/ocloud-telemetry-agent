@@ -1,0 +1,30 @@
+apiVersion: "helm.toolkit.fluxcd.io/v2"
+kind: HelmRelease
+metadata:
+  name: ocloud-prometheus
+  labels:
+    chart_group: ocloud-prometheus
+spec:
+  releaseName: ocloud-prometheus
+  chart:
+    spec:
+      chart: ocloud-prometheus
+      version: 0.1.0
+      sourceRef:
+        kind: HelmRepository
+        name: stx-platform-ocloud-prometheus
+  interval: 1m
+  timeout: 30m
+  test:
+    enable: false
+  install:
+    disableHooks: false
+  upgrade:
+    disableHooks: false
+  valuesFrom:
+    - kind: Secret
+      name: ocloud-prometheus-static-overrides
+      valuesKey: ocloud-prometheus-static-overrides.yaml
+    - kind: Secret
+      name: ocloud-prometheus-system-overrides
+      valuesKey: ocloud-prometheus-system-overrides.yaml

@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ocloud-prometheus
+  namespace: {{ .Release.Namespace }}
+  labels: {app: ocloud-prometheus}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}    # the ReadWriteOnce volume takes one pod at a time
+  selector:
+    matchLabels: {app: ocloud-prometheus}
+  template:
+    metadata:
+      labels:
+        app: ocloud-prometheus
+        app.starlingx.io/component: platform    # run on the platform CPUs
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: ocloud-prometheus
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534    # nobody, the user of the image
+        runAsGroup: 65534
+        fsGroup: 65534      # the volume and the token file get this group
+        seccompProfile: {type: RuntimeDefault}
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.tolerations | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: prometheus
+          image: {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --config.file=/etc/prometheus/config/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time={{ .Values.retention.time }}
+            - --storage.tsdb.retention.size={{ .Values.retention.size }}
+            - --web.listen-address=:{{ .Values.service.port }}
+          ports:
+            - {name: web, containerPort: {{ .Values.service.port }}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: web}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: web}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus/config, readOnly: true}
+            - {name: token, mountPath: /etc/prometheus/token, readOnly: true}
+            - {name: data, mountPath: /prometheus}
+      volumes:
+        - name: config
+          configMap: {name: ocloud-prometheus-config}
+        - name: token
+          secret:
+            secretName: {{ .Values.tokenSecret }}
+            items: [{key: {{ .Values.tokenKey }}, path: token}]
+            defaultMode: 0440   # read by the fsGroup
+        - name: data
+          persistentVolumeClaim: {claimName: ocloud-prometheus-data}

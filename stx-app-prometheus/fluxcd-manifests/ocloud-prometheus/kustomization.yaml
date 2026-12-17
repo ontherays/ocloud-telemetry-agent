@@ -1,0 +1,12 @@
+namespace: ocloud-telemetry
+resources:
+  - helmrelease.yaml
+secretGenerator:
+  - name: ocloud-prometheus-static-overrides
+    files:
+      - ocloud-prometheus-static-overrides.yaml
+  - name: ocloud-prometheus-system-overrides
+    files:
+      - ocloud-prometheus-system-overrides.yaml
+generatorOptions:
+  disableNameSuffixHash: true
