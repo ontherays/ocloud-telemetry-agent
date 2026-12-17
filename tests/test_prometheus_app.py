@@ -6,7 +6,7 @@ import tarfile
 import tempfile
 import unittest
 
-from tests.test_manifests import HELM, ROOT, SECRET, all_text, text
+from tests.test_manifests import HELM, ROOT, SECRET, all_text, image_scan, text
 
 CHART = os.path.join(ROOT, "charts", "ocloud-prometheus")
 APP = os.path.join(ROOT, "stx-app-prometheus")
@@ -39,6 +39,10 @@ class PrometheusAppTest(unittest.TestCase):
         lab = text(OVERRIDES)
         self.assertIn("  - default-registry-key\n", lab)
         self.assertIn("    - 192.168.206.200:5020", lab)
+
+    def test_starlingx_image_scan_finds_the_prometheus_image(self):
+        self.assertEqual(image_scan(os.path.join(CHART, "values.yaml"), OVERRIDES),
+                         "image scan: quay.io/prometheus/prometheus:v3.13.7: passed")
 
 
 def render(*extra):

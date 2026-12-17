@@ -13,7 +13,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `38f9599`: the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD85 | V |
+| `main`, `origin/main` | `13a86b3`: the Prometheus application (TD86), the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD86 | V |
 | `bmwlab/main` | `dc93b31`, the lab branch. It holds `2f030d1`, not yet `e877a2c` or `6858058`. | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
@@ -25,7 +25,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `starlingx-app-chart-lint` | Merged as `056b9be` and pushed. | V |
 | Branch `starlingx-app-helm-repo` | Merged as `1b9f3c2` and pushed. | V |
 | Branch `record-starlingx-app-switch` | Merged as `38f9599` and pushed. | V |
-| Branch `prometheus-app` | From `main`. StarlingX application `ocloud-prometheus` (TD86): chart, app manifests, build gates for both applications, tests, guide. Not merged. | V |
+| Branch `prometheus-app` | Merged as `13a86b3` and pushed. | V |
+| Branch `prometheus-app-image-tag` | From `main`. Image tag `v3.13.7` in the Prometheus overrides, build gate for the StarlingX image scan (both applications). Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 147 unit tests pass on Python 3.12. In the Python 3.9 image, 143 pass and 4 are skipped: 2 need rsync (one also a user other than root), 2 need helm. `tools/test_classify.sh`: 9 pass. | V |
@@ -49,7 +50,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Agent on kepler: DaemonSet `2f030d1` of the StarlingX application, port 5010, token required, health on | Application since 2026-12-17 10:56 UTC. Before it the kubectl DaemonSet: `2f030d1` since 2026-12-17, `f345716` since 2026-12-15, first version `b97eceb` since 03:18 UTC on 2026-12-15. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
 | StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Applied on controller-1 since 2026-12-17 10:56 UTC, package from `1b9f3c2`, image `2f030d1` from `registry.local:9001`. Agent gap about 2 minutes. Checks passed: [starlingx-app.md](../3-operations/starlingx-app.md), section 7. Next: the Prometheus chart. | joule, kepler | V |
-| StarlingX application `ocloud-prometheus` (`charts/ocloud-prometheus/`, `stx-app-prometheus/`) | Built and tested on the KVM, not uploaded (TD86). Next: [prometheus-app.md](../3-operations/prometheus-app.md). | controllers (planned) | V |
+| StarlingX application `ocloud-prometheus` (`charts/ocloud-prometheus/`, `stx-app-prometheus/`) | First upload refused on 2026-12-17 (no image tag in values and overrides); fix on `prometheus-app-image-tag`, not merged (TD86). Next: [prometheus-app.md](../3-operations/prometheus-app.md). | controllers (planned) | V |
 | PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Running since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s, PDU user `ravi` with role `view`, certificate pinned (TD75 to TD80). First-day checks passed on 2026-12-17 ([pdu-collector.md](../3-operations/pdu-collector.md), section 5.1). | galileo | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
@@ -140,6 +141,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-17 | Switch to the StarlingX application done (Ravi): redo of the failed record, package from `1b9f3c2`, upload 10:55:19, `applied | completed` 10:56:18 UTC, agent gap about 2 min. Pods run `2f030d1` from `registry.local:9001`, DaemonSet managed by Helm; `/healthz`, `/catalog`, ETHOS catalog and the `/metrics` ratio 1.0000 checked on both nodes. Next step: the Prometheus chart. |
 | 2026-12-17 | Branch `prometheus-app`: Prometheus `v3.13.7` as the StarlingX application `ocloud-prometheus` on a controller (TD86), pod discovery of the agents, the PDU collector as a static target, 5 s scrape, 20 GiB volume, 30 days. The build script gates both applications and finds no Secret. Next step: Ravi merges, then the install. |
 | 2026-12-17 | TD86 agreed (Ravi): own Flux object name, pod discovery. The Prometheus volume claim stays after a remove (`helm.sh/resource-policy: keep`). Checks by Ravi: controller label and taint match the chart; collector and joule agent `/healthz` 200 from controller-1. Next step: Ravi merges, then the install. |
+| 2026-12-17 | First upload of `ocloud-prometheus` (from `13a86b3`, 14:16 UTC) refused: "charts specify no docker images." StarlingX reads image tags from the values and the static overrides, and the tag was empty. Branch `prometheus-app-image-tag`: tag `v3.13.7` in the overrides, an image scan gate in the build script for both applications. Next step: Ravi merges, deletes the failed record and uploads again. |
 
 ## 9. References
 

@@ -1,4 +1,6 @@
 # Lab values (no secret). A site changes them with system helm-override-update.
+image:
+  tag: v3.13.7    # StarlingX finds images by the tag in values and overrides
 # imagePullSecrets: []
 # default-registry-key: made by StarlingX for registry.local, used by the app apply
 imagePullSecrets:

@@ -1,7 +1,7 @@
 # Prometheus as a StarlingX application
 
 **Purpose:** install Prometheus on the StarlingX controllers as the application `ocloud-prometheus`. It scrapes the agents and the PDU collector and keeps the data on a volume.
-**Status:** 2026-12-17. Built and tested on the KVM (branch `prometheus-app`). Not uploaded and not applied. Placement and reachability checks of section 2 done by Ravi. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Status:** 2026-12-17. Built and tested on the KVM (branch `prometheus-app`). First upload refused (section 2 results); the fix is on branch `prometheus-app-image-tag`. Not applied. Placement and reachability checks of section 2 done by Ravi. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-prometheus` and the FluxCD manifests of `stx-app-prometheus/` (TD86). It is separate from the agent application `ocloud-telemetry` ([starlingx-app.md](starlingx-app.md)). It uses the same namespace and the same token Secret, and changes neither.
 
@@ -72,6 +72,7 @@ Results, 2026-12-17 (Ravi):
 | Chart placement | The node selector and the tolerations of `values.yaml` match the label and the taint (verified) |
 | From controller-1: PDU collector `http://192.168.206.200:5020/healthz` | 200 (verified) |
 | From controller-1: joule agent `http://192.168.206.82:5010/healthz` | 200 (verified) |
+| First upload, 14:16 UTC, package from `13a86b3` | Refused: `upload-failed`, "charts specify no docker images." (`sysinv.log` line 5656). The image tag was empty in the chart values merged with the static overrides. Fixed on branch `prometheus-app-image-tag`: the overrides set `image.tag: v3.13.7` (verified) |
 
 ## 3. Build and copy
 
@@ -80,15 +81,23 @@ Results, 2026-12-17 (Ravi):
 ```bash
 # run from: ~/ocloud-telemetry-agent, on main after the merge
 git status --short   # Expected: no output
-tools/build_stx_app.sh ~ stx-app-prometheus   # Expected: /home/oai-gnb/ocloud-prometheus-24.09-1.tgz, 11 file lines, 4 folder lines, then three lines that end in "passed"
+tools/build_stx_app.sh ~ stx-app-prometheus   # Expected: /home/oai-gnb/ocloud-prometheus-24.09-1.tgz, 11 file lines, 4 folder lines, then "image scan: quay.io/prometheus/prometheus:v3.13.7: passed", then three lines that end in "passed"
 scp -J root@"$GALILEO" ~/"$APP_TAR" sysadmin@"$CONTROLLER":   # Expected: ocloud-prometheus-24.09-1.tgz  100% ...
 ```
 
-The three gates are the `helm lint` with the chart defaults, the `helm_repo` match, and the check for a Secret or a token. A failed gate writes no tarball.
+The four gates are the image scan, the `helm lint` with the chart defaults, the `helm_repo` match, and the check for a Secret or a token. A failed gate writes no tarball.
 
 ## 4. Upload
 
-The upload does not touch a running pod.
+The upload does not touch a running pod. StarlingX reads the image tags from the chart values and the static overrides, not from the rendered template. Every image of the application thus needs an explicit tag there. Without it, the upload fails with "charts specify no docker images."
+
+If an earlier upload failed, delete its record first. Then do section 3 again, and continue with the upload.
+
+**Active controller**
+
+```bash
+system application-delete ocloud-prometheus   # only after a failed upload. Expected: Application ocloud-prometheus deleted.
+```
 
 **Active controller**
 

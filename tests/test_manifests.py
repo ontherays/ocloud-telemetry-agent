@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -16,6 +17,12 @@ APP = os.path.join(ROOT, "stx-app")
 OVERRIDES = os.path.join(APP, "fluxcd-manifests", "ocloud-telemetry-agent",
                          "ocloud-telemetry-agent-static-overrides.yaml")
 HELM = shutil.which("helm")
+
+
+def image_scan(values, overrides):
+    """The image line of the build gate: values merged with the app overrides, as StarlingX reads them."""
+    return subprocess.run([sys.executable, os.path.join(ROOT, "tools", "stx_image_scan.py"),
+                           values, overrides], check=True, capture_output=True, text=True).stdout.strip()
 
 
 def read(name):
@@ -167,6 +174,10 @@ class ChartTest(unittest.TestCase):
         self.assertEqual(name, repo.group(1))
         release = text(os.path.join(flux, "ocloud-telemetry-agent", "helmrelease.yaml"))
         self.assertIn("sourceRef:\n        kind: HelmRepository\n        name: %s\n" % name, release)
+
+    def test_starlingx_image_scan_finds_the_agent_image(self):
+        self.assertEqual(image_scan(os.path.join(CHART, "values.yaml"), OVERRIDES),
+                         "image scan: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1: passed")
 
     def test_token_secret_stays_outside(self):
         values = text(os.path.join(CHART, "values.yaml"))

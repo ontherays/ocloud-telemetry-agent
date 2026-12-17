@@ -11,6 +11,12 @@ TAR="$OUT/$(field app_name)-$(field app_version).tgz"
 CHARTS=$(awk '$1 == "chart:" {print $2}' "$APP"/fluxcd-manifests/*/helmrelease.yaml)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+# StarlingX finds the images in the values merged with the static overrides
+SCAN=""
+for c in $CHARTS; do
+    SCAN+=$(python3 "$ROOT/tools/stx_image_scan.py" "$ROOT/charts/$c/values.yaml" \
+        "$APP/fluxcd-manifests/$c/$c-static-overrides.yaml")$'\n'
+done
 # StarlingX lints the chart with its default values on upload
 for c in $CHARTS; do
     if ! LINT=$(helm lint "$ROOT/charts/$c" 2>&1); then
@@ -42,6 +48,7 @@ tar -czf "$TAR" -C "$WORK" --sort=name --owner=0 --group=0 --numeric-owner \
     metadata.yaml fluxcd-manifests charts checksum.md5
 echo "$TAR"
 tar -tzf "$TAR"
+printf "%s" "$SCAN"
 echo "helm lint with the chart default values: passed"
 echo "helm_repo $(field helm_repo) matches the HelmRepository URL: passed"
 echo "no Secret and no token in the tarball: passed"
