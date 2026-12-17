@@ -1,0 +1,31 @@
+# Lab values (no secret). A site changes them with system helm-override-update.
+createNamespace: false
+image:
+  tag: f345716
+nodes:
+  joule:
+    GNB_COMM: "gnb,nr-softmodem"
+    WATCH_PCI: "0000:ca:01.3"
+    FH_IFACE: "enp202s0f0"
+    FH_VF: "3"
+    PTP_SOCK: "/var/run/ptp4l-ptp-fh"
+    PTP_DOMAIN: "24"
+    CLOCK_SOURCE: "PTP"
+    RUNS_MAX_MB: "2048"
+    RUNS_COMPRESS_AFTER_DAYS: "0"
+    ENABLE_PERF: "true"
+    ENABLE_UNCORE: "true"
+  kepler:
+    GNB_COMM: "gnb,nr-softmodem"
+    WATCH_PCI: "0000:ca:11.2"
+    FH_IFACE: "enp202s0f1"
+    FH_VF: "2"
+    PTP_SOCK: "/var/run/ptp4l-ptp-fh"
+    PTP_DOMAIN: "24"
+    CLOCK_SOURCE: "PTP"
+    RUNS_MAX_MB: "2048"
+    RUNS_COMPRESS_AFTER_DAYS: "0"
+    ENABLE_PERF: "true"
+    ENABLE_UNCORE: "true"
+    ENABLE_HEALTH: "true"
+    AUTH_REQUIRED: "true"

@@ -1,0 +1,5 @@
+app_name: ocloud-telemetry
+app_version: 24.09-1
+maintain_user_overrides: true
+supported_k8s_version:
+  minimum: 1.24.4

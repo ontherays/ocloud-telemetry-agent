@@ -1,0 +1,23 @@
+# The token Secret is never in the chart: create it before the install.
+existingSecret: ocloud-telemetry-token
+
+namespace: ocloud-telemetry
+# false when the namespace exists before the install (the StarlingX app)
+createNamespace: true
+
+image:
+  repository: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent
+  tag: ""             # required, for example the short commit of the image
+  pullPolicy: IfNotPresent
+imagePullSecrets:
+  - regcred
+
+apiPort: 5010
+nodeLabel: {ocloud-telemetry: enabled}
+resources:
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {cpu: 500m, memory: 512Mi}
+
+# One settings map for each node name: it becomes <node>.env in the ConfigMap.
+# An empty value means that the check is skipped.
+nodes: {}

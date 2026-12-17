@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ocloud-telemetry-nodes
+  namespace: {{ .Values.namespace }}
+data:
+{{- range $node, $settings := .Values.nodes }}
+  {{ $node }}.env: |
+{{- range $key, $value := $settings }}
+    {{ $key }}={{ $value }}
+{{- end }}
+{{- end }}

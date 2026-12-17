@@ -1,0 +1,30 @@
+apiVersion: "helm.toolkit.fluxcd.io/v2"
+kind: HelmRelease
+metadata:
+  name: ocloud-telemetry-agent
+  labels:
+    chart_group: ocloud-telemetry-agent
+spec:
+  releaseName: ocloud-telemetry-agent
+  chart:
+    spec:
+      chart: ocloud-telemetry-agent
+      version: 0.1.0
+      sourceRef:
+        kind: HelmRepository
+        name: stx-platform
+  interval: 1m
+  timeout: 30m
+  test:
+    enable: false
+  install:
+    disableHooks: false
+  upgrade:
+    disableHooks: false
+  valuesFrom:
+    - kind: Secret
+      name: ocloud-telemetry-agent-static-overrides
+      valuesKey: ocloud-telemetry-agent-static-overrides.yaml
+    - kind: Secret
+      name: ocloud-telemetry-agent-system-overrides
+      valuesKey: ocloud-telemetry-agent-system-overrides.yaml

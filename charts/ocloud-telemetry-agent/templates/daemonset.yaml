@@ -1,0 +1,79 @@
+{{- if not .Values.image.tag }}{{ fail "set image.tag" }}{{ end }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ocloud-telemetry-agent
+  namespace: {{ .Values.namespace }}
+  labels: {app: ocloud-telemetry-agent}
+spec:
+  selector:
+    matchLabels: {app: ocloud-telemetry-agent}
+  template:
+    metadata:
+      labels:
+        app: ocloud-telemetry-agent
+        app.starlingx.io/component: platform    # run on the platform CPUs
+    spec:
+      hostNetwork: true       # ETHOS reaches the node address on the API port
+      hostPID: true           # /proc shows the gNB processes
+      automountServiceAccountToken: false       # no use of the Kubernetes API
+      nodeSelector:
+        {{- toYaml .Values.nodeLabel | nindent 8 }}
+      tolerations:
+        - operator: Exists
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: agent
+          image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            runAsUser: 0      # only root can read energy_uj
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              add: [PERFMON]  # perf, with perf_event_paranoid 2
+          env:                # these win over the node file
+            - name: NODE_NAME
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+            - {name: NODE_CONFIG_DIR, value: /etc/ocloud-telemetry/nodes}
+            - {name: AUTH_TOKEN_FILE, value: /etc/ocloud-telemetry/auth/token}
+            - {name: RUNS_DIR, value: /mnt/debugging-logs/runs}
+            # The runtime can hide the powercap folder of the own /sys.
+            - {name: POWERCAP_ROOT, value: /host/sys/class/powercap}
+            - {name: PTP_CLIENT_DIR, value: /run/ocloud-telemetry}
+            - {name: API_PORT, value: {{ .Values.apiPort | quote }}}
+          ports:
+            - {name: api, containerPort: {{ .Values.apiPort }}, hostPort: {{ .Values.apiPort }}}
+          volumeMounts:
+            - {name: sys, mountPath: /host/sys, readOnly: true}
+            - {name: runs, mountPath: /mnt/debugging-logs/runs}
+            - {name: ptp-socket, mountPath: /var/run/ptp4l-ptp-fh}
+            # ptp4l answers to this path, so it is the same on the host
+            - {name: ptp-client, mountPath: /run/ocloud-telemetry}
+            - {name: nodes, mountPath: /etc/ocloud-telemetry/nodes, readOnly: true}
+            - {name: token, mountPath: /etc/ocloud-telemetry/auth, readOnly: true}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          livenessProbe:
+            httpGet: {host: 127.0.0.1, port: {{ .Values.apiPort }}, path: /healthz}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+      volumes:
+        - name: sys
+          hostPath: {path: /sys, type: Directory}
+        - name: runs        # kubelet makes a missing folder: owner root, mode 755
+          hostPath: {path: /mnt/debugging-logs/runs, type: DirectoryOrCreate}
+        - name: ptp-socket
+          hostPath: {path: /var/run/ptp4l-ptp-fh, type: Socket}
+        - name: ptp-client
+          hostPath: {path: /run/ocloud-telemetry, type: DirectoryOrCreate}
+        - name: nodes
+          configMap: {name: ocloud-telemetry-nodes}
+        - name: token
+          secret: {secretName: {{ .Values.existingSecret }}, defaultMode: 0400}

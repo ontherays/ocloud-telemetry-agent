@@ -1,0 +1,4 @@
+# namespace.yaml is not a resource, as in the StarlingX metrics-server app: the
+# namespace holds the token Secret, so a remove of the app must not delete it.
+resources:
+  - helmrepository.yaml

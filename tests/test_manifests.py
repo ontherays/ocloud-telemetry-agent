@@ -1,12 +1,21 @@
+import hashlib
 import os
 import re
+import shutil
+import subprocess
+import tarfile
 import tempfile
 import unittest
 
 from agent.config import Config, parse_env_file
 
-DEPLOY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                      "deploy", "base")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEPLOY = os.path.join(ROOT, "deploy", "base")
+CHART = os.path.join(ROOT, "charts", "ocloud-telemetry-agent")
+APP = os.path.join(ROOT, "stx-app")
+OVERRIDES = os.path.join(APP, "fluxcd-manifests", "ocloud-telemetry-agent",
+                         "ocloud-telemetry-agent-static-overrides.yaml")
+HELM = shutil.which("helm")
 
 
 def read(name):
@@ -83,6 +92,131 @@ class DaemonSetTest(unittest.TestCase):
 
     def test_image_tag_is_set_at_render(self):
         self.assertRegex(read("daemonset.yaml"), r"image: \S+/ocloud-telemetry-agent:IMAGE_TAG\n")
+
+
+def text(path):
+    with open(path) as f:
+        return f.read()
+
+
+def host_paths(manifest):
+    return sorted(re.findall(r"hostPath: \{path: (\S+), type: (\w+)\}", manifest))
+
+
+def override_nodes():
+    """{node: {key: value}} from the lab overrides (2-space node, 4-space keys)."""
+    out, node = {}, None
+    for line in text(OVERRIDES).split("nodes:\n", 1)[1].splitlines():
+        m = re.match(r"  (\w+):$", line)
+        if m:
+            node = out.setdefault(m.group(1), {})
+            continue
+        m = re.match(r'    (\w+): "(.*)"$', line)
+        if m:
+            node[m.group(1)] = m.group(2)
+    return out
+
+
+def all_text(folder):
+    for base, _, files in os.walk(folder):
+        for name in files:
+            with open(os.path.join(base, name), "rb") as f:
+                yield os.path.relpath(os.path.join(base, name), folder), f.read()
+
+
+# a key, a password, a Secret object or a token value; a reference by name is allowed
+SECRET = re.compile(rb"BEGIN |stringData|password|^\s*token:|^kind: Secret", re.M)
+
+
+class ChartTest(unittest.TestCase):
+    """The chart makes the objects of deploy/base (TD82)."""
+
+    def test_platform_label_node_label_and_host_network(self):
+        template = text(os.path.join(CHART, "templates", "daemonset.yaml"))
+        self.assertIn("app.starlingx.io/component: platform", template)
+        self.assertIn("hostNetwork: true", template)
+        self.assertIn("hostPID: true", template)
+        self.assertIn("nodeLabel: {ocloud-telemetry: enabled}", text(os.path.join(CHART, "values.yaml")))
+        self.assertIn("apiPort: 5010", text(os.path.join(CHART, "values.yaml")))
+
+    def test_every_host_path_of_the_base(self):
+        template = text(os.path.join(CHART, "templates", "daemonset.yaml"))
+        self.assertEqual(host_paths(template), host_paths(read("daemonset.yaml")))
+        self.assertEqual(len(host_paths(template)), 4)
+
+    def test_only_perfmon_is_added(self):
+        template = text(os.path.join(CHART, "templates", "daemonset.yaml"))
+        self.assertIn("drop: [ALL]", template)
+        self.assertEqual(re.findall(r"add: \[(.*)\]", template), ["PERFMON"])
+        self.assertNotIn("privileged: true", template)
+
+    def test_lab_overrides_equal_the_node_files(self):
+        nodes = override_nodes()
+        self.assertEqual(sorted(nodes), ["joule", "kepler"])
+        for node, settings in nodes.items():
+            self.assertEqual(settings, parse_env_file(node_file(node)), node)
+
+    def test_token_secret_stays_outside(self):
+        values = text(os.path.join(CHART, "values.yaml"))
+        self.assertIn("existingSecret: ocloud-telemetry-token", values)
+        for name, data in list(all_text(CHART)) + list(all_text(APP)):
+            self.assertIsNone(SECRET.search(data), name)
+
+    @unittest.skipUnless(HELM, "helm is not installed")
+    def test_render_equals_the_base(self):
+        import yaml   # only with helm, on the KVM
+        out = subprocess.run([HELM, "template", "ocloud-telemetry-agent", CHART, "-f", OVERRIDES,
+                              "--set", "createNamespace=true", "--set", "image.tag=IMAGE_TAG"],
+                             check=True, capture_output=True, text=True).stdout
+        chart = {o["kind"]: o for o in yaml.safe_load_all(out) if o}
+        base = {o["kind"]: o for n in ("namespace.yaml", "nodes.yaml", "daemonset.yaml")
+                for o in yaml.safe_load_all(read(n)) if o}
+        app_ns = yaml.safe_load(text(os.path.join(APP, "fluxcd-manifests", "base", "namespace.yaml")))
+        self.assertEqual(app_ns, base["Namespace"])
+        for kind in ("Namespace", "DaemonSet"):
+            self.assertEqual(chart[kind], base[kind], kind)
+        for node in ("joule", "kepler"):
+            self.assertEqual(parse_env_file(chart["ConfigMap"]["data"][node + ".env"]),
+                             parse_env_file(node_file(node)), node)
+
+
+@unittest.skipUnless(HELM, "helm is not installed")
+class AppTarballTest(unittest.TestCase):
+    LAYOUT = [
+        "charts/ocloud-telemetry-agent-0.1.0.tgz",
+        "checksum.md5",
+        "fluxcd-manifests/base/helmrepository.yaml",
+        "fluxcd-manifests/base/kustomization.yaml",
+        "fluxcd-manifests/base/namespace.yaml",
+        "fluxcd-manifests/kustomization.yaml",
+        "fluxcd-manifests/ocloud-telemetry-agent/helmrelease.yaml",
+        "fluxcd-manifests/ocloud-telemetry-agent/kustomization.yaml",
+        "fluxcd-manifests/ocloud-telemetry-agent/ocloud-telemetry-agent-static-overrides.yaml",
+        "fluxcd-manifests/ocloud-telemetry-agent/ocloud-telemetry-agent-system-overrides.yaml",
+        "metadata.yaml",
+    ]
+
+    def test_tarball_layout_checksum_and_no_secret(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = subprocess.run([os.path.join(ROOT, "tools", "build_stx_app.sh"), d],
+                                 check=True, capture_output=True, text=True).stdout
+            path = out.splitlines()[0]
+            self.assertEqual(path, os.path.join(d, "ocloud-telemetry-24.09-1.tgz"))
+            folder = os.path.join(d, "x")
+            with tarfile.open(path) as t:
+                files = sorted(m.name for m in t.getmembers() if m.isfile())
+                t.extractall(folder)
+            self.assertEqual(files, self.LAYOUT)
+            for line in text(os.path.join(folder, "checksum.md5")).splitlines():
+                digest, name = line.split("  ", 1)
+                with open(os.path.join(folder, name), "rb") as f:
+                    self.assertEqual(hashlib.md5(f.read()).hexdigest(), digest, name)
+            with tarfile.open(os.path.join(folder, files[0])) as t:
+                t.extractall(os.path.join(folder, "chart"))
+            for name, data in all_text(folder):
+                if name.endswith(".tgz"):
+                    continue
+                self.assertIsNone(SECRET.search(data), name)
 
 
 if __name__ == "__main__":

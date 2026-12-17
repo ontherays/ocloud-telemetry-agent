@@ -1,0 +1,11 @@
+# The namespace of the app. It is not a resource of base/kustomization.yaml: it
+# exists before the app (with the token Secret), and the chart does not make it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ocloud-telemetry
+  labels:
+    app.starlingx.io/component: platform
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged

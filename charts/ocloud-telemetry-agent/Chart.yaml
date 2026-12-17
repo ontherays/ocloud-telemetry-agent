@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ocloud-telemetry-agent
+description: RAPL energy and gNB role CPU agent for StarlingX worker nodes
+type: application
+version: 0.1.0
+appVersion: "f345716"

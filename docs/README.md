@@ -28,6 +28,7 @@
 | [host-service.md](3-operations/host-service.md) | The old agent service on joule, disabled and kept as the rollback |
 | [deploy-daemonset.md](3-operations/deploy-daemonset.md) | Install, roll back and configure the DaemonSet |
 | [influx-shipper.md](3-operations/influx-shipper.md) | Shipper on galileo |
+| [starlingx-app.md](3-operations/starlingx-app.md) | Build, upload and apply of the StarlingX application `ocloud-telemetry`, and the rollback |
 | [pdu-collector.md](3-operations/pdu-collector.md) | View-only PDU user, install and checks of the PDU collector on galileo |
 | [lab-parameters.md](3-operations/lab-parameters.md) | All lab addresses, ports, names and paths |
 | **4-reports** | |

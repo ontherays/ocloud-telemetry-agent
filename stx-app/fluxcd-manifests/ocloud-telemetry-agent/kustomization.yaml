@@ -1,0 +1,12 @@
+namespace: ocloud-telemetry
+resources:
+  - helmrelease.yaml
+secretGenerator:
+  - name: ocloud-telemetry-agent-static-overrides
+    files:
+      - ocloud-telemetry-agent-static-overrides.yaml
+  - name: ocloud-telemetry-agent-system-overrides
+    files:
+      - ocloud-telemetry-agent-system-overrides.yaml
+generatorOptions:
+  disableNameSuffixHash: true

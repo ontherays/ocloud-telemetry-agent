@@ -13,15 +13,16 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `94d331b`: agent code `f345716`, the contract notes, the token check on for joule, the PDU collector with certificate pinning and its install record, TD67 to TD80 | V |
-| `bmwlab/main` | `798c69c`, the lab branch, with `main` merged | V |
+| `main`, `origin/main` | `2f030d1`: agent code with `/metrics` (TD81, not in an image yet), the contract notes, the token check on for joule, the PDU collector with certificate pinning and its install record, TD67 to TD81 | V |
+| `bmwlab/main` | `dc93b31`, the lab branch, with `main` merged | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
 | Branch `record-pdu-collector-install` | Merged as `94d331b`. | V |
-| Branch `metrics-endpoint` | From `main`. Agent route `/metrics` (TD81), tests and docs. Not merged, no image. | V |
+| Branch `metrics-endpoint` | Merged as `2f030d1` and pushed. No image yet. | V |
+| Branch `starlingx-app-package` | From `main`. Helm chart, StarlingX application and build script (TD82, TD83). Not merged, not uploaded. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
-| Tests | `python3 -m tests.test_correctness` passes, and 140 unit tests pass on Python 3.12. In the Python 3.9 image, 138 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
+| Tests | `python3 -m tests.test_correctness` passes, and 147 unit tests pass on Python 3.12. In the Python 3.9 image, 143 pass and 4 are skipped: 2 need rsync (one also a user other than root), 2 need helm. `tools/test_classify.sh`: 9 pass. | V |
 
 ## 3. Components
 
@@ -41,6 +42,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Shipper `ocloud-shipper.service`, version `f345716`: closed runs only, exact times, tags `ethos_run_id` and `job_id`, CPU rows only with `meta.ship_cpu` (TD63, TD64), `gnb-config.yml` not pulled. Sources joule (mirror `runs-mirror` through the link `mirrors/joule`) and kepler (`mirrors/kepler`, since 2026-12-15). | Running since 2026-12-15. Live proof: tags in `infra-telemetry`, no `ocloud_cpu` ([influx-shipper.md](../3-operations/influx-shipper.md), section 4.9). | galileo | L |
 | Agent on kepler: DaemonSet `f345716`, port 5010, token required, health on | In use since 2026-12-15 (Ravi), first version `b97eceb` since 03:18 UTC. Smoke test passed. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
+| StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Built and tested on the KVM. Its render equals `deploy/base`. Not uploaded (TD82, TD83). | joule, kepler (planned) | V |
 | PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Running since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s, PDU user `ravi` with role `view`, certificate pinned (TD75 to TD80) | galileo | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
@@ -123,6 +125,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-16 | TB43 applied on joule by Ravi: `/healthz` `auth_required` true, `/catalog` 401 without the token and 200 with it, ETHOS catalog `agent_reachable` true, kepler unchanged. Switch removal from the code after one week (TD72). `pdu-collector` rebased on `f0e8e43`, with certificate pinning to the PDU (TD80) and 27 collector tests. |
 | 2026-12-16 | PDU collector `925302e` installed on galileo (Ravi): service active and enabled, `/healthz` `925302e`, `/metrics` 401 without the token, `/window` with the expected idle values. Incident: the first start used the `admin` account (06:28 to 06:31 UTC); nothing was written. Guide fixed: `>|`, password rule, pin as 64 digits read from two hosts, account check, firewall check, wait 75 s, setup map. Next steps: event log after one hour, Wh check after 24 h. |
 | 2026-12-17 | R2 started. Branch `metrics-endpoint`: agent route `/metrics` with RAPL energy and role CPU counters, newest sample time, sampler errors and an info gauge (TD81), no power gauge. A scrape reads kept totals only. Next step: Ravi merges, builds an image and runs [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 5.2. |
+| 2026-12-17 | R2 branch `starlingx-app-package`: Helm chart with the objects of `deploy/base`, FluxCD application `ocloud-telemetry` 24.09-1 without a plugin, build script, render and tarball tests (TD82, TD83). Next step: Ravi merges, then follows [starlingx-app.md](../3-operations/starlingx-app.md). |
 
 ## 9. References
 
