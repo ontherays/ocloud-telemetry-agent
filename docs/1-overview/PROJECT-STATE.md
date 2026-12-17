@@ -1,7 +1,7 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-16, after the rounds R0, R1a and R1b (merged) and the phase A study of R2 and R6a. Agent `f345716` is in use on joule and kepler, and the new shipper on galileo (2026-12-15). Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-17, after the rounds R0, R1a and R1b (merged), R6a (PDU collector running) and the start of R2. Agent `f345716` is in use on joule and kepler, and the new shipper on galileo (2026-12-15). Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
@@ -13,14 +13,15 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `925302e`: agent code `f345716`, the contract notes, the token check on for joule, the PDU collector with certificate pinning, TD67 to TD80 | V |
-| `bmwlab/main` | `d72dbda`, the lab branch, with `main` merged | V |
+| `main`, `origin/main` | `94d331b`: agent code `f345716`, the contract notes, the token check on for joule, the PDU collector with certificate pinning and its install record, TD67 to TD80 | V |
+| `bmwlab/main` | `798c69c`, the lab branch, with `main` merged | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
-| Branch `record-pdu-collector-install` | From `main`. Documents only: install results, guide fixes, setup map. Not merged. | V |
+| Branch `record-pdu-collector-install` | Merged as `94d331b`. | V |
+| Branch `metrics-endpoint` | From `main`. Agent route `/metrics` (TD81), tests and docs. Not merged, no image. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
-| Tests | `python3 -m tests.test_correctness` passes, and 135 unit tests pass on Python 3.12. In the Python 3.9 image, 133 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
+| Tests | `python3 -m tests.test_correctness` passes, and 140 unit tests pass on Python 3.12. In the Python 3.9 image, 138 pass and 2 are skipped: they need rsync, and one also needs a user other than root. `tools/test_classify.sh`: 9 pass. | V |
 
 ## 3. Components
 
@@ -121,6 +122,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-16 | PDU collector built (branch `pdu-collector`): JSON-RPC read allowlist, outlet allowlist, step integration into `/window`, reasons for joule (not metered) and the 50 W floor, back-off, Wh cross-check, fake-PDU tests. Guide and API written. Next step: Ravi merges, makes the view-only PDU user and installs it on galileo. |
 | 2026-12-16 | TB43 applied on joule by Ravi: `/healthz` `auth_required` true, `/catalog` 401 without the token and 200 with it, ETHOS catalog `agent_reachable` true, kepler unchanged. Switch removal from the code after one week (TD72). `pdu-collector` rebased on `f0e8e43`, with certificate pinning to the PDU (TD80) and 27 collector tests. |
 | 2026-12-16 | PDU collector `925302e` installed on galileo (Ravi): service active and enabled, `/healthz` `925302e`, `/metrics` 401 without the token, `/window` with the expected idle values. Incident: the first start used the `admin` account (06:28 to 06:31 UTC); nothing was written. Guide fixed: `>|`, password rule, pin as 64 digits read from two hosts, account check, firewall check, wait 75 s, setup map. Next steps: event log after one hour, Wh check after 24 h. |
+| 2026-12-17 | R2 started. Branch `metrics-endpoint`: agent route `/metrics` with RAPL energy and role CPU counters, newest sample time, sampler errors and an info gauge (TD81), no power gauge. A scrape reads kept totals only. Next step: Ravi merges, builds an image and runs [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 5.2. |
 
 ## 9. References
 

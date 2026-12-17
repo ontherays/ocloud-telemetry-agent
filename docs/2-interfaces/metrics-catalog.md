@@ -1,7 +1,7 @@
 # Metrics catalog
 
 **Purpose:** every metric that the agent writes, its name in the PM dictionary, and its measurement ID in the telemetry contract.
-**Status:** current on 2026-12-14, from the code of branch `run-retention-and-shipper-fixes`. A test compares section 8 with the code. There is no Prometheus endpoint yet (TD5 in [design.md](../1-overview/design.md)).
+**Status:** current on 2026-12-17, from the code of branch `metrics-endpoint`. A test compares section 8 with the code. The Prometheus names of `/metrics` are in section 9 (TD5, TD81 in [design.md](../1-overview/design.md)).
 
 ## 1. Common columns
 
@@ -125,7 +125,21 @@ Notes:
 - `hw.ipc_mpki` and `hw.cstate` are unavailable on a node without isolated CPUs.
 - "Not for OAI" applies when at least one function in the configuration is an OAI function.
 
-## 9. References
+## 9. Prometheus metrics
 
-- Collectors: `agent/collectors/`. InfluxDB names: [influx-shipper.md](../3-operations/influx-shipper.md), section 6.
+The route `/metrics` of the agent serves these families, with the prefix `ocloud_telemetry_` (`agent/api/metrics.py`). Each counter starts at 0 when the agent starts. There is no power gauge: Prometheus derives the power with `rate()` (TD81).
+
+| Metric | Type | Labels | Source | PM dictionary name |
+|---|---|---|---|---|
+| `ocloud_telemetry_rapl_energy_joules_total` | counter, J | `node`, `socket`, `domain` (`package` or `dram`) | RAPL `energy_uj`, wrap corrected (`agent/collectors/rapl.py`, `increments`) | `ECnodePackage` (`domain="package"`), `ECnodeDram` (`domain="dram"`) |
+| `ocloud_telemetry_role_cpu_seconds_total` | counter, s | `node`, `socket`, `role` | The role series of `cpu.role_socket` | `roleCpuTime` |
+| `ocloud_telemetry_rapl_last_sample_timestamp_seconds` | gauge, Unix s | `node` | Wall time of the newest RAPL sample | none |
+| `ocloud_telemetry_sampler_errors_total` | counter | `node` | Errors that the sampling loops report | none |
+| `ocloud_telemetry_info` | gauge, always 1 | `node`, `version`, `clock_source` | `/healthz` version and `CLOCK_SOURCE` | none |
+
+A report for a window is the increase of a counter, for example `sum by (node, socket) (increase(ocloud_telemetry_rapl_energy_joules_total{domain="package"}[1m]))` for `ECnodePackage` (TD8). A RAPL read that fails is not an error in `sampler_errors_total`: the next sample covers the time, as in `/window`.
+
+## 10. References
+
+- Collectors: `agent/collectors/`. Prometheus exposition: `agent/api/metrics.py`, tests `tests/test_metrics.py`. InfluxDB names: [influx-shipper.md](../3-operations/influx-shipper.md), section 6.
 - Specifications: [standards.md](../1-overview/standards.md).

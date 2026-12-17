@@ -370,6 +370,36 @@ Compressed runs stay compressed. Unpack them with `tar` if you need them.
 | Pods | Running on joule and kepler |
 | `/healthz` | `version` `f345716` on both nodes. `auth_required` true on kepler, false on joule. |
 
+### 5.2 Metrics check after an image with `/metrics`
+
+Run this after the update of section 5 to an image that has `/metrics` (TD81). It reads two scrapes 60 s apart. Then it asks `/window` for the same span, from the newest sample time of each scrape. The two package energies must agree within 1 %. Run it once with `$JOULE` and once with `$KEPLER`.
+
+**KVM**
+
+```bash
+curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://"$JOULE":5010/metrics   # without the token. Expected: 401
+curl -s -m 5 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://"$JOULE":5010/metrics | grep -c '^ocloud_telemetry_rapl_energy_joules_total'   # Expected: 4 (2 sockets, package and dram)
+python3 - "$JOULE":5010 60 ~/.ocloud-agent-token <<'EOF'   # Expected after 60 s: span about 60 s, ratio 0.99 to 1.01, coverage 1.0
+import json, os, re, sys, time, urllib.request
+host, wait = sys.argv[1], float(sys.argv[2])
+token = open(os.path.expanduser(sys.argv[3])).read().strip()
+def get(path):
+    req = urllib.request.Request("http://%s%s" % (host, path), headers={"Authorization": "Bearer " + token})
+    return urllib.request.urlopen(req, timeout=20).read().decode()
+def scrape():
+    text = get("/metrics")
+    joules = sum(float(v) for v in re.findall(r'^ocloud_telemetry_rapl_energy_joules_total\{[^}]*domain="package"\} (\S+)$', text, re.M))
+    newest = float(re.search(r'^ocloud_telemetry_rapl_last_sample_timestamp_seconds\{[^}]*\} (\S+)$', text, re.M).group(1))
+    return newest, joules
+t1, e1 = scrape(); time.sleep(wait); t2, e2 = scrape()
+w = json.loads(get("/window?from=%.3f&to=%.3f&measurements=energy.package" % (t1, t2)))
+window_j = sum(r["energy_j"] for r in w["energy"])
+print("span %.1f s, metrics %.2f J, window %.2f J, ratio %.4f, coverage %s" % (t2 - t1, e2 - e1, window_j, (e2 - e1) / window_j, w["coverage"]))
+EOF
+```
+
+The same script ran against a fake node on the KVM on 2026-12-17 with a 10 s span: ratio 1.0000, coverage 1.0.
+
 ## 6. Change of a setting
 
 Change `deploy/base/nodes.yaml`, write the manifest again as in step 1, and apply it. Then start the pods again, because a pod reads its file only at the start:

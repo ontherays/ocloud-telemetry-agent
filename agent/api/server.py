@@ -7,6 +7,7 @@
     POST /experiment/stop
     GET  /experiment/status
     GET  /health
+    GET  /metrics            Prometheus text format
 """
 import json
 import math
@@ -19,6 +20,7 @@ from ..catalog import UnknownMeasurement
 from ..service import RunConflict, WindowError, WindowTooOld
 from ..util import log
 from .auth import TokenError, allowed, load_token
+from .metrics import CONTENT_TYPE, exposition
 
 MAX_BODY = 64 * 1024
 
@@ -28,6 +30,10 @@ class ApiError(Exception):
         super().__init__(message)
         self.status = status
         self.body = dict({"error": message}, **extra)
+
+
+class Text(str):
+    """An answer that is sent as it is, not as JSON."""
 
 
 class Request:
@@ -103,6 +109,7 @@ ROUTES = {
     ("POST", "/experiment/stop"): post_stop,
     ("GET", "/experiment/status"): lambda agent, request: (200, agent.status()),
     ("GET", "/health"): get_health,
+    ("GET", "/metrics"): lambda agent, request: (200, Text(exposition(agent))),
 }
 
 
@@ -144,9 +151,12 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = _handle
 
     def _send(self, status, content):
-        data = json.dumps(content, default=str).encode()
+        if isinstance(content, Text):
+            data, kind = content.encode(), CONTENT_TYPE
+        else:
+            data, kind = json.dumps(content, default=str).encode(), "application/json"
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
         if status == 401:
             self.send_header("WWW-Authenticate", "Bearer")

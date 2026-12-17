@@ -76,6 +76,7 @@ class Agent:
         self._archive = None
         self._run_ids = []
         self._worker = None
+        self.sampler_errors = 0
         topology = TopologyCollector()
         self.static = topology.static() if topology.available() else {}
         self.collectors, self.reasons = self._build_collectors()
@@ -165,6 +166,7 @@ class Agent:
             getattr(archive, method)(*sample)
 
     def _sampling_error(self, text):
+        self.sampler_errors += 1
         archive = self._archive
         if archive:
             archive.note_error(text)

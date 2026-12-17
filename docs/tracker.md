@@ -1,7 +1,7 @@
 # Tracker
 
 **Purpose:** the status of the rounds, the known bugs and the open checks.
-**Status:** current on 2026-12-16. Update this file in every round.
+**Status:** current on 2026-12-17. Update this file in every round.
 
 ## 1. Rounds
 
@@ -19,8 +19,9 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | ETHOS part | in progress | - | - | Main session, in the ETHOS repository. At `db599c5` ETHOS makes one capture for each run and reads `/window` (`execution/energy_capture.py`). |
 | Console part | not started | - | - | Console session, in the console repository |
 | R6a, PDU collector | merged, installed, running at 5 s | `pdu-collector` | `925302e` | Collector on galileo since 2026-12-16 06:46:52 UTC (TD75 to TD80). Guide: [pdu-collector.md](3-operations/pdu-collector.md). |
-| R6a, install record | built, not merged | `record-pdu-collector-install` | - | Live install results, guide fixes, setup map section |
-| R2 | not started | - | - | Needs TD11 and the checks for StarlingX |
+| R6a, install record | merged | `record-pdu-collector-install` | `94d331b` | Live install results, guide fixes, setup map section |
+| R2, metrics endpoint | built, not merged, no image | `metrics-endpoint` | - | Agent route `/metrics` (TD81). Live check after a new image: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 5.2. |
+| R2 | in progress | - | - | TD67 replaces TD11. Branches in [plan.md](1-overview/plan.md), section 2. |
 | R3 | not started | - | - | Needs TD10 |
 | R4 | not started | - | - | In `o2-focom-nfo` |
 | R5 | not started | - | - | In the ETHOS repository |

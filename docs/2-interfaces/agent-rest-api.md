@@ -1,7 +1,7 @@
 # Agent REST API
 
 **Purpose:** the routes of the agent in `serve` mode.
-**Status:** version 1, 2026-12-14, from `agent/api/server.py`. It is in use on joule since 2026-12-14. A smoke test from the KVM passed on that day.
+**Status:** version 1, 2026-12-17, from `agent/api/server.py`. The route `/metrics` is on branch `metrics-endpoint`, not in an image yet. It is in use on joule since 2026-12-14. A smoke test from the KVM passed on that day.
 
 The meaning of the values and flags is in [telemetry-contract.md](telemetry-contract.md), sections 3 and 6.
 
@@ -29,6 +29,7 @@ If the token is required and its file is missing or empty, the agent does not st
 | `POST /experiment/stop` | - | 200 with the content of `summary.json` | 409 if no run is active |
 | `GET /experiment/status` | - | 200, section 6 | - |
 | `GET /health` | - | 200, section 7 | 404 `{error, run_retention}` if health is off |
+| `GET /metrics` | - | 200, Prometheus text format 0.0.4, section 7.1 | - |
 
 An unknown path gives 404. A wrong method gives 405. A request body of more than 64 KiB gives 413.
 
@@ -110,6 +111,18 @@ Possible `issues`: `ptp_out_of_sync`, `ptp4l_down`, `phc2sys_down`, `utc_offset_
 
 A check without its settings is skipped. If `ptp4l` gives no answer, `sync_ok` is `null`: the state is unknown, and it is not a fault. The result is cached for `HEALTH_INTERVAL` (120 s). Health never stops a run.
 
+### 7.1 Metrics
+
+`/metrics` needs the token, as the other routes (TD57). A scrape reads the totals that the samplers already keep (`agent/store.py`, `totals`). It reads no counter, so it adds no load to the 1 s sampling. The names and the PM dictionary names are in [metrics-catalog.md](metrics-catalog.md), section 9.
+
+```
+ocloud_telemetry_rapl_energy_joules_total{node="joule",socket="0",domain="package"} 812345.125
+ocloud_telemetry_role_cpu_seconds_total{node="joule",socket="1",role="gnb"} 45120.4
+ocloud_telemetry_info{node="joule",version="f345716",clock_source="PTP"} 1
+```
+
+The lines show the form, not captured values. Each family also has its `# HELP` and `# TYPE` lines.
+
 ## 8. Example
 
 Set the address and the header once. The token stays in the file:
@@ -130,6 +143,11 @@ NOW=$(date +%s); curl -s -H "Authorization: Bearer $(cat <token-file>)" "$AGENT/
 ```
 
 ```bash
+curl -s -H "Authorization: Bearer $(cat <token-file>)" $AGENT/metrics | grep '^ocloud_telemetry_rapl'
+# ocloud_telemetry_rapl_energy_joules_total{node="joule",socket="0",domain="package"} <joules>
+```
+
+```bash
 curl -s -H "Authorization: Bearer $(cat <token-file>)" -X POST $AGENT/experiment/start -d '{"label": "test", "meta": {"stack": "OCUDU"}}'
 # {"run_id": "<run_id>", "dir": "<run folder>", "measurements": [...]}
 ```
@@ -143,5 +161,5 @@ The expected output shows the form of the answers, not captured values.
 
 ## 9. References
 
-- Code: `agent/api/server.py`, `agent/api/auth.py`, `agent/service.py`, `agent/window.py`. Tests: `tests/test_api.py`.
+- Code: `agent/api/server.py`, `agent/api/auth.py`, `agent/api/metrics.py`, `agent/service.py`, `agent/window.py`. Tests: `tests/test_api.py`, `tests/test_metrics.py`.
 - Decisions TD50 to TD57 in [design.md](../1-overview/design.md). Modules: [agent-module-design.md](../1-overview/agent-module-design.md).

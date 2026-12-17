@@ -43,6 +43,13 @@ class CounterSeries:
             self._count += 1
             self._changed.notify_all()
 
+    def totals(self):
+        """({column: total since the agent started}, wall time of the newest entry)."""
+        with self._changed:
+            if not self._count:
+                return {}, None
+            return dict(self._total), self._wall[(self._count - 1) % self.capacity]
+
     def break_here(self):
         """The time between the last and the next entry is not covered."""
         with self._changed:

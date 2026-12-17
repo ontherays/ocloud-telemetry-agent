@@ -138,6 +138,7 @@ These rows build on TD67 to TD74 (section 7). They come from the phase A study o
 | TD78 | Window energy comes from the power samples (step integration). The PDU Wh counter is only a cross-check over gap-free spans. | Agreed | 2026-12-16 | 1 Wh is about 15 s of kepler at idle, too coarse for windows of 20 s. | The Wh counter for windows |
 | TD79 | The collector listens on port 5020 at 192.168.8.35 and 192.168.206.200 only, and uses the agent token. | Agreed | 2026-12-16 | The KVM and, later, Prometheus reach these addresses. One token for ETHOS. Port 5011 is the trial port of the agent. | `0.0.0.0`; a second token |
 | TD80 | TLS to the PDU uses certificate pinning: the SHA-256 fingerprint of the PDU certificate is a setting, compared on every connect before anything is sent. No certificate change on the PDU. No setting turns the check off. | Agreed | 2026-12-16 | The PDU is shared, so its certificate stays as it is (Ravi). A pin checks the PDU without a CA or a host name. | A new PDU certificate with the address; `verify_tls = false` |
+| TD81 | The agent route `/metrics` (Prometheus text format 0.0.4, token required) serves five families: RAPL energy and role CPU time as counters since the start, the newest sample time, the sampler errors and an info gauge. It exports no power gauge. It refines TD5. | Agreed | 2026-12-17 | `rate()` and `increase()` give power and window energy at any scrape interval without a loss. A scrape reads kept totals only. | Power gauges from the agent (a scrape interval loses energy between scrapes) |
 
 ## 9. References
 
