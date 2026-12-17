@@ -98,7 +98,7 @@ The unknown kepler values are open checks in [tracker.md](../tracker.md), sectio
 |---|---|---|
 | Scrape target | `/metrics` on each agent pod, over the cluster network | endpoint in use since 2026-12-17 (TD81) |
 | Discovery | Kubernetes pod or endpoint discovery in the agent namespace | pod discovery, built (TD86) |
-| Place | StarlingX controllers | agreed (TD67) |
+| Place | worker-0 or worker-1, by a node affinity in the app overrides. controller-0 has no pod network (TB49), the controllers stay free for the platform, and joule and kepler run the gNB | agreed (TD87, replaces the controllers of TD67) |
 | Storage | persistent volume | 20 GiB of the class `general` (TD67, TD86) |
 | Retention and scrape interval | 30 days or 16 GiB; every 5 s | agreed (TD86) |
 
@@ -129,7 +129,7 @@ The agent holds no state that an upgrade must migrate. The energy counters resta
 | Part | Expected effect of a swact on a duplex pair | State |
 |---|---|---|
 | Agent on a worker node | None. The pod does not depend on the active controller. | assumed |
-| Prometheus on a controller | None, if both controllers stay up. After the loss of a controller, the pod needs its volume on the other one. | assumed |
+| Prometheus on worker-0 or worker-1 | None. After the loss of its worker, the pod and its volume move to the other worker. | assumed |
 | Adapter | Its address must follow the active controller, for example through the floating address. | assumed |
 | Application management | Continues on the new active controller. | assumed |
 

@@ -1,7 +1,7 @@
 # Prometheus as a StarlingX application
 
-**Purpose:** install Prometheus on the StarlingX controllers as the application `ocloud-prometheus`. It scrapes the agents and the PDU collector and keeps the data on a volume.
-**Status:** 2026-12-17. Built and tested on the KVM (branch `prometheus-app`). First upload refused (section 2 results); the fix is on branch `prometheus-app-image-tag`. Not applied. Placement and reachability checks of section 2 done by Ravi. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Purpose:** install Prometheus on the StarlingX worker node worker-0 or worker-1 as the application `ocloud-prometheus`. It scrapes the agents and the PDU collector and keeps the data on a volume.
+**Status:** 2026-12-17. Built and tested on the KVM (branch `prometheus-app`). First upload refused, then fixed. The first apply stalled on controller-0, which has no pod network, and was removed (section 2 results). Branch `prometheus-on-workers` places the pod on worker-0 or worker-1 (TD87). Not applied. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-prometheus` and the FluxCD manifests of `stx-app-prometheus/` (TD86). It is separate from the agent application `ocloud-telemetry` ([starlingx-app.md](starlingx-app.md)). It uses the same namespace and the same token Secret, and changes neither.
 
@@ -27,7 +27,7 @@ The KVM has no route to the controller. It reaches it through galileo: `ssh -J r
 | Scrape | Every 5 s, timeout 4 s. Job `ocloud-agent`: the agent pods, found by the label `app=ocloud-telemetry-agent` in the namespace, port 5010, label `node` from the agent. Job `pdu-collector`: `192.168.206.200:5020` (TD67). Route `/metrics`, bearer token from the file `/etc/prometheus/token/token` |
 | Token | Key `token` of the Secret `ocloud-telemetry-token`, mounted read-only. Not in the chart and not in the tarball |
 | Storage | 20 GiB on the storage class `general` (Ceph RBD), mounted at `/prometheus`. Retention 30 days, or 16 GiB, whichever comes first. The claim has `helm.sh/resource-policy: keep` and stays after a remove |
-| Placement | A controller: node selector `node-role.kubernetes.io/control-plane`, with its tolerations. Requests 200m CPU and 512 MiB, limits 1 CPU and 1536 MiB |
+| Placement | worker-0 or worker-1: a required node affinity on `kubernetes.io/hostname` in the lab values (TD87). The chart defaults have no placement rule. Requests 200m CPU and 512 MiB, limits 1 CPU and 1536 MiB |
 | Security | User `nobody` (65534), read-only root filesystem, no privilege escalation, all capabilities dropped, no host network |
 | Pull secret | `default-registry-key` (lab values). The apply copies the image into `registry.local:9001`, as for the agent |
 | Namespace | `ocloud-telemetry`. The application does not make it and does not own it |
@@ -61,6 +61,23 @@ kubectl -n ocloud-telemetry get deploy,pvc,svc -l app=ocloud-prometheus   # Expe
 kubectl -n ocloud-telemetry get secret ocloud-telemetry-token default-registry-key -o name   # Expected: secret/ocloud-telemetry-token and secret/default-registry-key
 ```
 
+**KVM**
+
+```bash
+kubectl get nodes worker-0 worker-1 -o custom-columns=NAME:.metadata.name,TAINTS:.spec.taints   # Expected: worker-0 <none> and worker-1 <none>
+for w in worker-0 worker-1; do kubectl get pods -A -o wide --field-selector spec.nodeName=$w | grep -E 'kube-multus-ds|calico-node|rbd-nodeplugin' | awk -v w=$w '{print w, $2, $4}'; done   # the pod network and the Ceph RBD plugin run on both workers. Expected: 6 lines, each Running
+```
+
+Before a redo after a failed apply, check that the old pod is gone and that the volume is free. The volume must not stay attached to a node that the new pod cannot use.
+
+**KVM**
+
+```bash
+kubectl -n ocloud-telemetry get pods -l app=ocloud-prometheus   # Expected: No resources found
+PV=$(kubectl -n ocloud-telemetry get pvc ocloud-prometheus-data -o jsonpath='{.spec.volumeName}'); echo "$PV"   # the volume of the kept claim. Expected: pvc- and an ID
+kubectl get volumeattachments | grep "$PV"   # Expected: no line, or a line with worker-0 or worker-1. A line with controller-0 means the volume is still held there
+```
+
 If a line differs, stop and report it.
 
 Results, 2026-12-17 (Ravi):
@@ -69,10 +86,16 @@ Results, 2026-12-17 (Ravi):
 |---|---|
 | Label of controller-0 and controller-1 | `node-role.kubernetes.io/control-plane` present (verified) |
 | Taints of controller-0 and controller-1 | Only `NoSchedule` `node-role.kubernetes.io/control-plane` (verified) |
-| Chart placement | The node selector and the tolerations of `values.yaml` match the label and the taint (verified) |
+| Chart placement | The node selector and the tolerations matched the label and the taint. Replaced by worker placement after the apply below (TD87) (verified) |
 | From controller-1: PDU collector `http://192.168.206.200:5020/healthz` | 200 (verified) |
 | From controller-1: joule agent `http://192.168.206.82:5010/healthz` | 200 (verified) |
 | First upload, 14:16 UTC, package from `13a86b3` | Refused: `upload-failed`, "charts specify no docker images." (`sysinv.log` line 5656). The image tag was empty in the chart values merged with the static overrides. Fixed on branch `prometheus-app-image-tag`: the overrides set `image.tag: v3.13.7` (verified) |
+| Second upload, package from `002738c` | `uploaded` at 14:55:20 UTC. The `stx-platform` index count was 1 (verified) |
+| First apply, started 14:54:54 UTC | "retrieving docker images" passed at 14:56:14. Then "Overall completion: 0%" until the abort at about 15:04. Flux: HelmRepository and HelmChart `Ready=True`, HelmRelease "Running 'install' action" (verified) |
+| Pod on controller-0 | `ContainerCreating`, `FailedCreatePodSandBox`: "failed to find plugin multus in path [/var/opt/cni/bin]". The claim was `Bound` and its volume attached to controller-0 (verified) |
+| Pods without host network | controller-0: 9 `Pending`, 0 `Running`, so it has no pod network (TB49). controller-1: 11 `Running` (verified) |
+| worker-0 and worker-1 | No taints. Both run `kube-multus-ds`, `calico-node`, `rbd-nodeplugin` and `cephfs-nodeplugin`. worker-0 runs `nfo/nfo-core`; worker-1 runs `oran-o2/o2api` and `oai-test` pods (verified) |
+| Recovery | `application-abort` (apply-failed, "operation aborted by user"), `application-remove` (uploaded at 15:10:55), `application-delete`. No Prometheus Flux object, Deployment, Service or RBAC object stayed. The claim stayed `Bound` (keep annotation). The old pod was still `Terminating` on controller-0, with the volume attached there. Agents 2/2 (verified) |
 
 ## 3. Build and copy
 
@@ -140,7 +163,7 @@ system application-abort ocloud-prometheus   # Expected: status apply-failed, "o
 **KVM**
 
 ```bash
-kubectl -n ocloud-telemetry get pods -o wide -l app=ocloud-prometheus   # Expected: one pod Running, 0 restarts, on controller-0 or controller-1
+kubectl -n ocloud-telemetry get pods -o wide -l app=ocloud-prometheus   # Expected: one pod Running, 0 restarts, on worker-0 or worker-1
 kubectl -n ocloud-telemetry get pvc ocloud-prometheus-data   # Expected: Bound, 20Gi, general
 kubectl -n ocloud-telemetry get ds ocloud-telemetry-agent   # the agents are unchanged. Expected: 2 2 2 2 2
 kubectl -n ocloud-telemetry port-forward svc/ocloud-prometheus 9090:9090 > /dev/null 2>&1 & PF=$!   # Expected: a job number and a process ID
@@ -184,9 +207,9 @@ sleep 3; JOULE=$JOULE KEPLER=$KEPLER python3 ~/prometheus-window-check.py "${T:?
 kill $PF   # Expected: no output
 ```
 
-## 7. Controller switchover
+## 7. Controller switchover and worker failure
 
-Prometheus runs on one controller. A swact changes the active controller only, so the pod and its volume stay where they are (assumed, [deployment-plan.md](../1-overview/deployment-plan.md), section 9). After the loss of its controller, Kubernetes starts the pod on the other controller. The Ceph RBD volume then attaches there, because Ceph is network storage. The strategy Recreate keeps a second pod from opening the same volume. A planned swact test settles this. It needs approval from Ravi.
+Prometheus does not run on a controller, so a controller switchover does not move it (assumed, [deployment-plan.md](../1-overview/deployment-plan.md), section 9). If its worker fails, Kubernetes starts the pod on the other worker. The Ceph RBD volume then attaches there, because Ceph is network storage. The strategy Recreate and the access mode ReadWriteOnce keep a second pod from opening the same volume. A planned test settles this. It needs approval from Ravi.
 
 ## 8. Rollback and redo
 

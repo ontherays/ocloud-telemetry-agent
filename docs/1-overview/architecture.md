@@ -177,7 +177,7 @@ flowchart LR
 | Part | State | Runs on | Managed by | Decision |
 |---|---|---|---|---|
 | Agent with a `/metrics` endpoint | Target (not built) | joule and kepler, on platform cores | StarlingX application, from the active controller | TD4, TD5, TD7 |
-| Prometheus | Target (not built) | open, proposed: the controllers | open | TD11 |
+| Prometheus | Target (not built) | worker-0 or worker-1 | StarlingX application `ocloud-prometheus` | TD11, TD87 |
 | `o2ims-perf` adapter | Target (not built) | O-Cloud, beside `oran-o2` | open | TD8 |
 | FOCOM performance client | Target (not built) | SMO | `o2-focom-nfo` repository | TD1 |
 | ETHOS run fields | Target (not built) | ETHOS host | ETHOS repository | TD1 |
@@ -299,7 +299,7 @@ flowchart LR
     JOULE["joule 192.168.206.82<br/>agent :5010<br/>reads RAPL inside the node"]
     KEPLER["kepler 192.168.206.238<br/>agent :5010<br/>reads RAPL inside the node"]
   end
-  PROM["Prometheus<br/>StarlingX controllers"]
+  PROM["Prometheus<br/>worker-0 or worker-1"]
   subgraph GAL["galileo 192.168.8.35"]
     PC["PDU collector :5020"]
     SHIP["InfluxDB shipper"]

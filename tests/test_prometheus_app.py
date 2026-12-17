@@ -45,10 +45,11 @@ class PrometheusAppTest(unittest.TestCase):
                          "image scan: quay.io/prometheus/prometheus:v3.13.7: passed")
 
 
-def render(*extra):
+def render(*extra, overrides=True):
     import yaml   # only with helm, on the KVM
-    out = subprocess.run([HELM, "template", "ocloud-prometheus", CHART, "-n", "ocloud-telemetry",
-                          "-f", OVERRIDES] + list(extra),
+    lab = ["-f", OVERRIDES] if overrides else []
+    out = subprocess.run([HELM, "template", "ocloud-prometheus", CHART, "-n", "ocloud-telemetry"]
+                         + lab + list(extra),
                          check=True, capture_output=True, text=True).stdout
     return {o["kind"]: o for o in yaml.safe_load_all(out) if o}
 
@@ -64,6 +65,10 @@ class PrometheusChartTest(unittest.TestCase):
         self.objects = render()
         self.pod = self.objects["Deployment"]["spec"]["template"]["spec"]
         self.container = self.pod["containers"][0]
+
+    def test_chart_defaults_have_no_placement_rule(self):
+        pod = render(overrides=False)["Deployment"]["spec"]["template"]["spec"]
+        self.assertFalse({"nodeSelector", "tolerations", "affinity"} & set(pod))
 
     def test_chart_lints_with_its_default_values_as_starlingx_does(self):
         for extra in ([], ["-f", OVERRIDES]):
@@ -101,7 +106,7 @@ class PrometheusChartTest(unittest.TestCase):
         self.assertEqual([j["job_name"] for j in yaml.safe_load(config)["scrape_configs"]],
                          ["ocloud-agent"])
 
-    def test_render_keeps_the_data_on_a_volume_of_a_controller(self):
+    def test_render_keeps_the_data_on_a_volume(self):
         claim = self.objects["PersistentVolumeClaim"]
         self.assertEqual(claim["metadata"]["annotations"], {"helm.sh/resource-policy": "keep"})
         pvc = claim["spec"]
@@ -118,10 +123,12 @@ class PrometheusChartTest(unittest.TestCase):
         self.assertEqual(self.objects["Deployment"]["spec"]["strategy"], {"type": "Recreate"})
         self.assertEqual(self.objects["Deployment"]["spec"]["replicas"], 1)
 
-    def test_render_places_one_restricted_pod_on_a_controller(self):
-        self.assertEqual(self.pod["nodeSelector"], {"node-role.kubernetes.io/control-plane": ""})
-        self.assertEqual({t["key"] for t in self.pod["tolerations"]},
-                         {"node-role.kubernetes.io/control-plane", "node-role.kubernetes.io/master"})
+    def test_render_places_one_restricted_pod_on_worker_0_or_worker_1(self):
+        terms = self.pod["affinity"]["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
+        self.assertEqual(terms["nodeSelectorTerms"], [{"matchExpressions": [
+            {"key": "kubernetes.io/hostname", "operator": "In", "values": ["worker-0", "worker-1"]}]}])
+        self.assertNotIn("nodeSelector", self.pod)
+        self.assertNotIn("tolerations", self.pod)
         self.assertEqual(self.container["resources"], {"requests": {"cpu": "200m", "memory": "512Mi"},
                                                        "limits": {"cpu": "1", "memory": "1536Mi"}})
         self.assertTrue(self.pod["securityContext"]["runAsNonRoot"])

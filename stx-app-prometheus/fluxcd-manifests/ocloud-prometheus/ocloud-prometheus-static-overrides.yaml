@@ -6,6 +6,14 @@ image:
 imagePullSecrets:
   - default-registry-key
 # pduCollector: {targets: []}
+# affinity: {}
+# worker-0 or worker-1: controller-0 has no pod network, joule and kepler are the gNB nodes
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - {key: kubernetes.io/hostname, operator: In, values: [worker-0, worker-1]}
 pduCollector:
   targets:
     - 192.168.206.200:5020    # galileo, cluster side (TD67)
