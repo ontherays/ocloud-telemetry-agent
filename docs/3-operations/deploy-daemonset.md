@@ -3,7 +3,7 @@
 **Purpose:** install, check, roll back and configure the agent on joule and kepler (TD58).
 
 > **Notice.** Since 2026-12-17 the agent runs as the StarlingX application `ocloud-telemetry`, and the DaemonSet belongs to Helm. Do not change the image or apply manifests with `kubectl`. Change the image with the new-tag part of [starlingx-app.md](starlingx-app.md), section 7. Use this guide only for the rollback of [starlingx-app.md](starlingx-app.md), section 8. Section 5.3 stays as the record of the kubectl rollout.
-**Status:** in use on joule and kepler, version `2f030d1` since 2026-12-17, port 5010 (verified over REST, section 5.3). Before it: `f345716` since 2026-12-15 (section 5.1). The first versions were `b97eceb` on joule (2026-12-14) and on kepler (2026-12-15). Ravi ran the steps. The lines after a command show the expected output, not a captured one.
+**Status:** Not in use since 2026-12-17 10:56 UTC (replaced by the StarlingX application). Last kubectl version `2f030d1`, port 5010, from 2026-12-17 (verified over REST, section 5.3). Before it: `f345716` since 2026-12-15 (section 5.1). The first versions were `b97eceb` on joule (2026-12-14) and on kepler (2026-12-15). Ravi ran the steps. The lines after a command show the expected output, not a captured one.
 
 The old agent is the rollback on joule: see [host-service.md](host-service.md).
 
