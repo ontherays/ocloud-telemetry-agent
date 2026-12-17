@@ -1,7 +1,7 @@
 # Prometheus as a StarlingX application
 
 **Purpose:** install Prometheus on the StarlingX worker node worker-0 or worker-1 as the application `ocloud-prometheus`. It scrapes the agents and the PDU collector and keeps the data on a volume.
-**Status:** 2026-12-17. Built and tested on the KVM (branch `prometheus-app`). First upload refused, then fixed. The first apply stalled on controller-0, which has no pod network, and was removed (section 2 results). Branch `prometheus-on-workers` places the pod on worker-0 or worker-1 (TD87). Not applied. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Status:** applied since 2026-12-17 15:57:48 UTC on worker-0 or worker-1 (TD87), package from `82ca41e`, checked (section 6 results). The earlier attempts are in the section 2 and section 6 results. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-prometheus` and the FluxCD manifests of `stx-app-prometheus/` (TD86). It is separate from the agent application `ocloud-telemetry` ([starlingx-app.md](starlingx-app.md)). It uses the same namespace and the same token Secret, and changes neither.
 
@@ -207,6 +207,19 @@ sleep 3; JOULE=$JOULE KEPLER=$KEPLER python3 ~/prometheus-window-check.py "${T:?
 kill $PF   # Expected: no output
 ```
 
+Results, 2026-12-17 (Ravi):
+
+| Check | Result |
+|---|---|
+| Third upload, package from `82ca41e` (sha256 `c75a68b3...`) | `uploaded` at 15:39:42 UTC. The `stx-platform` index count was 1 (verified) |
+| Apply, started 15:39:32 UTC | Stalled. The new pod on worker-1 waited with "Multi-Attach error ... already exclusively attached to one node". The old pod `ocloud-prometheus-68c8cc4c5-4hm62` on controller-0 stayed `Terminating` (`FailedKillPod`, `KillPodSandbox` "failed to find plugin multus in path [/var/opt/cni/bin]"). controller-0 kept the volume in `status.volumesInUse` (verified) |
+| Force delete of the old pod, about 15:43:55 UTC | The volume stayed attached to controller-0 for more than 7 minutes. controller-0 never reported it unused (verified) |
+| Recovery, section 8.1 | Abort, remove (`uploaded` at 15:54:49), volume ID check: PV `pvc-907776f2-d056-4018-a168-8098e56557e8`, handle ending in `7647ee91-9fb0-4c00-9c1c-5fa7de100743`, equal to the entry of controller-0. Claim deleted; it held no data, because Prometheus never started. The old PV stays `Released`, held by controller-0, 20 GiB of Ceph (TB49) (verified) |
+| Apply without a new upload | `applying` at 15:54:39 UTC, `applied | completed` at 15:57:48 UTC (verified) |
+| Targets | Three targets `up`, no error: `ocloud-agent` joule `http://192.168.206.82:5010/metrics`, `ocloud-agent` kepler `http://192.168.206.238:5010/metrics`, `pdu-collector` `http://192.168.206.200:5020/metrics` (verified) |
+| `increase()` over 60 s against `/window` | joule 7842.6 J against 7841.6 J; kepler 7660.8 J against 7660.1 J; ratio 1.0001 on both (verified) |
+| Restart (`rollout restart`) | The new pod read 8 series from the 60 s before the restart, from the volume (verified) |
+
 ## 7. Controller switchover and worker failure
 
 Prometheus does not run on a controller, so a controller switchover does not move it (assumed, [deployment-plan.md](../1-overview/deployment-plan.md), section 9). If its worker fails, Kubernetes starts the pod on the other worker. The Ceph RBD volume then attaches there, because Ceph is network storage. The strategy Recreate and the access mode ReadWriteOnce keep a second pod from opening the same volume. A planned test settles this. It needs approval from Ravi.
@@ -241,6 +254,72 @@ To delete the data, do the step below only when you are sure. The step cannot be
 kubectl get storageclass general -o jsonpath='{.reclaimPolicy}{"\n"}'   # Expected: Delete. The volume and its data go with the claim
 kubectl -n ocloud-telemetry delete pvc ocloud-prometheus-data   # Expected: persistentvolumeclaim "ocloud-prometheus-data" deleted
 ```
+
+### 8.1 A volume held by a node that cannot clean up
+
+The volume is ReadWriteOnce, so one node at a time can attach it. A node without a working pod network cannot stop the sandbox of the old pod. The node then keeps the volume, and the new pod cannot start. This happened on controller-0 on 2026-12-17 (TB49).
+
+Symptoms:
+
+- The new pod stays `ContainerCreating` with the event "Multi-Attach error ... already exclusively attached to one node".
+- The old pod stays `Terminating` with `FailedKillPod` and a sandbox error, for example "failed to find plugin multus".
+- The volume is in `status.volumesInUse` of the old node.
+
+**KVM**
+
+```bash
+kubectl -n ocloud-telemetry get pods -o wide -l app=ocloud-prometheus   # Expected: the old pod Terminating on the old node, the new pod ContainerCreating
+kubectl -n ocloud-telemetry get events --field-selector reason=FailedAttachVolume -o custom-columns=MSG:.message | grep -c Multi-Attach   # Expected: 1 or more
+```
+
+A force delete of the old pod alone does not free the volume. The node must report the volume as unused first, and a node that cannot clean up never does. Recover in this order.
+
+1. Stop the apply and remove the application.
+
+**Active controller**
+
+```bash
+system application-abort ocloud-prometheus   # Expected: status apply-failed, "operation aborted by user"
+system application-remove ocloud-prometheus   # Expected: removing, then uploaded in application-list
+```
+
+2. Check that the volume of the claim is the one the old node holds.
+
+**KVM**
+
+```bash
+PV=$(kubectl -n ocloud-telemetry get pvc ocloud-prometheus-data -o jsonpath='{.spec.volumeName}'); echo "$PV"   # Expected: pvc- and an ID
+HANDLE=$(kubectl get pv "$PV" -o jsonpath='{.spec.csi.volumeHandle}'); echo "$HANDLE"   # Expected: the Ceph volume handle
+NODE=$(kubectl get volumeattachments -o jsonpath="{range .items[?(@.spec.source.persistentVolumeName=='$PV')]}{.spec.nodeName}{end}"); echo "$NODE"   # Expected: the old node, for example controller-0
+kubectl get node "$NODE" -o jsonpath='{range .status.volumesInUse[*]}{@}{"\n"}{end}' | grep -cF "$HANDLE"   # Expected: 1. The old node holds this volume
+```
+
+3. Check that no Prometheus pod is left.
+
+**KVM**
+
+```bash
+kubectl -n ocloud-telemetry get pods -l app=ocloud-prometheus   # Expected: No resources found
+```
+
+4. Delete the claim, only if it holds no data that you need. Ravi decides. The old volume stays `Released` and held by the old node; the StarlingX admin cleans it up.
+
+**KVM**
+
+```bash
+kubectl -n ocloud-telemetry delete pvc ocloud-prometheus-data   # Expected: persistentvolumeclaim "ocloud-prometheus-data" deleted
+```
+
+5. Apply again. The upload record stays after the remove, so no new upload is needed. The apply makes a new claim and a new volume.
+
+**Active controller**
+
+```bash
+system application-apply ocloud-prometheus   # Expected: a table with status applying
+for i in $(seq 1 60); do s=$(system application-list | awk -F'|' '/ ocloud-prometheus /{print $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 5; done   # Expected last line: ... applied | completed
+```
+
+Then do the checks of section 6.
 
 ## 9. References
 

@@ -13,7 +13,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `002738c`: the Prometheus image tag and the image scan gate, the Prometheus application (TD86), the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD86 | V |
+| `main`, `origin/main` | `82ca41e`: Prometheus on the workers (TD87), the Prometheus image tag and the image scan gate, the Prometheus application (TD86), the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD87 | V |
 | `bmwlab/main` | `dc93b31`, the lab branch. It holds `2f030d1`, not yet `e877a2c` or `6858058`. | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
@@ -27,7 +27,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `record-starlingx-app-switch` | Merged as `38f9599` and pushed. | V |
 | Branch `prometheus-app` | Merged as `13a86b3` and pushed. | V |
 | Branch `prometheus-app-image-tag` | Merged as `002738c` and pushed. | V |
-| Branch `prometheus-on-workers` | From `main`. Prometheus on worker-0 or worker-1 by node affinity in the app overrides; chart defaults without placement (TD87). Not merged. | V |
+| Branch `prometheus-on-workers` | Merged as `82ca41e` and pushed. | V |
+| Branch `record-prometheus-deploy` | From `main`. Record of the Prometheus deployment, recovery of a volume held by a node that cannot clean up, one comment moved. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 147 unit tests pass on Python 3.12. In the Python 3.9 image, 143 pass and 4 are skipped: 2 need rsync (one also a user other than root), 2 need helm. `tools/test_classify.sh`: 9 pass. | V |
@@ -51,7 +52,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Agent on kepler: DaemonSet `2f030d1` of the StarlingX application, port 5010, token required, health on | Application since 2026-12-17 10:56 UTC. Before it the kubectl DaemonSet: `2f030d1` since 2026-12-17, `f345716` since 2026-12-15, first version `b97eceb` since 03:18 UTC on 2026-12-15. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
 | StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Applied on controller-1 since 2026-12-17 10:56 UTC, package from `1b9f3c2`, image `2f030d1` from `registry.local:9001`. Agent gap about 2 minutes. Checks passed: [starlingx-app.md](../3-operations/starlingx-app.md), section 7. Next: the Prometheus chart. | joule, kepler | V |
-| StarlingX application `ocloud-prometheus` (`charts/ocloud-prometheus/`, `stx-app-prometheus/`) | Uploaded on 2026-12-17; the apply stalled on controller-0 (no pod network, TB49) and was removed; the volume claim stays. Worker placement on `prometheus-on-workers`, not merged (TD86, TD87). Next: [prometheus-app.md](../3-operations/prometheus-app.md). | worker-0 or worker-1 (planned) | V |
+| StarlingX application `ocloud-prometheus` (`charts/ocloud-prometheus/`, `stx-app-prometheus/`) | Applied since 2026-12-17 15:57:48 UTC, package from `82ca41e`. Three targets up; `increase()` to `/window` ratio 1.0001 on both nodes; data kept after a restart (TD86, TD87). Guide: [prometheus-app.md](../3-operations/prometheus-app.md). | worker-0 or worker-1 | V |
 | PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Running since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s, PDU user `ravi` with role `view`, certificate pinned (TD75 to TD80). First-day checks passed on 2026-12-17 ([pdu-collector.md](../3-operations/pdu-collector.md), section 5.1). | galileo | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
@@ -144,6 +145,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-17 | TD86 agreed (Ravi): own Flux object name, pod discovery. The Prometheus volume claim stays after a remove (`helm.sh/resource-policy: keep`). Checks by Ravi: controller label and taint match the chart; collector and joule agent `/healthz` 200 from controller-1. Next step: Ravi merges, then the install. |
 | 2026-12-17 | First upload of `ocloud-prometheus` (from `13a86b3`, 14:16 UTC) refused: "charts specify no docker images." StarlingX reads image tags from the values and the static overrides, and the tag was empty. Branch `prometheus-app-image-tag`: tag `v3.13.7` in the overrides, an image scan gate in the build script for both applications. Next step: Ravi merges, deletes the failed record and uploads again. |
 | 2026-12-17 | Second upload of `ocloud-prometheus` passed (14:55:20 UTC); the apply stalled: the pod on controller-0 found no multus plugin (no pod network there, TB49). Abort, remove and delete by Ravi; the claim stayed. Branch `prometheus-on-workers`: placement on worker-0 or worker-1 (TD87). Next step: Ravi merges, checks the volume attachment, then the redo. |
+| 2026-12-17 | `ocloud-prometheus` applied on a worker (Ravi): third upload from `82ca41e`; the apply stalled, because controller-0 held the volume and could not clean up the old pod. Abort, remove, volume ID check, empty claim deleted, apply again: `applied | completed` 15:57:48 UTC. Three targets up, ratio 1.0001, data kept after a restart. The old PV stays held by controller-0 (TB49). Branch `record-prometheus-deploy`. Next step: TD12 and the open R2 items. |
 
 ## 9. References
 

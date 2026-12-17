@@ -287,7 +287,7 @@ flowchart LR
 
 ### 10.2 After the StarlingX application and Prometheus
 
-The StarlingX application part is in place since 2026-12-17. Prometheus is not deployed yet.
+The StarlingX application part is in place since 2026-12-17. Prometheus is in place since 2026-12-17 on a worker; the diagram is unchanged.
 
 ```mermaid
 flowchart LR
