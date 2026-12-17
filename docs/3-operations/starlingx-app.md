@@ -1,7 +1,7 @@
 # Agent as a StarlingX application
 
 **Purpose:** move the agent on joule and kepler from the DaemonSet made with `kubectl` to the StarlingX application `ocloud-telemetry`.
-**Status:** 2026-12-17. Lint fix on `main` (`056b9be`). The second upload passed; the apply stalled and was aborted (section 2, results). The application is `apply-failed` on controller-1 and waits for the redo of section 8.3. Branch `starlingx-app-helm-repo` publishes the chart to the `stx-platform` repository. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Status:** applied on controller-1 since 2026-12-17 10:56 UTC, image `2f030d1`, package built from `main` `1b9f3c2` (verified, section 7). An earlier apply stalled and was aborted (section 2, results). Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-telemetry-agent` and the FluxCD manifests of `stx-app/` (TD82, TD83). The chart makes the same DaemonSet and ConfigMap as `deploy/base` (section 1). The token Secret stays outside the application.
 
@@ -149,31 +149,48 @@ system application-abort ocloud-telemetry   # Expected: status apply-failed, "op
 
 ```bash
 kubectl -n ocloud-telemetry get pods -o wide -l app=ocloud-telemetry-agent   # Expected: two pods Running, one on joule and one on kepler
-kubectl -n ocloud-telemetry get pods -l app=ocloud-telemetry-agent -o jsonpath='{range .items[*]}{.spec.nodeName}{" "}{.spec.containers[0].image}{"\n"}{end}'   # Expected: joule and kepler, each with registry.local:9001/bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1 or bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1
+kubectl -n ocloud-telemetry get pods -l app=ocloud-telemetry-agent -o jsonpath='{range .items[*]}{.spec.nodeName}{" "}{.spec.containers[0].image}{"\n"}{end}'   # Expected: joule and kepler, each with registry.local:9001/bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1
 kubectl -n ocloud-telemetry get secret default-registry-key -o name   # Expected: secret/default-registry-key
 for h in $JOULE $KEPLER; do curl -s -m 5 http://$h:5010/healthz; echo; done   # Expected: "ok": true, "version": "2f030d1", "auth_required": true, twice
 for h in $JOULE $KEPLER; do curl -s -m 5 -o /dev/null -w '%{http_code} ' http://$h:5010/catalog; curl -s -m 5 -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$h:5010/catalog; done   # Expected: 401 200, twice
 for c in ocudu-mono_swphy_pega_samsung_o5gs_joule ocudu-mono_swphy_pega_samsung_o5gs_kepler; do curl -s -m 20 "http://127.0.0.1:8081/telemetry/catalog?config_id=$c" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["server"], d["agent_reachable"], d.get("reason"))'; done   # Expected: joule True None, kepler True None
 ```
 
-Today it is not known which of the two image names the apply gives the pods: the local registry name or the lab registry name. Record the result after the switch.
+The pods run the image from the StarlingX local registry `registry.local:9001`, not from the lab registry (result of 2026-12-17).
 
 If the pods show `ImagePullBackOff` and the Secret `default-registry-key` is missing, stop. Do not make the Secret by hand. Go to section 8 and report.
 
 Then run the `/metrics` check of [deploy-daemonset.md](deploy-daemonset.md), section 5.2, for joule and for kepler. Expected: ratio 1.0000 and coverage 1.0 on both nodes.
 
-A new image tag later goes through a user override, which the application keeps across an update (`maintain_user_overrides`). First push the new image to the same public repository `ravi/ocloud-telemetry-agent`. Then run the pull check of section 2 with the new tag in place of `2f030d1`. Expected: 200.
+Results, 2026-12-17 (Ravi, UTC):
+
+- Redo of section 8.3: `application-remove` gave `uploaded | completed` at 10:53:53. `application-delete` gave "Application ocloud-telemetry deleted." After the remove, the kubectl DaemonSet was still 2/2, the token Secret was present and no HelmRelease was left.
+- Package built from `1b9f3c2`: the same sha256 `9d6f0593717f67f362da161269dc94984c2aba8fcc3ac361c157b5bdb1edcbf1` on the KVM and on controller-1. Both build checks passed.
+- Upload at 10:55:16, `uploaded | completed` at 10:55:19. Index gate: `stx-platform` 1. The `starlingx` repository also gives 1: the unused copy of the first upload.
+- The kubectl DaemonSet and ConfigMap were saved to `~/agent-before-stx-app.yaml` (2 objects, image `2f030d1`) and removed at about 10:55.
+- Apply at 10:55:18, "retrieving docker" at 10:56:01, `applied | completed` at 10:56:18. The agent gap was about 2 minutes.
+- Pods: 2 Running, 0 restarts, one on joule and one on kepler. Image `registry.local:9001/bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1`. `system registry-image-tags bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent` lists `2f030d1`.
+- Pull secrets of the pods: `default-registry-key`, then `regcred`.
+- The DaemonSet is managed by Helm (release `ocloud-telemetry-agent`), 2/2. The HelmRelease is READY True: "Helm install succeeded for release ocloud-telemetry/ocloud-telemetry-agent.v1 with chart ocloud-telemetry-agent@0.1.0".
+- `/healthz`: version `2f030d1`, `auth_required` true on both nodes. `/catalog`: 401 without the token, 200 with it, on both nodes.
+- ETHOS `/telemetry/catalog`: joule True None, kepler True None.
+- `/metrics` check over 60 s: joule 7842.76 J on both sides, kepler 7657.11 J on both sides. Ratio 1.0000 and coverage 1.0 on both nodes.
+
+A new image tag later goes through a user override, which the application keeps across an update (`maintain_user_overrides`). First push the new image to the same public repository `ravi/ocloud-telemetry-agent`. Then run the pull check of section 2 with the new tag in place of `2f030d1`. Expected: 200. The apply copies the new tag from the public lab repository into `registry.local:9001`, and the pods then run from there.
 
 **Active controller**
 
 ```bash
 system helm-override-update ocloud-telemetry ocloud-telemetry-agent ocloud-telemetry --set image.tag="${TAG:?set TAG to the short commit of the new image}"   # Expected: a table with user_overrides image: tag: ...
 system application-apply ocloud-telemetry   # Expected: applying, then applied in application-list
+system registry-image-tags bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent   # Expected: the list holds the new tag
 ```
 
 ## 8. Rollback to the kubectl DaemonSet
 
 The file `~/agent-before-stx-app.yaml` of section 5 holds the image `2f030d1`.
+
+The application pods do not use `regcred`: they pull from `registry.local:9001` with `default-registry-key`. `regcred` stays in the namespace for the kubectl rollback of section 8.2.
 
 ### 8.1 The application is applied
 

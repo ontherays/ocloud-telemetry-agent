@@ -1,19 +1,19 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-17, after the rounds R0, R1a and R1b (merged), R6a (PDU collector running) and the start of R2. Agent `2f030d1` (with `/metrics`) is in use on joule and kepler since 2026-12-17, and the new shipper on galileo since 2026-12-15. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-17, after the rounds R0, R1a and R1b (merged), R6a (PDU collector running) and the start of R2. Agent `2f030d1` (with `/metrics`) runs on joule and kepler in the StarlingX application since 2026-12-17 10:56 UTC, and the new shipper on galileo since 2026-12-15. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
 ## 1. Summary
 
-The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule and kepler as a DaemonSet, version `f345716`. It keeps 6 h of energy data in memory and answers window queries. The agent writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB, with the ETHOS run ID and job ID as tags when the run has them (TD63). The agent limits the size of the run folder. It can also compress old runs, but this is off at the start. No O2 interface and no Prometheus endpoint exist yet.
+The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule and kepler as a DaemonSet of the StarlingX application `ocloud-telemetry`, version `2f030d1`. It keeps 6 h of energy data in memory and answers window queries. The agent writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB, with the ETHOS run ID and job ID as tags when the run has them (TD63). The agent limits the size of the run folder. It can also compress old runs, but this is off at the start. The agent serves `/metrics`, but no Prometheus reads it yet. No O2 interface exists yet.
 
 ## 2. Repository state
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `056b9be`: lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD84 | V |
+| `main`, `origin/main` | `1b9f3c2`: `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD85 | V |
 | `bmwlab/main` | `dc93b31`, the lab branch. It holds `2f030d1`, not yet `e877a2c` or `6858058`. | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
@@ -23,7 +23,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `record-metrics-rollout-and-data-paths` | Merged as `6858058` and pushed. | V |
 | Branch `starlingx-app-current-image` | Merged as `9cea935` and pushed. | V |
 | Branch `starlingx-app-chart-lint` | Merged as `056b9be` and pushed. | V |
-| Branch `starlingx-app-helm-repo` | From `main`. `helm_repo: stx-platform` in the app metadata (TD85), a test and a build check that it matches the HelmRepository URL, guide gates and rollback cases. Not merged. | V |
+| Branch `starlingx-app-helm-repo` | Merged as `1b9f3c2` and pushed. | V |
+| Branch `record-starlingx-app-switch` | From `main`. Documents only: the record of the switch to the StarlingX application. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 147 unit tests pass on Python 3.12. In the Python 3.9 image, 143 pass and 4 are skipped: 2 need rsync (one also a user other than root), 2 need helm. `tools/test_classify.sh`: 9 pass. | V |
@@ -36,7 +37,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Role model (`GNB_ROLES`) and role CPU per socket | In the code, tested with recorded process names | gNB node | V |
 | Role model on a deployed split gNB | Not run by 2026-09-04 | - | R |
 | Run folder, manifest, completeness check. No gNB configuration archive (TD65). ETHOS records its own configuration. | In the code | gNB node | V |
-| Agent: DaemonSet `2f030d1`, port 5010. RAPL loop, `/window`, `/catalog`, `/metrics`, chosen measurements | In use since 2026-12-17 (Ravi), checked with [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 5.3. Before it `f345716` since 2026-12-15, first version `b97eceb` since 2026-12-14. The token check is on since 2026-12-16 (TB43 applied by Ravi). | joule | V |
+| Agent: DaemonSet `2f030d1` of the StarlingX application, port 5010. RAPL loop, `/window`, `/catalog`, `/metrics`, chosen measurements | Application since 2026-12-17 10:56 UTC, checked with [starlingx-app.md](../3-operations/starlingx-app.md), section 7. Before it the kubectl DaemonSet: `2f030d1` since 2026-12-17 ([deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 5.3), `f345716` since 2026-12-15, first version `b97eceb` since 2026-12-14. The token check is on since 2026-12-16 (TB43 applied by Ravi). | joule | V |
 | Old agent service, code of commit `05da550` | Disabled. The folder and the unit file stay for the rollback. | joule | L |
 | Run folders | 123: 122 older ones and the smoke run of 2026-12-14 | joule | V |
 | `once` mode | In the code | gNB node | V |
@@ -44,9 +45,9 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Run viewer (`toolview/`), pandas loader (`analysis/`) | In the code | any host with run files | V |
 | Older shipper program `/root/ocloud-influx-shipper/influx-ship.py`, with `/root/ocloud-shipper-backup.tgz` | Unused, kept as the rollback | galileo | L |
 | Shipper `ocloud-shipper.service`, version `f345716`: closed runs only, exact times, tags `ethos_run_id` and `job_id`, CPU rows only with `meta.ship_cpu` (TD63, TD64), `gnb-config.yml` not pulled. Sources joule (mirror `runs-mirror` through the link `mirrors/joule`) and kepler (`mirrors/kepler`, since 2026-12-15). | Running since 2026-12-15. Live proof: tags in `infra-telemetry`, no `ocloud_cpu` ([influx-shipper.md](../3-operations/influx-shipper.md), section 4.9). | galileo | L |
-| Agent on kepler: DaemonSet `f345716`, port 5010, token required, health on | In use since 2026-12-15 (Ravi), first version `b97eceb` since 03:18 UTC. Smoke test passed. | kepler | V |
+| Agent on kepler: DaemonSet `2f030d1` of the StarlingX application, port 5010, token required, health on | Application since 2026-12-17 10:56 UTC. Before it the kubectl DaemonSet: `2f030d1` since 2026-12-17, `f345716` since 2026-12-15, first version `b97eceb` since 03:18 UTC on 2026-12-15. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
-| StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Merged up to `056b9be`. The second upload passed; the apply stalled because the chart was published to `helm_charts/starlingx`, and it was aborted. Now `apply-failed` on controller-1; the agents run from the kubectl DaemonSet again (restored 10:39:52 UTC). Branch `starlingx-app-helm-repo` fixes the repository (TD85). Next: the redo, [starlingx-app.md](../3-operations/starlingx-app.md) section 8.3. | joule, kepler (planned) | V |
+| StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Applied on controller-1 since 2026-12-17 10:56 UTC, package from `1b9f3c2`, image `2f030d1` from `registry.local:9001`. Agent gap about 2 minutes. Checks passed: [starlingx-app.md](../3-operations/starlingx-app.md), section 7. Next: the Prometheus chart. | joule, kepler | V |
 | PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Running since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s, PDU user `ravi` with role `view`, certificate pinned (TD75 to TD80). First-day checks passed on 2026-12-17 ([pdu-collector.md](../3-operations/pdu-collector.md), section 5.1). | galileo | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
@@ -134,6 +135,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-17 | Switch checks for the StarlingX application done (Ravi): controller-1 active, Kubernetes v1.29.2, Flux APIs and chart repository as in the package, no application yet. Image repository made public (TD84). Branch `starlingx-app-current-image`: image `2f030d1`, pull secrets `default-registry-key` then `regcred`, switch guide updated. Next step: the switch. |
 | 2026-12-17 | The first `system application-upload` failed at `helm lint`: the chart default image tag was empty. The agents kept running. Branch `starlingx-app-chart-lint`: tag fallback to appVersion `2f030d1`, a lint test, a lint step in the build script, upload before the removal of the kubectl objects. Next step: upload again. |
 | 2026-12-17 | Second upload passed; the apply stalled on the Flux HelmChart ("no chart name found"): StarlingX published the chart to `helm_charts/starlingx`, the HelmRepository reads `stx-platform`. Aborted, agents restored with `2f030d1` at 10:39:52 UTC, gap about 11 min. Branch `starlingx-app-helm-repo`: `helm_repo: stx-platform` (TD85), test, build check, guide gates. Next step: the redo. |
+| 2026-12-17 | Switch to the StarlingX application done (Ravi): redo of the failed record, package from `1b9f3c2`, upload 10:55:19, `applied | completed` 10:56:18 UTC, agent gap about 2 min. Pods run `2f030d1` from `registry.local:9001`, DaemonSet managed by Helm; `/healthz`, `/catalog`, ETHOS catalog and the `/metrics` ratio 1.0000 checked on both nodes. Next step: the Prometheus chart. |
 
 ## 9. References
 

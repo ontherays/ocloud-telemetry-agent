@@ -257,7 +257,7 @@ In these diagrams an arrow points from the caller to the component it calls. Pro
 
 The code of each call in sections 10.1 and 10.2 is in these files. Console: `testbed-console/console/rapps/ethos/client.py`. ETHOS: `ravi-ethos-rApp/execution/agent_client.py`, `execution/pdu_collector.py`, `execution/results_publisher.py` and `execution/telemetry_reader.py`. Shipper: `influxDB/influx_ship.py`. Addresses are in [lab-parameters.md](../3-operations/lab-parameters.md).
 
-### 10.1 Today (agent image 2f030d1, deployed with kubectl)
+### 10.1 Until 2026-12-17 (agent image 2f030d1, deployed with kubectl)
 
 ```mermaid
 flowchart LR
@@ -286,6 +286,8 @@ flowchart LR
 ```
 
 ### 10.2 After the StarlingX application and Prometheus
+
+The StarlingX application part is in place since 2026-12-17. Prometheus is not deployed yet.
 
 ```mermaid
 flowchart LR
