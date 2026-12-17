@@ -188,6 +188,13 @@ class ChartTest(unittest.TestCase):
                              parse_env_file(node_file(node)), node)
 
 
+    @unittest.skipUnless(HELM, "helm is not installed")
+    def test_chart_lints_with_its_default_values_as_starlingx_does(self):
+        for extra in ([], ["-f", OVERRIDES]):
+            lint = subprocess.run([HELM, "lint", CHART] + extra, capture_output=True, text=True)
+            self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
+
+
 @unittest.skipUnless(HELM, "helm is not installed")
 class AppTarballTest(unittest.TestCase):
     LAYOUT = [

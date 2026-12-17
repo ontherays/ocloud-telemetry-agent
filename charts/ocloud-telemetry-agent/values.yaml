@@ -7,7 +7,7 @@ createNamespace: true
 
 image:
   repository: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent
-  tag: ""             # required, for example the short commit of the image
+  tag: ""             # empty = the chart appVersion
   pullPolicy: IfNotPresent
 imagePullSecrets:
   - regcred

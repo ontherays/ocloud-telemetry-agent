@@ -1,7 +1,7 @@
 # Agent as a StarlingX application
 
 **Purpose:** move the agent on joule and kepler from the DaemonSet made with `kubectl` to the StarlingX application `ocloud-telemetry`.
-**Status:** 2026-12-17. Merged in `e877a2c` on `main`. Branch `starlingx-app-current-image` updates the image to `2f030d1`. Not uploaded and not applied. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Status:** 2026-12-17. Image `2f030d1` on `main` (`9cea935`). Branch `starlingx-app-chart-lint` makes the chart pass `helm lint` with its default values. The first upload failed at that lint; not applied. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-telemetry-agent` and the FluxCD manifests of `stx-app/` (TD82, TD83). The chart makes the same DaemonSet and ConfigMap as `deploy/base` (section 1). The token Secret stays outside the application.
 
@@ -64,6 +64,7 @@ Results, 2026-12-17 (Ravi):
 - On controller-1, `python3` alone fails the HTTPS check to the registry ("unable to get local issuer certificate"). It works with `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`. `curl` works.
 - The Secret `default-registry-key` does not exist in the namespace `ocloud-telemetry` before the apply.
 - An application apply pulls the chart images on the controller without the namespace pull secret, and pushes them to `registry.local:9001`. The pods of `oran-o2` run from `registry.local:9001/docker.io/...` with the Secret `default-registry-key`.
+- The first upload failed at `helm lint`, because the chart default image tag was empty. Branch `starlingx-app-chart-lint` fixes this. The agents kept running, because nothing was removed before the upload.
 
 ## 3. Build and copy
 
@@ -72,13 +73,28 @@ Results, 2026-12-17 (Ravi):
 ```bash
 # run from: ~/ocloud-telemetry-agent, on main after the merge
 git status --short   # Expected: no output
-tools/build_stx_app.sh ~   # Expected: /home/oai-gnb/ocloud-telemetry-24.09-1.tgz, then 11 file lines and 4 folder lines
+tools/build_stx_app.sh ~   # Expected: /home/oai-gnb/ocloud-telemetry-24.09-1.tgz, then 11 file lines and 4 folder lines, then "helm lint with the chart default values: passed"
 scp -J root@"$GALILEO" ~/"$APP_TAR" sysadmin@"$CONTROLLER":   # Expected: ocloud-telemetry-24.09-1.tgz  100% ...
 ```
 
-## 4. Save the state and remove the kubectl objects
+StarlingX lints the chart on upload with the chart default values only, without the overrides. StarlingX uses helm v3.14.4; the KVM has helm v4.0.4. The build script runs the same lint and writes no tarball when it fails.
 
-This step stops the agent on joule and kepler. It ends an active run and clears the 6 h of energy data in memory of both nodes. ETHOS cannot capture until section 6 ends. Do it only when no job runs.
+## 4. Upload
+
+The upload comes before section 5, because it does not touch the running pods. A failed upload thus needs no rollback, and the agents stop only for the apply.
+
+**Active controller**
+
+```bash
+system application-upload ~/"$APP_TAR"   # Expected: a table with status uploading
+for i in $(seq 1 24); do s=$(system application-list | awk -F'|' '/ ocloud-telemetry /{print $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *uploaded*|*failed*) break;; esac; sleep 5; done   # Expected last line: ... uploaded | completed
+```
+
+After a failed upload, `system application-delete ocloud-telemetry` removes the failed upload record. Nothing runs from it. Then fix the cause and upload again.
+
+## 5. Save the state and remove the kubectl objects
+
+This step stops the agent on joule and kepler. It ends an active run and clears the 6 h of energy data in memory of both nodes. ETHOS cannot capture until section 7 ends. Do it only when no job runs.
 
 **KVM**
 
@@ -90,21 +106,19 @@ kubectl -n ocloud-telemetry get secret ocloud-telemetry-token regcred -o name   
 kubectl -n ocloud-telemetry delete ds/ocloud-telemetry-agent cm/ocloud-telemetry-nodes   # Expected: daemonset.apps "ocloud-telemetry-agent" deleted, configmap "ocloud-telemetry-nodes" deleted
 ```
 
-Helm does not take over an object that it did not make. The install of section 5 then fails on the old DaemonSet and ConfigMap, so both go before it. The Namespace and the two Secrets stay.
+Helm does not take over an object that it did not make. The install of section 6 then fails on the old DaemonSet and ConfigMap, so both go before it. The Namespace and the two Secrets stay.
 
-## 5. Upload and apply
+## 6. Apply
 
 **Active controller**
 
 ```bash
-system application-upload ~/"$APP_TAR"   # Expected: a table with status uploading
-system application-list | grep ocloud-telemetry   # repeat until done. Expected: ocloud-telemetry | 24.09-1 | ... | uploaded
 system application-apply ocloud-telemetry   # Expected: a table with status applying
 sudo tail -n 200 -f /var/log/sysinv.log | grep -i ocloud   # read-only. Expected: lines about the image download and the apply. Press Ctrl-C to stop.
-system application-list | grep ocloud-telemetry   # repeat until done. Expected: ... | applied | completed
+for i in $(seq 1 60); do s=$(system application-list | awk -F'|' '/ ocloud-telemetry /{print $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 5; done   # Expected last line: ... applied | completed
 ```
 
-## 6. Checks
+## 7. Checks
 
 **KVM**
 
@@ -119,7 +133,7 @@ for c in ocudu-mono_swphy_pega_samsung_o5gs_joule ocudu-mono_swphy_pega_samsung_
 
 Today it is not known which of the two image names the apply gives the pods: the local registry name or the lab registry name. Record the result after the switch.
 
-If the pods show `ImagePullBackOff` and the Secret `default-registry-key` is missing, stop. Do not make the Secret by hand. Go to section 7 and report.
+If the pods show `ImagePullBackOff` and the Secret `default-registry-key` is missing, stop. Do not make the Secret by hand. Go to section 8 and report.
 
 Then run the `/metrics` check of [deploy-daemonset.md](deploy-daemonset.md), section 5.2, for joule and for kepler. Expected: ratio 1.0000 and coverage 1.0 on both nodes.
 
@@ -132,9 +146,9 @@ system helm-override-update ocloud-telemetry ocloud-telemetry-agent ocloud-telem
 system application-apply ocloud-telemetry   # Expected: applying, then applied in application-list
 ```
 
-## 7. Rollback to the kubectl DaemonSet
+## 8. Rollback to the kubectl DaemonSet
 
-The file `~/agent-before-stx-app.yaml` of section 4 holds the image `2f030d1`.
+The file `~/agent-before-stx-app.yaml` of section 5 holds the image `2f030d1`.
 
 **Active controller**
 
@@ -150,9 +164,9 @@ grep -v -E '^    (resourceVersion|uid|creationTimestamp):' ~/agent-before-stx-ap
 kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s   # Expected: successfully rolled out
 ```
 
-Then repeat the `/healthz` line of section 6. `system application-delete ocloud-telemetry` removes the uploaded application; run it only if Ravi decides to drop it.
+Then repeat the `/healthz` line of section 7. `system application-delete ocloud-telemetry` removes the uploaded application; run it only if Ravi decides to drop it.
 
-## 8. References
+## 9. References
 
 - Code: `charts/ocloud-telemetry-agent/`, `stx-app/`, `tools/build_stx_app.sh`, `deploy/base/`. Tests: `tests/test_manifests.py`.
 - [design.md](../1-overview/design.md) TD67, TD70, TD82, TD83, TD84. [deploy-daemonset.md](deploy-daemonset.md) for the kubectl path.

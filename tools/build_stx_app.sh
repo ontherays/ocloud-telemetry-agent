@@ -9,6 +9,11 @@ field() { awk -v k="$1:" '$1 == k {print $2}' "$ROOT/stx-app/metadata.yaml"; }
 TAR="$OUT/$(field app_name)-$(field app_version).tgz"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+# StarlingX lints the chart with its default values on upload
+if ! LINT=$(helm lint "$ROOT/charts/ocloud-telemetry-agent" 2>&1); then
+    echo "$LINT" >&2
+    exit 1
+fi
 cp -r "$ROOT/stx-app/metadata.yaml" "$ROOT/stx-app/fluxcd-manifests" "$WORK/"
 helm package "$ROOT/charts/ocloud-telemetry-agent" -d "$WORK/charts" > /dev/null
 (cd "$WORK" && find metadata.yaml fluxcd-manifests charts -type f | sort | xargs md5sum > checksum.md5)
@@ -16,3 +21,4 @@ tar -czf "$TAR" -C "$WORK" --sort=name --owner=0 --group=0 --numeric-owner \
     metadata.yaml fluxcd-manifests charts checksum.md5
 echo "$TAR"
 tar -tzf "$TAR"
+echo "helm lint with the chart default values: passed"
