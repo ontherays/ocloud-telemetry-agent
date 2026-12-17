@@ -13,14 +13,15 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `e877a2c`: agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the contract notes, the token check on for joule, the PDU collector with certificate pinning and its install record, TD67 to TD83 | V |
-| `bmwlab/main` | `dc93b31`, the lab branch. It holds `2f030d1`, not yet `e877a2c`. | V |
+| `main`, `origin/main` | `6858058`: agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD83 | V |
+| `bmwlab/main` | `dc93b31`, the lab branch. It holds `2f030d1`, not yet `e877a2c` or `6858058`. | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
 | Branch `record-pdu-collector-install` | Merged as `94d331b`. | V |
 | Branch `metrics-endpoint` | Merged as `2f030d1` and pushed. Rolled out on joule and kepler on 2026-12-17. | V |
 | Branch `starlingx-app-package` | Merged as `e877a2c` and pushed to `origin`. Not deployed. | V |
-| Branch `record-metrics-rollout-and-data-paths` | From `main`. Documents only: the `/metrics` rollout record, the first-day PDU results, data-path diagrams. Not merged. | V |
+| Branch `record-metrics-rollout-and-data-paths` | Merged as `6858058` and pushed. | V |
+| Branch `starlingx-app-current-image` | From `main`. Application image `2f030d1`, pull secrets `default-registry-key` and `regcred`, switch guide, TD84. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 147 unit tests pass on Python 3.12. In the Python 3.9 image, 143 pass and 4 are skipped: 2 need rsync (one also a user other than root), 2 need helm. `tools/test_classify.sh`: 9 pass. | V |
@@ -43,7 +44,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Shipper `ocloud-shipper.service`, version `f345716`: closed runs only, exact times, tags `ethos_run_id` and `job_id`, CPU rows only with `meta.ship_cpu` (TD63, TD64), `gnb-config.yml` not pulled. Sources joule (mirror `runs-mirror` through the link `mirrors/joule`) and kepler (`mirrors/kepler`, since 2026-12-15). | Running since 2026-12-15. Live proof: tags in `infra-telemetry`, no `ocloud_cpu` ([influx-shipper.md](../3-operations/influx-shipper.md), section 4.9). | galileo | L |
 | Agent on kepler: DaemonSet `f345716`, port 5010, token required, health on | In use since 2026-12-15 (Ravi), first version `b97eceb` since 03:18 UTC. Smoke test passed. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
-| StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Merged in `e877a2c`. Its render equals `deploy/base`. Not deployed (TD82, TD83). Next: [starlingx-app.md](../3-operations/starlingx-app.md). | joule, kepler (planned) | V |
+| StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Merged in `e877a2c`. Not deployed. Switch checks done on 2026-12-17: controller-1 active, Kubernetes v1.29.2, Flux APIs and chart repository as expected, image repository public (TD84). Branch `starlingx-app-current-image` sets the image `2f030d1`. Next: the switch, [starlingx-app.md](../3-operations/starlingx-app.md). | joule, kepler (planned) | V |
 | PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Running since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s, PDU user `ravi` with role `view`, certificate pinned (TD75 to TD80). First-day checks passed on 2026-12-17 ([pdu-collector.md](../3-operations/pdu-collector.md), section 5.1). | galileo | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
@@ -128,6 +129,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-17 | R2 started. Branch `metrics-endpoint`: agent route `/metrics` with RAPL energy and role CPU counters, newest sample time, sampler errors and an info gauge (TD81), no power gauge. A scrape reads kept totals only. Next step: Ravi merges, builds an image and runs [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 5.2. |
 | 2026-12-17 | R2 branch `starlingx-app-package`: Helm chart with the objects of `deploy/base`, FluxCD application `ocloud-telemetry` 24.09-1 without a plugin, build script, render and tarball tests (TD82, TD83). Next step: Ravi merges, then follows [starlingx-app.md](../3-operations/starlingx-app.md). |
 | 2026-12-17 | `/metrics` image `2f030d1` rolled out on joule and kepler (Ravi) and checked: 401 without the token, 4 energy lines per node, ratio 1.0000 to `/window` over 60 s on both nodes. PDU collector, first day: event log clean, 0 failed polls, energy ratios 0.9996863 to 1.0000674. StarlingX application merged in `e877a2c`, not deployed. Next step: the switch to the application ([starlingx-app.md](../3-operations/starlingx-app.md)). |
+| 2026-12-17 | Switch checks for the StarlingX application done (Ravi): controller-1 active, Kubernetes v1.29.2, Flux APIs and chart repository as in the package, no application yet. Image repository made public (TD84). Branch `starlingx-app-current-image`: image `2f030d1`, pull secrets `default-registry-key` then `regcred`, switch guide updated. Next step: the switch. |
 
 ## 9. References
 

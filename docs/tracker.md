@@ -18,7 +18,7 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | R6a, branch 1 | merged, applied on joule | `contract-notes-and-joule-auth` | `f0e8e43` | Contract notes, token check on for joule (applied 2026-12-16), TD67 to TD74 |
 | ETHOS part | in progress | - | - | Main session, in the ETHOS repository. At `db599c5` ETHOS makes one capture for each run and reads `/window` (`execution/energy_capture.py`). |
 | Console part | not started | - | - | Console session, in the console repository |
-| R2, StarlingX application | merged, not deployed | `starlingx-app-package` | `e877a2c` | Chart, FluxCD application and build script (TD82, TD83). Next: the switch to the application, [starlingx-app.md](3-operations/starlingx-app.md). |
+| R2, StarlingX application | merged, not deployed; switch checks done (2026-12-17) | `starlingx-app-package`, then `starlingx-app-current-image` (not merged) | `e877a2c` | Chart, FluxCD application and build script (TD82 to TD84). The new branch sets the image `2f030d1` and the pull secret `default-registry-key`. Next: the switch, [starlingx-app.md](3-operations/starlingx-app.md). |
 | R6a, PDU collector | merged, installed, running at 5 s | `pdu-collector` | `925302e` | Collector on galileo since 2026-12-16 06:46:52 UTC (TD75 to TD80). Guide: [pdu-collector.md](3-operations/pdu-collector.md). |
 | R6a, install record | merged | `record-pdu-collector-install` | `94d331b` | Live install results, guide fixes, setup map section |
 | R2, metrics endpoint | merged, rolled out on joule and kepler on 2026-12-17, checked | `metrics-endpoint` | `2f030d1` | Agent route `/metrics` (TD81). Record: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 5.3. |
@@ -124,6 +124,7 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | StarlingX application | The Flux API versions (`source.toolkit.fluxcd.io/v1`, `helm.toolkit.fluxcd.io/v2`) and the chart repository address `http://192.168.206.1:8080/helm_charts/stx-platform` come from the `r/stx.10.0` sources, not from the lab cluster | [starlingx-app.md](3-operations/starlingx-app.md), section 2 |
 | StarlingX application | Does `system application-remove` keep the namespace `ocloud-telemetry` and its token Secret? The namespace is not a resource of the application (TD83). | The rollback of [starlingx-app.md](3-operations/starlingx-app.md), section 7, first line on the KVM |
 | ETHOS, InfluxDB | Before the shipper write to InfluxDB is removed, move the ETHOS freshness check (`ravi-ethos-rApp` `readiness/freshness.py`) off the `infra-telemetry` bucket. After the write stops, the bucket gets no new data and the check would fail. | A change in the ETHOS repository, before the removal of the shipper write |
+| Agent image | Next image: remove the leftover /tmp file from the build (the CA bundle left by a pip step). | The next image build; check that `/tmp` of the image holds no `.pem` file |
 | kepler | Does kepler have a second power cord? Until then its server power is outlet 6 only. | Ravi checks the rear of kepler |
 | Agent | Remove the switch `AUTH_REQUIRED` from the code, not before 2026-12-23 (TB43, TD72) | A code round on a new branch |
 | Repository | decide whether the sideloader comparison stays (bmwlab commit 8817b80 deletes it) | Ravi decides |

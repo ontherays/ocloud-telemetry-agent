@@ -163,7 +163,7 @@ class ChartTest(unittest.TestCase):
             self.assertIsNone(SECRET.search(data), name)
 
     @unittest.skipUnless(HELM, "helm is not installed")
-    def test_render_equals_the_base(self):
+    def test_render_equals_the_base_except_the_local_registry_pull_secret(self):
         import yaml   # only with helm, on the KVM
         out = subprocess.run([HELM, "template", "ocloud-telemetry-agent", CHART, "-f", OVERRIDES,
                               "--set", "createNamespace=true", "--set", "image.tag=IMAGE_TAG"],
@@ -173,8 +173,16 @@ class ChartTest(unittest.TestCase):
                 for o in yaml.safe_load_all(read(n)) if o}
         app_ns = yaml.safe_load(text(os.path.join(APP, "fluxcd-manifests", "base", "namespace.yaml")))
         self.assertEqual(app_ns, base["Namespace"])
-        for kind in ("Namespace", "DaemonSet"):
-            self.assertEqual(chart[kind], base[kind], kind)
+        self.assertEqual(chart["Namespace"], base["Namespace"])
+        # the app adds the local-registry pull secret; deploy/base keeps regcred only
+        pod, base_pod = chart["DaemonSet"]["spec"]["template"]["spec"], \
+            base["DaemonSet"]["spec"]["template"]["spec"]
+        self.assertEqual(pod["imagePullSecrets"],
+                         [{"name": "default-registry-key"}, {"name": "regcred"}])
+        self.assertEqual(base_pod["imagePullSecrets"], [{"name": "regcred"}])
+        pod["imagePullSecrets"] = base_pod["imagePullSecrets"]
+        self.assertEqual(chart["DaemonSet"], base["DaemonSet"],
+                         "only the pull secret list may differ")
         for node in ("joule", "kepler"):
             self.assertEqual(parse_env_file(chart["ConfigMap"]["data"][node + ".env"]),
                              parse_env_file(node_file(node)), node)

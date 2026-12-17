@@ -1,7 +1,7 @@
 # Agent as a StarlingX application
 
 **Purpose:** move the agent on joule and kepler from the DaemonSet made with `kubectl` to the StarlingX application `ocloud-telemetry`.
-**Status:** 2026-12-17. Built and tested on the KVM (branch `starlingx-app-package`). Not uploaded and not applied. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Status:** 2026-12-17. Merged in `e877a2c` on `main`. Branch `starlingx-app-current-image` updates the image to `2f030d1`. Not uploaded and not applied. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-telemetry-agent` and the FluxCD manifests of `stx-app/` (TD82, TD83). The chart makes the same DaemonSet and ConfigMap as `deploy/base` (section 1). The token Secret stays outside the application.
 
@@ -23,13 +23,14 @@ The KVM has no route to the controller. It reaches it through galileo: `ssh -J r
 |---|---|
 | Application | `ocloud-telemetry`, version `24.09-1`, FluxCD format of StarlingX 24.09 (`stx-app/metadata.yaml`) |
 | Chart | `ocloud-telemetry-agent` 0.1.0: Namespace (off in the application), ConfigMap `ocloud-telemetry-nodes`, DaemonSet `ocloud-telemetry-agent` |
-| Lab values | `ocloud-telemetry-agent-static-overrides.yaml`: image tag `f345716`, the settings of joule and kepler. A test keeps them equal to `deploy/base/nodes.yaml`. |
-| Pull secret | `regcred` in the namespace (TD70) |
+| Lab values | `ocloud-telemetry-agent-static-overrides.yaml`: image tag `2f030d1`, the settings of joule and kepler. A test keeps them equal to `deploy/base/nodes.yaml`. |
+| Pull secrets | `default-registry-key` (made by StarlingX for its local registry), then `regcred` in the namespace (TD70). `deploy/base` keeps `regcred` only. |
+| Image repository | `ravi/ocloud-telemetry-agent` on the lab registry is public, because the apply pulls the image on the controller without a pull secret (TD84). A new tag pushed to the same repository is also public. |
 | Token | Secret `ocloud-telemetry-token`, made by hand (`existingSecret`). Not in the chart and not in the tarball. |
 | Namespace | `ocloud-telemetry`. It exists already, with the token Secret. The application does not make it and does not own it. |
 | Python plugin | None. The system overrides are empty. |
 
-Render check on the KVM, 2026-12-17: `helm template` with the lab values against the kustomize build of `deploy/base`. The Namespace and the DaemonSet are equal. The ConfigMap holds the same settings for each node; only the order of the lines and the comments differ. `tests/test_manifests.py` repeats this check.
+Render check on the KVM, 2026-12-17: `helm template` with the lab values against the kustomize build of `deploy/base`. The Namespace is equal. The DaemonSet is equal except the pull secret list. The ConfigMap holds the same settings for each node; only the order of the lines and the comments differ. `tests/test_manifests.py` repeats this check.
 
 ## 2. Checks before the move
 
@@ -39,9 +40,30 @@ Render check on the KVM, 2026-12-17: `helm template` with the lab values against
 system application-list | grep -E 'ocloud-telemetry|platform-integ-apps'   # Expected: platform-integ-apps applied, no ocloud-telemetry line
 system kube-version-list | grep active   # Expected: one active version, 1.24.4 or later
 sudo grep -rh -E '^apiVersion|url:' /opt/platform/fluxcd --include=helmrepository.yaml | sort -u   # Flux API of the installed apps. Expected: source.toolkit.fluxcd.io/v1 and http://192.168.206.1:8080/helm_charts/stx-platform
+system host-show $(hostname) | grep -A3 capabilities | grep -o "Controller-[A-Za-z]*"   # this controller is the active one. Expected: Controller-Active
 ```
 
 The third line checks two assumptions taken from the StarlingX `r/stx.10.0` sources: the Flux API version and the address of the chart repository (`stx-app/fluxcd-manifests/base/helmrepository.yaml`). If a value differs, stop and report it.
+
+Check that the controller can pull the image without a login. Use `curl`, not `python3`: `curl` uses the system CA store. The token stays in the variable `T` and is not printed.
+
+**Active controller**
+
+```bash
+T=$(curl -s -m 10 "https://bmw.ece.ntust.edu.tw/v2/auth?service=bmw.ece.ntust.edu.tw&scope=repository:ravi/ocloud-telemetry-agent:pull" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("token") or d.get("access_token"))')   # anonymous pull token. Expected: no output
+curl -s -m 10 -o /dev/null -w '%{http_code}\n' -I -H "Authorization: Bearer $T" -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json' https://bmw.ece.ntust.edu.tw/v2/ravi/ocloud-telemetry-agent/manifests/2f030d1   # Expected: 200
+```
+
+Results, 2026-12-17 (Ravi):
+
+- controller-1 is the active controller. Kubernetes v1.29.2.
+- Flux APIs: `source.toolkit.fluxcd.io/v1` and `helm.toolkit.fluxcd.io/v2`. The chart repository URL `http://192.168.206.1:8080/helm_charts/stx-platform` is the one in `stx-app/fluxcd-manifests/base/helmrepository.yaml`.
+- No `ocloud-telemetry` application and no HelmRelease exist. `platform-integ-apps` is applied.
+- The running DaemonSet uses `bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1`.
+- The repository `ravi/ocloud-telemetry-agent` is public since 2026-12-17. The anonymous pull of `2f030d1` gives 200 from the KVM and from controller-1.
+- On controller-1, `python3` alone fails the HTTPS check to the registry ("unable to get local issuer certificate"). It works with `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`. `curl` works.
+- The Secret `default-registry-key` does not exist in the namespace `ocloud-telemetry` before the apply.
+- An application apply pulls the chart images on the controller without the namespace pull secret, and pushes them to `registry.local:9001`. The pods of `oran-o2` run from `registry.local:9001/docker.io/...` with the Secret `default-registry-key`.
 
 ## 3. Build and copy
 
@@ -78,6 +100,7 @@ Helm does not take over an object that it did not make. The install of section 5
 system application-upload ~/"$APP_TAR"   # Expected: a table with status uploading
 system application-list | grep ocloud-telemetry   # repeat until done. Expected: ocloud-telemetry | 24.09-1 | ... | uploaded
 system application-apply ocloud-telemetry   # Expected: a table with status applying
+sudo tail -n 200 -f /var/log/sysinv.log | grep -i ocloud   # read-only. Expected: lines about the image download and the apply. Press Ctrl-C to stop.
 system application-list | grep ocloud-telemetry   # repeat until done. Expected: ... | applied | completed
 ```
 
@@ -87,12 +110,20 @@ system application-list | grep ocloud-telemetry   # repeat until done. Expected:
 
 ```bash
 kubectl -n ocloud-telemetry get pods -o wide -l app=ocloud-telemetry-agent   # Expected: two pods Running, one on joule and one on kepler
-for h in $JOULE $KEPLER; do curl -s -m 5 http://$h:5010/healthz; echo; done   # Expected: "ok": true, "version": "f345716", "auth_required": true, twice
+kubectl -n ocloud-telemetry get pods -l app=ocloud-telemetry-agent -o jsonpath='{range .items[*]}{.spec.nodeName}{" "}{.spec.containers[0].image}{"\n"}{end}'   # Expected: joule and kepler, each with registry.local:9001/bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1 or bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1
+kubectl -n ocloud-telemetry get secret default-registry-key -o name   # Expected: secret/default-registry-key
+for h in $JOULE $KEPLER; do curl -s -m 5 http://$h:5010/healthz; echo; done   # Expected: "ok": true, "version": "2f030d1", "auth_required": true, twice
 for h in $JOULE $KEPLER; do curl -s -m 5 -o /dev/null -w '%{http_code} ' http://$h:5010/catalog; curl -s -m 5 -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$h:5010/catalog; done   # Expected: 401 200, twice
 for c in ocudu-mono_swphy_pega_samsung_o5gs_joule ocudu-mono_swphy_pega_samsung_o5gs_kepler; do curl -s -m 20 "http://127.0.0.1:8081/telemetry/catalog?config_id=$c" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["server"], d["agent_reachable"], d.get("reason"))'; done   # Expected: joule True None, kepler True None
 ```
 
-A new image tag later goes through a user override, which the application keeps across an update (`maintain_user_overrides`):
+Today it is not known which of the two image names the apply gives the pods: the local registry name or the lab registry name. Record the result after the switch.
+
+If the pods show `ImagePullBackOff` and the Secret `default-registry-key` is missing, stop. Do not make the Secret by hand. Go to section 7 and report.
+
+Then run the `/metrics` check of [deploy-daemonset.md](deploy-daemonset.md), section 5.2, for joule and for kepler. Expected: ratio 1.0000 and coverage 1.0 on both nodes.
+
+A new image tag later goes through a user override, which the application keeps across an update (`maintain_user_overrides`). First push the new image to the same public repository `ravi/ocloud-telemetry-agent`. Then run the pull check of section 2 with the new tag in place of `2f030d1`. Expected: 200.
 
 **Active controller**
 
@@ -102,6 +133,8 @@ system application-apply ocloud-telemetry   # Expected: applying, then applied i
 ```
 
 ## 7. Rollback to the kubectl DaemonSet
+
+The file `~/agent-before-stx-app.yaml` of section 4 holds the image `2f030d1`.
 
 **Active controller**
 
@@ -122,6 +155,6 @@ Then repeat the `/healthz` line of section 6. `system application-delete ocloud-
 ## 8. References
 
 - Code: `charts/ocloud-telemetry-agent/`, `stx-app/`, `tools/build_stx_app.sh`, `deploy/base/`. Tests: `tests/test_manifests.py`.
-- [design.md](../1-overview/design.md) TD67, TD70, TD82, TD83. [deploy-daemonset.md](deploy-daemonset.md) for the kubectl path.
+- [design.md](../1-overview/design.md) TD67, TD70, TD82, TD83, TD84. [deploy-daemonset.md](deploy-daemonset.md) for the kubectl path.
 - StarlingX `r/stx.10.0`, metrics-server application (the format of `metadata.yaml` and of the FluxCD manifests): https://opendev.org/starlingx/metrics-server-armada-app/src/branch/r/stx.10.0/stx-metrics-server-helm/stx-metrics-server-helm
 - StarlingX application commands: https://docs.starlingx.io/admintasks/kubernetes/admin-application-commands-and-helm-overrides.html

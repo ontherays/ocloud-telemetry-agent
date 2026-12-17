@@ -1,7 +1,13 @@
 # Lab values (no secret). A site changes them with system helm-override-update.
 createNamespace: false
 image:
-  tag: f345716
+  # tag: f345716
+  tag: 2f030d1
+# imagePullSecrets: [regcred]
+# default-registry-key: made by StarlingX for registry.local, used by the app apply
+imagePullSecrets:
+  - default-registry-key
+  - regcred
 nodes:
   joule:
     GNB_COMM: "gnb,nr-softmodem"
