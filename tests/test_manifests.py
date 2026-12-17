@@ -156,6 +156,18 @@ class ChartTest(unittest.TestCase):
         for node, settings in nodes.items():
             self.assertEqual(settings, parse_env_file(node_file(node)), node)
 
+    def test_app_helm_repo_matches_the_flux_helm_repository(self):
+        flux = os.path.join(APP, "fluxcd-manifests")
+        repo = re.search(r"^helm_repo: (\S+)$", text(os.path.join(APP, "metadata.yaml")), re.M)
+        self.assertIsNotNone(repo, "metadata.yaml sets no helm_repo")
+        source = text(os.path.join(flux, "base", "helmrepository.yaml"))
+        url = re.search(r"^  url: (\S+)$", source, re.M).group(1)
+        self.assertEqual(repo.group(1), url.rstrip("/").rsplit("/", 1)[1])
+        name = re.search(r"^  name: (\S+)$", source, re.M).group(1)
+        self.assertEqual(name, repo.group(1))
+        release = text(os.path.join(flux, "ocloud-telemetry-agent", "helmrelease.yaml"))
+        self.assertIn("sourceRef:\n        kind: HelmRepository\n        name: %s\n" % name, release)
+
     def test_token_secret_stays_outside(self):
         values = text(os.path.join(CHART, "values.yaml"))
         self.assertIn("existingSecret: ocloud-telemetry-token", values)

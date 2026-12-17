@@ -13,7 +13,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `9cea935`: application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD84 | V |
+| `main`, `origin/main` | `056b9be`: lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD84 | V |
 | `bmwlab/main` | `dc93b31`, the lab branch. It holds `2f030d1`, not yet `e877a2c` or `6858058`. | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
@@ -22,7 +22,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `starlingx-app-package` | Merged as `e877a2c` and pushed to `origin`. Not deployed. | V |
 | Branch `record-metrics-rollout-and-data-paths` | Merged as `6858058` and pushed. | V |
 | Branch `starlingx-app-current-image` | Merged as `9cea935` and pushed. | V |
-| Branch `starlingx-app-chart-lint` | From `main`. The chart passes `helm lint` with its default values (tag empty = appVersion `2f030d1`); the build script lints first; the guide uploads before it removes the kubectl objects. Not merged. | V |
+| Branch `starlingx-app-chart-lint` | Merged as `056b9be` and pushed. | V |
+| Branch `starlingx-app-helm-repo` | From `main`. `helm_repo: stx-platform` in the app metadata (TD85), a test and a build check that it matches the HelmRepository URL, guide gates and rollback cases. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 147 unit tests pass on Python 3.12. In the Python 3.9 image, 143 pass and 4 are skipped: 2 need rsync (one also a user other than root), 2 need helm. `tools/test_classify.sh`: 9 pass. | V |
@@ -45,7 +46,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Shipper `ocloud-shipper.service`, version `f345716`: closed runs only, exact times, tags `ethos_run_id` and `job_id`, CPU rows only with `meta.ship_cpu` (TD63, TD64), `gnb-config.yml` not pulled. Sources joule (mirror `runs-mirror` through the link `mirrors/joule`) and kepler (`mirrors/kepler`, since 2026-12-15). | Running since 2026-12-15. Live proof: tags in `infra-telemetry`, no `ocloud_cpu` ([influx-shipper.md](../3-operations/influx-shipper.md), section 4.9). | galileo | L |
 | Agent on kepler: DaemonSet `f345716`, port 5010, token required, health on | In use since 2026-12-15 (Ravi), first version `b97eceb` since 03:18 UTC. Smoke test passed. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
-| StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Merged in `e877a2c`. Not deployed. Switch checks done on 2026-12-17: controller-1 active, Kubernetes v1.29.2, Flux APIs and chart repository as expected, image repository public (TD84). Branch `starlingx-app-current-image` sets the image `2f030d1`. Next: the switch, [starlingx-app.md](../3-operations/starlingx-app.md). | joule, kepler (planned) | V |
+| StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Merged up to `056b9be`. The second upload passed; the apply stalled because the chart was published to `helm_charts/starlingx`, and it was aborted. Now `apply-failed` on controller-1; the agents run from the kubectl DaemonSet again (restored 10:39:52 UTC). Branch `starlingx-app-helm-repo` fixes the repository (TD85). Next: the redo, [starlingx-app.md](../3-operations/starlingx-app.md) section 8.3. | joule, kepler (planned) | V |
 | PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Running since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s, PDU user `ravi` with role `view`, certificate pinned (TD75 to TD80). First-day checks passed on 2026-12-17 ([pdu-collector.md](../3-operations/pdu-collector.md), section 5.1). | galileo | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
@@ -132,6 +133,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-17 | `/metrics` image `2f030d1` rolled out on joule and kepler (Ravi) and checked: 401 without the token, 4 energy lines per node, ratio 1.0000 to `/window` over 60 s on both nodes. PDU collector, first day: event log clean, 0 failed polls, energy ratios 0.9996863 to 1.0000674. StarlingX application merged in `e877a2c`, not deployed. Next step: the switch to the application ([starlingx-app.md](../3-operations/starlingx-app.md)). |
 | 2026-12-17 | Switch checks for the StarlingX application done (Ravi): controller-1 active, Kubernetes v1.29.2, Flux APIs and chart repository as in the package, no application yet. Image repository made public (TD84). Branch `starlingx-app-current-image`: image `2f030d1`, pull secrets `default-registry-key` then `regcred`, switch guide updated. Next step: the switch. |
 | 2026-12-17 | The first `system application-upload` failed at `helm lint`: the chart default image tag was empty. The agents kept running. Branch `starlingx-app-chart-lint`: tag fallback to appVersion `2f030d1`, a lint test, a lint step in the build script, upload before the removal of the kubectl objects. Next step: upload again. |
+| 2026-12-17 | Second upload passed; the apply stalled on the Flux HelmChart ("no chart name found"): StarlingX published the chart to `helm_charts/starlingx`, the HelmRepository reads `stx-platform`. Aborted, agents restored with `2f030d1` at 10:39:52 UTC, gap about 11 min. Branch `starlingx-app-helm-repo`: `helm_repo: stx-platform` (TD85), test, build check, guide gates. Next step: the redo. |
 
 ## 9. References
 

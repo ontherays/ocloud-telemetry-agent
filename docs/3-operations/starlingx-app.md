@@ -1,7 +1,7 @@
 # Agent as a StarlingX application
 
 **Purpose:** move the agent on joule and kepler from the DaemonSet made with `kubectl` to the StarlingX application `ocloud-telemetry`.
-**Status:** 2026-12-17. Image `2f030d1` on `main` (`9cea935`). Branch `starlingx-app-chart-lint` makes the chart pass `helm lint` with its default values. The first upload failed at that lint; not applied. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Status:** 2026-12-17. Lint fix on `main` (`056b9be`). The second upload passed; the apply stalled and was aborted (section 2, results). The application is `apply-failed` on controller-1 and waits for the redo of section 8.3. Branch `starlingx-app-helm-repo` publishes the chart to the `stx-platform` repository. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-telemetry-agent` and the FluxCD manifests of `stx-app/` (TD82, TD83). The chart makes the same DaemonSet and ConfigMap as `deploy/base` (section 1). The token Secret stays outside the application.
 
@@ -29,6 +29,7 @@ The KVM has no route to the controller. It reaches it through galileo: `ssh -J r
 | Token | Secret `ocloud-telemetry-token`, made by hand (`existingSecret`). Not in the chart and not in the tarball. |
 | Namespace | `ocloud-telemetry`. It exists already, with the token Secret. The application does not make it and does not own it. |
 | Python plugin | None. The system overrides are empty. |
+| Chart repository | `helm_repo: stx-platform` in `stx-app/metadata.yaml`. StarlingX publishes the chart there on upload. The HelmRepository of Flux reads the same repository (TD85). |
 
 Render check on the KVM, 2026-12-17: `helm template` with the lab values against the kustomize build of `deploy/base`. The Namespace is equal. The DaemonSet is equal except the pull secret list. The ConfigMap holds the same settings for each node; only the order of the lines and the comments differ. `tests/test_manifests.py` repeats this check.
 
@@ -65,6 +66,11 @@ Results, 2026-12-17 (Ravi):
 - The Secret `default-registry-key` does not exist in the namespace `ocloud-telemetry` before the apply.
 - An application apply pulls the chart images on the controller without the namespace pull secret, and pushes them to `registry.local:9001`. The pods of `oran-o2` run from `registry.local:9001/docker.io/...` with the Secret `default-registry-key`.
 - The first upload failed at `helm lint`, because the chart default image tag was empty. Branch `starlingx-app-chart-lint` fixes this. The agents kept running, because nothing was removed before the upload.
+- The second upload passed (`uploaded | completed` at 10:28:21 UTC), and the image download of the apply passed. The kubectl objects were removed at about 10:29 UTC.
+- The apply then stayed at "Applying app ocloud-telemetry", and no DaemonSet or pod was made. The Flux HelmChart `ocloud-telemetry-ocloud-telemetry-agent` showed `Stalled=True` with "no chart name found". Flux does not retry a stalled chart.
+- Cause: StarlingX published the chart to `helm_charts/starlingx`, not to `helm_charts/stx-platform`, which the HelmRepository reads. `stx-app/metadata.yaml` had no `helm_repo` key. Branch `starlingx-app-helm-repo` adds it.
+- Every installed application on controller-1 that uses `stx-platform` sets `helm_repo: stx-platform`. Without the key, StarlingX uses the `starlingx` repository.
+- `system application-abort ocloud-telemetry` gave `apply-failed` at about 10:38 UTC. The rollback of section 8.2 brought both agents back at 10:39:52 UTC with image `2f030d1`. The agent gap was about 11 minutes.
 
 ## 3. Build and copy
 
@@ -73,11 +79,11 @@ Results, 2026-12-17 (Ravi):
 ```bash
 # run from: ~/ocloud-telemetry-agent, on main after the merge
 git status --short   # Expected: no output
-tools/build_stx_app.sh ~   # Expected: /home/oai-gnb/ocloud-telemetry-24.09-1.tgz, then 11 file lines and 4 folder lines, then "helm lint with the chart default values: passed"
+tools/build_stx_app.sh ~   # Expected: /home/oai-gnb/ocloud-telemetry-24.09-1.tgz, then 11 file lines and 4 folder lines, then "helm lint with the chart default values: passed" and "helm_repo stx-platform matches the HelmRepository URL: passed"
 scp -J root@"$GALILEO" ~/"$APP_TAR" sysadmin@"$CONTROLLER":   # Expected: ocloud-telemetry-24.09-1.tgz  100% ...
 ```
 
-StarlingX lints the chart on upload with the chart default values only, without the overrides. StarlingX uses helm v3.14.4; the KVM has helm v4.0.4. The build script runs the same lint and writes no tarball when it fails.
+StarlingX lints the chart on upload with the chart default values only, without the overrides. StarlingX uses helm v3.14.4; the KVM has helm v4.0.4. The build script runs the same lint. It also checks that `helm_repo` names the repository of the HelmRepository URL. It writes no tarball when a check fails.
 
 ## 4. Upload
 
@@ -88,9 +94,12 @@ The upload comes before section 5, because it does not touch the running pods. A
 ```bash
 system application-upload ~/"$APP_TAR"   # Expected: a table with status uploading
 for i in $(seq 1 24); do s=$(system application-list | awk -F'|' '/ ocloud-telemetry /{print $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *uploaded*|*failed*) break;; esac; sleep 5; done   # Expected last line: ... uploaded | completed
+curl -s -m 10 http://192.168.206.1:8080/helm_charts/stx-platform/index.yaml | grep -c 'name: ocloud-telemetry-agent'   # the chart is in the repository that Flux reads. Expected: 1
 ```
 
-After a failed upload, `system application-delete ocloud-telemetry` removes the failed upload record. Nothing runs from it. Then fix the cause and upload again.
+The last line is a gate. If it gives 0, stop and do not go to section 5. The agents are still running. Remove the upload record with section 8.3 and report.
+
+After a failed upload, `system application-delete ocloud-telemetry` removes the failed upload record. Nothing runs from it. Then fix the cause and upload again (section 8.3).
 
 ## 5. Save the state and remove the kubectl objects
 
@@ -116,6 +125,22 @@ Helm does not take over an object that it did not make. The install of section 6
 system application-apply ocloud-telemetry   # Expected: a table with status applying
 sudo tail -n 200 -f /var/log/sysinv.log | grep -i ocloud   # read-only. Expected: lines about the image download and the apply. Press Ctrl-C to stop.
 for i in $(seq 1 60); do s=$(system application-list | awk -F'|' '/ ocloud-telemetry /{print $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 5; done   # Expected last line: ... applied | completed
+```
+
+If the progress stays at "Applying app ocloud-telemetry" for more than 3 minutes, check the chart lookup of Flux:
+
+**KVM**
+
+```bash
+kubectl -n ocloud-telemetry get helmchart ocloud-telemetry-ocloud-telemetry-agent -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}'   # Expected: Ready=True. Stalled=True means Flux will not retry.
+```
+
+If it shows `Stalled=True`, abort the apply and go to section 8.2:
+
+**Active controller**
+
+```bash
+system application-abort ocloud-telemetry   # Expected: status apply-failed, "operation aborted by user"
 ```
 
 ## 7. Checks
@@ -150,6 +175,8 @@ system application-apply ocloud-telemetry   # Expected: applying, then applied i
 
 The file `~/agent-before-stx-app.yaml` of section 5 holds the image `2f030d1`.
 
+### 8.1 The application is applied
+
 **Active controller**
 
 ```bash
@@ -166,9 +193,35 @@ kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=1
 
 Then repeat the `/healthz` line of section 7. `system application-delete ocloud-telemetry` removes the uploaded application; run it only if Ravi decides to drop it.
 
+### 8.2 The apply is stuck or failed
+
+If `system application-list` still shows `applying`, run `system application-abort ocloud-telemetry` on the active controller first. Expected: status `apply-failed`. Do not remove the application. Then restore the agents directly:
+
+**KVM**
+
+```bash
+kubectl -n ocloud-telemetry get secret ocloud-telemetry-token -o name   # Expected: secret/ocloud-telemetry-token
+grep -v -E '^    (resourceVersion|uid|creationTimestamp):' ~/agent-before-stx-app.yaml | kubectl apply -f -   # Expected: daemonset.apps/ocloud-telemetry-agent created, configmap/ocloud-telemetry-nodes created
+kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s   # Expected: successfully rolled out
+```
+
+The failed application record can stay. Helm does not take over a DaemonSet that it did not make, so the restored agents are safe. Then repeat the `/healthz` line of section 7.
+
+### 8.3 Redo after a failed upload or apply
+
+**Active controller**
+
+```bash
+system application-remove ocloud-telemetry   # skip this line for a failed upload record. Expected: status uploaded
+system application-delete ocloud-telemetry   # Expected: Application ocloud-telemetry deleted.
+```
+
+Then do sections 3 to 7 again. Remove and delete do not touch the Namespace, the token Secret or a kubectl DaemonSet. None of them is a resource of the application manifests (comment in `stx-app/fluxcd-manifests/base/kustomization.yaml`).
+
+
 ## 9. References
 
 - Code: `charts/ocloud-telemetry-agent/`, `stx-app/`, `tools/build_stx_app.sh`, `deploy/base/`. Tests: `tests/test_manifests.py`.
-- [design.md](../1-overview/design.md) TD67, TD70, TD82, TD83, TD84. [deploy-daemonset.md](deploy-daemonset.md) for the kubectl path.
+- [design.md](../1-overview/design.md) TD67, TD70, TD82 to TD85. [deploy-daemonset.md](deploy-daemonset.md) for the kubectl path.
 - StarlingX `r/stx.10.0`, metrics-server application (the format of `metadata.yaml` and of the FluxCD manifests): https://opendev.org/starlingx/metrics-server-armada-app/src/branch/r/stx.10.0/stx-metrics-server-helm/stx-metrics-server-helm
 - StarlingX application commands: https://docs.starlingx.io/admintasks/kubernetes/admin-application-commands-and-helm-overrides.html
