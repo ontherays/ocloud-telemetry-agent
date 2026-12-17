@@ -1,7 +1,7 @@
 # Agent as a DaemonSet
 
 **Purpose:** install, check, roll back and configure the agent on joule and kepler (TD58).
-**Status:** in use on joule and kepler, version `f345716` since 2026-12-15, port 5010 (verified over REST, section 5.1). The first versions were `b97eceb` on joule (2026-12-14) and on kepler (2026-12-15). Ravi ran the steps. The lines after a command show the expected output, not a captured one.
+**Status:** in use on joule and kepler, version `2f030d1` since 2026-12-17, port 5010 (verified over REST, section 5.3). Before it: `f345716` since 2026-12-15 (section 5.1). The first versions were `b97eceb` on joule (2026-12-14) and on kepler (2026-12-15). Ravi ran the steps. The lines after a command show the expected output, not a captured one.
 
 The old agent is the rollback on joule: see [host-service.md](host-service.md).
 
@@ -399,6 +399,40 @@ EOF
 ```
 
 The same script ran against a fake node on the KVM on 2026-12-17 with a 10 s span: ratio 1.0000, coverage 1.0.
+
+### 5.3 Rollout record, 2026-12-17
+
+Ravi updated joule and kepler from `f345716` to the image with `/metrics` on 2026-12-17, with the steps of section 5.
+
+| Check (Ravi, 2026-12-17) | Result |
+|---|---|
+| Image | `bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1`, digest `sha256:20797a93a74986e6020cb454a782a673947913a0120e2d509cb4796730888298` (`docker image inspect` on the KVM) |
+| Previous image | `f345716`. A backup of the previous DaemonSet was saved to `~/agent-before-update.yaml` before the change. |
+| Difference to the running objects | Only the image line of the DaemonSet |
+| Apply | `kubectl apply` reported the DaemonSet as configured. The rollout completed. |
+| Pods | Running on joule and kepler, 0 restarts |
+| `/healthz` | `version` `2f030d1` and `auth_required` true on both nodes |
+| `/metrics` without the token | 401 on both nodes |
+| `/metrics` with the token | 4 lines of `ocloud_telemetry_rapl_energy_joules_total` on each node |
+
+Section 5.2 check, package energy over a 60 s span from two `/metrics` scrapes, against `/window` for the same span:
+
+| Node | Address | Span | `/metrics` | `/window` | Ratio | Coverage |
+|---|---|---|---|---|---|---|
+| joule | 192.168.206.82 | 60.0 s | 7841.66 J | 7841.66 J | 1.0000 | 1.0 |
+| kepler | 192.168.206.238 | 60.0 s | 7659.33 J | 7659.33 J | 1.0000 | 1.0 |
+
+The counter and the window come from the same samples, so the match is exact. The idle package power is about 131 W on joule and 128 W on kepler.
+
+Run the section 5.2 check only after `/healthz` shows the new version. On the old image the `/metrics` check fails, and this is not a fault of the agent.
+
+Rollback to the previous image:
+
+**KVM**
+
+```bash
+kubectl -n ocloud-telemetry set image ds/ocloud-telemetry-agent agent=bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:f345716
+```
 
 ## 6. Change of a setting
 

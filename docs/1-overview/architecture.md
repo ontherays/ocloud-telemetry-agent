@@ -13,6 +13,8 @@ Collection is not standardised, but exposure is. The agent therefore reads the m
 
 ## 2. Current architecture (in use)
 
+Arrows in this section follow the data. For the call direction, see section 10.
+
 ```mermaid
 flowchart LR
   subgraph JOULE["joule (StarlingX worker, agent as DaemonSet)"]
@@ -88,8 +90,8 @@ flowchart LR
 
   REG["image registry"]
 
-  CON -.->|"test plan with telemetry"| ETHOS
-  ETHOS -.->|"GET /window, /catalog<br/>POST /experiment/start, stop"| AG
+  CON -->|"test plan with telemetry"| ETHOS
+  ETHOS -->|"GET /window, /catalog<br/>POST /experiment/start, stop"| AG
   AG -->|"read every 1 s"| HW
   AG --> BUF
   AG -->|"write run files"| RUNS
@@ -99,7 +101,7 @@ flowchart LR
   SHIP -->|"rsync pull of closed runs"| RUNS
   SHIP --> MIR
   MIR -->|"line protocol, node tag"| INFLUX
-  ETHOS -.->|"after the kepler step"| AG2
+  ETHOS -->|"GET /window, /catalog<br/>POST /experiment/start, stop"| AG2
   AG -.-> PROM
   PROM -.-> ADP
   ADP -.->|"O2ims, R3 and R4"| FOCOM
@@ -108,7 +110,7 @@ flowchart LR
 
 ### 2.2 One test run
 
-One test run from the test plan to InfluxDB. Legend: the ETHOS and Console calls are planned (the ETHOS part and the Console part in [tracker.md](../tracker.md)). The agent, run folder and shipper steps exist today.
+One test run from the test plan to InfluxDB. Legend: every step is in use today: the Console and ETHOS calls, and the agent, run folder and shipper steps.
 
 ```mermaid
 sequenceDiagram
@@ -138,6 +140,8 @@ sequenceDiagram
 The request fields of `POST /experiment/start` come from `agent/api/server.py:6` and [telemetry-contract.md](../2-interfaces/telemetry-contract.md).
 
 ## 3. Target architecture (not built)
+
+Arrows in this section follow the data. For the call direction, see section 10.
 
 ```mermaid
 flowchart LR
@@ -246,3 +250,134 @@ It complements this agent: it measures the traffic, and this agent measures the 
 - Workflows: [workflows.md](workflows.md). Deployment: [deployment-plan.md](deployment-plan.md). Metrics: [metrics-catalog.md](../2-interfaces/metrics-catalog.md).
 - Specifications: [standards.md](standards.md).
 - Code: `agent/service.py`, `agent/roles.py`, `influxDB/influx_ship.py`, `deploy/`.
+
+## 10. Data paths: who calls whom
+
+In these diagrams an arrow points from the caller to the component it calls. Prometheus pulls, so its arrows point to the agents and the collector.
+
+The code of each call in sections 10.1 and 10.2 is in these files. Console: `testbed-console/console/rapps/ethos/client.py`. ETHOS: `ravi-ethos-rApp/execution/agent_client.py`, `execution/pdu_collector.py`, `execution/results_publisher.py` and `execution/telemetry_reader.py`. Shipper: `influxDB/influx_ship.py`. Addresses are in [lab-parameters.md](../3-operations/lab-parameters.md).
+
+### 10.1 Today (agent image 2f030d1, deployed with kubectl)
+
+```mermaid
+flowchart LR
+  subgraph KVM["oai-gnb-KVM 192.168.8.78"]
+    CON["Testbed Console"]
+    ETHOS["ETHOS rApp"]
+  end
+  JOULE["joule 192.168.206.82<br/>agent :5010<br/>reads RAPL inside the node"]
+  KEPLER["kepler 192.168.206.238<br/>agent :5010<br/>reads RAPL inside the node"]
+  subgraph GAL["galileo 192.168.8.35"]
+    PC["PDU collector :5020"]
+    SHIP["InfluxDB shipper"]
+  end
+  PDU["Raritan PDU 192.168.10.72"]
+  IDB[("InfluxDB, SMO host 192.168.8.69:30138")]
+  CON -->|"HTTP API: /jobs, /runs, /runs/ID/ee-kpi, /energy/now"| ETHOS
+  ETHOS -->|"GET /window, /catalog<br/>POST /experiment/start, stop (token)"| JOULE
+  ETHOS -->|"GET /window, /catalog<br/>POST /experiment/start, stop (token)"| KEPLER
+  ETHOS -->|"GET /window (token)"| PC
+  PC -->|"HTTPS read, view-only account"| PDU
+  SHIP -->|"rsync over SSH, pull of closed runs"| JOULE
+  SHIP -->|"rsync over SSH, pull of closed runs"| KEPLER
+  SHIP -->|"write, bucket infra-telemetry"| IDB
+  ETHOS -->|"write run results, bucket ethos-results"| IDB
+  ETHOS -->|"query infra-telemetry: older runs and the freshness check"| IDB
+```
+
+### 10.2 After the StarlingX application and Prometheus
+
+```mermaid
+flowchart LR
+  subgraph KVM["oai-gnb-KVM 192.168.8.78"]
+    CON["Testbed Console"]
+    ETHOS["ETHOS rApp"]
+  end
+  subgraph APP["StarlingX application ocloud-telemetry (FluxCD)"]
+    JOULE["joule 192.168.206.82<br/>agent :5010<br/>reads RAPL inside the node"]
+    KEPLER["kepler 192.168.206.238<br/>agent :5010<br/>reads RAPL inside the node"]
+  end
+  PROM["Prometheus<br/>StarlingX controllers"]
+  subgraph GAL["galileo 192.168.8.35"]
+    PC["PDU collector :5020"]
+    SHIP["InfluxDB shipper"]
+  end
+  PDU["Raritan PDU 192.168.10.72"]
+  IDB[("InfluxDB, SMO host 192.168.8.69:30138")]
+  CON -->|"HTTP API: /jobs, /runs, /runs/ID/ee-kpi, /energy/now"| ETHOS
+  ETHOS -->|"GET /window, /catalog<br/>POST /experiment/start, stop (token)"| JOULE
+  ETHOS -->|"GET /window, /catalog<br/>POST /experiment/start, stop (token)"| KEPLER
+  ETHOS -->|"GET /window (token)"| PC
+  PROM -->|"GET /metrics"| JOULE
+  PROM -->|"GET /metrics"| KEPLER
+  PROM -->|"GET /metrics, 192.168.206.200:5020"| PC
+  PC -->|"HTTPS read, view-only account"| PDU
+  SHIP -->|"rsync over SSH, pull of closed runs"| JOULE
+  SHIP -->|"rsync over SSH, pull of closed runs"| KEPLER
+  SHIP -->|"write, bucket infra-telemetry:<br/>runs in parallel for 30 days, then removed"| IDB
+  ETHOS -->|"write run results, bucket ethos-results"| IDB
+  ETHOS -->|"query infra-telemetry: older runs and the freshness check"| IDB
+```
+
+The application box shows a deploy relation, not a call. The rsync mirror on galileo stays after the shipper write is removed (TD71).
+
+### 10.3 After the O2ims path
+
+```mermaid
+flowchart LR
+  subgraph KVM["oai-gnb-KVM 192.168.8.78"]
+    CON["Testbed Console"]
+    ETHOS["ETHOS rApp"]
+  end
+  FOCOM["FOCOM (SMO)"]
+  subgraph CTRL["StarlingX controllers"]
+    O2["O2ims"]
+    PROM["Prometheus"]
+  end
+  JOULE["joule 192.168.206.82<br/>agent :5010"]
+  KEPLER["kepler 192.168.206.238<br/>agent :5010"]
+  subgraph GAL["galileo 192.168.8.35"]
+    PC["PDU collector :5020"]
+    SHIP["InfluxDB shipper"]
+  end
+  PDU["Raritan PDU 192.168.10.72"]
+  IDB[("InfluxDB, SMO host 192.168.8.69:30138")]
+  ETHOS -->|"R1, or the FOCOM REST API until the SMO supports R1"| FOCOM
+  FOCOM -->|"O2ims performance API"| O2
+  O2 -->|"query"| PROM
+  PROM -->|"GET /metrics"| JOULE
+  PROM -->|"GET /metrics"| KEPLER
+  PROM -->|"GET /metrics, 192.168.206.200:5020"| PC
+  ETHOS -->|"GET /window, RU outlets only"| PC
+  PC -->|"HTTPS read, view-only account"| PDU
+  CON -->|"unchanged: HTTP API"| ETHOS
+  ETHOS -->|"unchanged: write, bucket ethos-results"| IDB
+  SHIP -->|"unchanged: rsync over SSH, pull of closed runs"| JOULE
+  SHIP -->|"unchanged: rsync over SSH, pull of closed runs"| KEPLER
+```
+
+The RU is not O-Cloud infrastructure, so its power is not read through O2ims.
+
+Whether ETHOS still marks the run start and stop on the agents (POST /experiment/start, stop) on this path is not decided yet.
+
+### 10.4 Energy of one run over the O2ims path
+
+```mermaid
+sequenceDiagram
+  participant E as ETHOS rApp
+  participant F as FOCOM (SMO)
+  participant O as O2ims (StarlingX controllers)
+  participant P as Prometheus
+  participant C as PDU collector (galileo)
+  par server energy
+    E->>F: server energy for the run window
+    F->>O: O2ims performance query for the window
+    O->>P: query over the window
+    P-->>O: CPU energy per node and socket, server outlet energy
+    O-->>F: performance report
+    F-->>E: server energy
+  and RU energy
+    E->>C: GET /window, RU outlets only
+    C-->>E: RU outlet energy
+  end
+```

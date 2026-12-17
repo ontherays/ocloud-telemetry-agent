@@ -18,10 +18,10 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | R6a, branch 1 | merged, applied on joule | `contract-notes-and-joule-auth` | `f0e8e43` | Contract notes, token check on for joule (applied 2026-12-16), TD67 to TD74 |
 | ETHOS part | in progress | - | - | Main session, in the ETHOS repository. At `db599c5` ETHOS makes one capture for each run and reads `/window` (`execution/energy_capture.py`). |
 | Console part | not started | - | - | Console session, in the console repository |
-| R2, StarlingX application | built, not merged, not uploaded | `starlingx-app-package` | - | Chart, FluxCD application and build script (TD82, TD83). Move steps: [starlingx-app.md](3-operations/starlingx-app.md). |
+| R2, StarlingX application | merged, not deployed | `starlingx-app-package` | `e877a2c` | Chart, FluxCD application and build script (TD82, TD83). Next: the switch to the application, [starlingx-app.md](3-operations/starlingx-app.md). |
 | R6a, PDU collector | merged, installed, running at 5 s | `pdu-collector` | `925302e` | Collector on galileo since 2026-12-16 06:46:52 UTC (TD75 to TD80). Guide: [pdu-collector.md](3-operations/pdu-collector.md). |
 | R6a, install record | merged | `record-pdu-collector-install` | `94d331b` | Live install results, guide fixes, setup map section |
-| R2, metrics endpoint | merged, no image yet | `metrics-endpoint` | `2f030d1` | Agent route `/metrics` (TD81). Live check after a new image: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 5.2. |
+| R2, metrics endpoint | merged, rolled out on joule and kepler on 2026-12-17, checked | `metrics-endpoint` | `2f030d1` | Agent route `/metrics` (TD81). Record: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 5.3. |
 | R2 | in progress | - | - | TD67 replaces TD11. Branches in [plan.md](1-overview/plan.md), section 2. |
 | R3 | not started | - | - | Needs TD10 |
 | R4 | not started | - | - | In `o2-focom-nfo` |
@@ -117,12 +117,13 @@ Ravi runs these checks later. Answers of 2026-12-14 are in [PROJECT-STATE.md](1-
 | Findings | OCUDU idle CPU use differs: near 0 % in findings F6, and 14.6 to 14.8 % in August | Compare the run configurations and the calculation |
 | Split | Does the role model work on a deployed split gNB? | Run the gates in [plan.md](1-overview/plan.md), section 6.3 |
 | PDU collector | Resolution of the PDU Wh counter (assumed 1 Wh) | `outletSensorResolution` in the PDU web interface or MIB |
-| PDU collector | PDU event log after the first hour, from 2026-12-16 07:47 UTC: `ravi` logs in once per start, no switch, no setting change by `ravi` or `admin` | Ravi, PDU web interface, [pdu-collector.md](3-operations/pdu-collector.md), section 5 |
-| PDU collector | Wh cross-check after 24 h, from 2026-12-17 06:47 UTC: `outlet_meter_energy_ratio` from 0.99 to 1.01 | [pdu-collector.md](3-operations/pdu-collector.md), section 5 |
+| PDU collector | PDU event log after the first hour, from 2026-12-16 07:47 UTC: `ravi` logs in once per start, no switch, no setting change by `ravi` or `admin` | Ravi, PDU web interface, [pdu-collector.md](3-operations/pdu-collector.md), section 5.1. Done (Ravi, 2026-12-17): clean, one login of the view-only account for each start. |
+| PDU collector | Wh cross-check after 24 h, from 2026-12-17 06:47 UTC: `outlet_meter_energy_ratio` from 0.99 to 1.01 | [pdu-collector.md](3-operations/pdu-collector.md), section 5.1. Done (Ravi, 2026-12-17): all four outlets from 0.9996863 to 1.0000674. |
 | PDU collector | Poll every 1 s, not before 2026-12-23, and only if the event log is clean (TD69) | [pdu-collector.md](3-operations/pdu-collector.md), section 6 |
 | joule | Move joule's active power supply to outlet 3, then set `state = connected` (TD68) | Ravi; [pdu-collector.md](3-operations/pdu-collector.md), section 7 |
 | StarlingX application | The Flux API versions (`source.toolkit.fluxcd.io/v1`, `helm.toolkit.fluxcd.io/v2`) and the chart repository address `http://192.168.206.1:8080/helm_charts/stx-platform` come from the `r/stx.10.0` sources, not from the lab cluster | [starlingx-app.md](3-operations/starlingx-app.md), section 2 |
 | StarlingX application | Does `system application-remove` keep the namespace `ocloud-telemetry` and its token Secret? The namespace is not a resource of the application (TD83). | The rollback of [starlingx-app.md](3-operations/starlingx-app.md), section 7, first line on the KVM |
+| ETHOS, InfluxDB | Before the shipper write to InfluxDB is removed, move the ETHOS freshness check (`ravi-ethos-rApp` `readiness/freshness.py`) off the `infra-telemetry` bucket. After the write stops, the bucket gets no new data and the check would fail. | A change in the ETHOS repository, before the removal of the shipper write |
 | kepler | Does kepler have a second power cord? Until then its server power is outlet 6 only. | Ravi checks the rear of kepler |
 | Agent | Remove the switch `AUTH_REQUIRED` from the code, not before 2026-12-23 (TB43, TD72) | A code round on a new branch |
 | Repository | decide whether the sideloader comparison stays (bmwlab commit 8817b80 deletes it) | Ravi decides |

@@ -1,7 +1,7 @@
 # PDU collector on galileo
 
 **Purpose:** make the view-only PDU user, install the PDU collector on galileo, and check it.
-**Status:** 2026-12-16. Installed and running on galileo since 06:46:52 UTC (Ravi), version `925302e`, poll 5 s. Ravi runs every step. Each block names its host. Every command has its expected output in a comment. The API is in [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md).
+**Status:** 2026-12-17. Installed and running on galileo since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s. The checks of the first day passed (section 5.1). Ravi runs every step. Each block names its host. Every command has its expected output in a comment. The API is in [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md).
 
 The collector reads PDU outlets 1, 2, 3, 6 and 12 only. It can only read: a code allowlist, and a view-only account. Other teams' servers are on the same PDU, so do not give the account any other privilege.
 
@@ -175,6 +175,23 @@ After the first hour, open the PDU event log in the web interface (Maintenance, 
 
 1. `ravi` logged in once for each start of the collector, not for each poll. The `admin` logins from 06:28 to 06:31 UTC on 2026-12-16 are the first start (tracker, section 2.1).
 2. The log has no outlet switch and no change of a setting by `ravi` or `admin` in that time.
+
+### 5.1 Results of the first day
+
+| Check (Ravi, 2026-12-17) | Result |
+|---|---|
+| PDU event log | Clean: one login of the view-only account for each start of the collector, no outlet switch, no change of a setting |
+| Failed polls | 0 |
+| `newest_sample_age_s` | 0.29 s |
+
+The energy ratio after 24 h is the integrated energy divided by the PDU Wh counter, over spans without a gap ([pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3). All values are inside the target of 0.99 to 1.01.
+
+| Outlet | Device | `outlet_meter_energy_ratio` |
+|---|---|---|
+| 1 | RU-A | 1.0000290 |
+| 2 | RU-B | 1.0000674 |
+| 6 | kepler | 0.9998663 |
+| 12 | joule, spare power supply | 0.9996863 |
 
 ## 6. Poll every second
 

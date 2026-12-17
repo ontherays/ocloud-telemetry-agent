@@ -3,6 +3,8 @@
 **Purpose:** every design decision of this repository, with its reason.
 **Status:** current on 2026-12-14. New decisions get the next TD number. Numbers are never used again.
 
+The data paths of the decisions, as calls between the components, are in [architecture.md](architecture.md), section 10.
+
 ## 1. Status values
 
 | Status | Meaning |

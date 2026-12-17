@@ -1,7 +1,7 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-17, after the rounds R0, R1a and R1b (merged), R6a (PDU collector running) and the start of R2. Agent `f345716` is in use on joule and kepler, and the new shipper on galileo (2026-12-15). Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-17, after the rounds R0, R1a and R1b (merged), R6a (PDU collector running) and the start of R2. Agent `2f030d1` (with `/metrics`) is in use on joule and kepler since 2026-12-17, and the new shipper on galileo since 2026-12-15. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
@@ -13,13 +13,14 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `2f030d1`: agent code with `/metrics` (TD81, not in an image yet), the contract notes, the token check on for joule, the PDU collector with certificate pinning and its install record, TD67 to TD81 | V |
-| `bmwlab/main` | `dc93b31`, the lab branch, with `main` merged | V |
+| `main`, `origin/main` | `e877a2c`: agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the contract notes, the token check on for joule, the PDU collector with certificate pinning and its install record, TD67 to TD83 | V |
+| `bmwlab/main` | `dc93b31`, the lab branch. It holds `2f030d1`, not yet `e877a2c`. | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
 | Branch `record-pdu-collector-install` | Merged as `94d331b`. | V |
-| Branch `metrics-endpoint` | Merged as `2f030d1` and pushed. No image yet. | V |
-| Branch `starlingx-app-package` | From `main`. Helm chart, StarlingX application and build script (TD82, TD83). Not merged, not uploaded. | V |
+| Branch `metrics-endpoint` | Merged as `2f030d1` and pushed. Rolled out on joule and kepler on 2026-12-17. | V |
+| Branch `starlingx-app-package` | Merged as `e877a2c` and pushed to `origin`. Not deployed. | V |
+| Branch `record-metrics-rollout-and-data-paths` | From `main`. Documents only: the `/metrics` rollout record, the first-day PDU results, data-path diagrams. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 147 unit tests pass on Python 3.12. In the Python 3.9 image, 143 pass and 4 are skipped: 2 need rsync (one also a user other than root), 2 need helm. `tools/test_classify.sh`: 9 pass. | V |
@@ -32,7 +33,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Role model (`GNB_ROLES`) and role CPU per socket | In the code, tested with recorded process names | gNB node | V |
 | Role model on a deployed split gNB | Not run by 2026-09-04 | - | R |
 | Run folder, manifest, completeness check. No gNB configuration archive (TD65). ETHOS records its own configuration. | In the code | gNB node | V |
-| Agent: DaemonSet `f345716`, port 5010. RAPL loop, `/window`, `/catalog`, chosen measurements | In use since 2026-12-15 (Ravi), first version `b97eceb` since 2026-12-14. The token check is on since 2026-12-16 (TB43 applied by Ravi). | joule | V |
+| Agent: DaemonSet `2f030d1`, port 5010. RAPL loop, `/window`, `/catalog`, `/metrics`, chosen measurements | In use since 2026-12-17 (Ravi), checked with [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 5.3. Before it `f345716` since 2026-12-15, first version `b97eceb` since 2026-12-14. The token check is on since 2026-12-16 (TB43 applied by Ravi). | joule | V |
 | Old agent service, code of commit `05da550` | Disabled. The folder and the unit file stay for the rollback. | joule | L |
 | Run folders | 123: 122 older ones and the smoke run of 2026-12-14 | joule | V |
 | `once` mode | In the code | gNB node | V |
@@ -42,8 +43,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Shipper `ocloud-shipper.service`, version `f345716`: closed runs only, exact times, tags `ethos_run_id` and `job_id`, CPU rows only with `meta.ship_cpu` (TD63, TD64), `gnb-config.yml` not pulled. Sources joule (mirror `runs-mirror` through the link `mirrors/joule`) and kepler (`mirrors/kepler`, since 2026-12-15). | Running since 2026-12-15. Live proof: tags in `infra-telemetry`, no `ocloud_cpu` ([influx-shipper.md](../3-operations/influx-shipper.md), section 4.9). | galileo | L |
 | Agent on kepler: DaemonSet `f345716`, port 5010, token required, health on | In use since 2026-12-15 (Ravi), first version `b97eceb` since 03:18 UTC. Smoke test passed. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
-| StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Built and tested on the KVM. Its render equals `deploy/base`. Not uploaded (TD82, TD83). | joule, kepler (planned) | V |
-| PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Running since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s, PDU user `ravi` with role `view`, certificate pinned (TD75 to TD80) | galileo | V |
+| StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Merged in `e877a2c`. Its render equals `deploy/base`. Not deployed (TD82, TD83). Next: [starlingx-app.md](../3-operations/starlingx-app.md). | joule, kepler (planned) | V |
+| PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Running since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s, PDU user `ravi` with role `view`, certificate pinned (TD75 to TD80). First-day checks passed on 2026-12-17 ([pdu-collector.md](../3-operations/pdu-collector.md), section 5.1). | galileo | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
 | Prometheus, `o2ims-perf` adapter, StarlingX application | Do not exist | - | V |
@@ -126,6 +127,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-16 | PDU collector `925302e` installed on galileo (Ravi): service active and enabled, `/healthz` `925302e`, `/metrics` 401 without the token, `/window` with the expected idle values. Incident: the first start used the `admin` account (06:28 to 06:31 UTC); nothing was written. Guide fixed: `>|`, password rule, pin as 64 digits read from two hosts, account check, firewall check, wait 75 s, setup map. Next steps: event log after one hour, Wh check after 24 h. |
 | 2026-12-17 | R2 started. Branch `metrics-endpoint`: agent route `/metrics` with RAPL energy and role CPU counters, newest sample time, sampler errors and an info gauge (TD81), no power gauge. A scrape reads kept totals only. Next step: Ravi merges, builds an image and runs [deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 5.2. |
 | 2026-12-17 | R2 branch `starlingx-app-package`: Helm chart with the objects of `deploy/base`, FluxCD application `ocloud-telemetry` 24.09-1 without a plugin, build script, render and tarball tests (TD82, TD83). Next step: Ravi merges, then follows [starlingx-app.md](../3-operations/starlingx-app.md). |
+| 2026-12-17 | `/metrics` image `2f030d1` rolled out on joule and kepler (Ravi) and checked: 401 without the token, 4 energy lines per node, ratio 1.0000 to `/window` over 60 s on both nodes. PDU collector, first day: event log clean, 0 failed polls, energy ratios 0.9996863 to 1.0000674. StarlingX application merged in `e877a2c`, not deployed. Next step: the switch to the application ([starlingx-app.md](../3-operations/starlingx-app.md)). |
 
 ## 9. References
 
