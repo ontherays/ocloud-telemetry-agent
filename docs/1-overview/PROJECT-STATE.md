@@ -139,6 +139,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-17 | Second upload passed; the apply stalled on the Flux HelmChart ("no chart name found"): StarlingX published the chart to `helm_charts/starlingx`, the HelmRepository reads `stx-platform`. Aborted, agents restored with `2f030d1` at 10:39:52 UTC, gap about 11 min. Branch `starlingx-app-helm-repo`: `helm_repo: stx-platform` (TD85), test, build check, guide gates. Next step: the redo. |
 | 2026-12-17 | Switch to the StarlingX application done (Ravi): redo of the failed record, package from `1b9f3c2`, upload 10:55:19, `applied | completed` 10:56:18 UTC, agent gap about 2 min. Pods run `2f030d1` from `registry.local:9001`, DaemonSet managed by Helm; `/healthz`, `/catalog`, ETHOS catalog and the `/metrics` ratio 1.0000 checked on both nodes. Next step: the Prometheus chart. |
 | 2026-12-17 | Branch `prometheus-app`: Prometheus `v3.13.7` as the StarlingX application `ocloud-prometheus` on a controller (TD86), pod discovery of the agents, the PDU collector as a static target, 5 s scrape, 20 GiB volume, 30 days. The build script gates both applications and finds no Secret. Next step: Ravi merges, then the install. |
+| 2026-12-17 | TD86 agreed (Ravi): own Flux object name, pod discovery. The Prometheus volume claim stays after a remove (`helm.sh/resource-policy: keep`). Checks by Ravi: controller label and taint match the chart; collector and joule agent `/healthz` 200 from controller-1. Next step: Ravi merges, then the install. |
 
 ## 9. References
 

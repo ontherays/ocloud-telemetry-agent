@@ -1,7 +1,7 @@
 # Prometheus as a StarlingX application
 
 **Purpose:** install Prometheus on the StarlingX controllers as the application `ocloud-prometheus`. It scrapes the agents and the PDU collector and keeps the data on a volume.
-**Status:** 2026-12-17. Built and tested on the KVM (branch `prometheus-app`). Not uploaded and not applied. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Status:** 2026-12-17. Built and tested on the KVM (branch `prometheus-app`). Not uploaded and not applied. Placement and reachability checks of section 2 done by Ravi. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-prometheus` and the FluxCD manifests of `stx-app-prometheus/` (TD86). It is separate from the agent application `ocloud-telemetry` ([starlingx-app.md](starlingx-app.md)). It uses the same namespace and the same token Secret, and changes neither.
 
@@ -26,7 +26,7 @@ The KVM has no route to the controller. It reaches it through galileo: `ssh -J r
 | Image | `quay.io/prometheus/prometheus:v3.13.7`, the newest patch of the long-term support release 3.13 (supported until 2027-07-31). Digest `sha256:4a0b8fb7c444afe57543df55000d0c3b56d396a91fbca5d13beacb84d2876e8d` (`docker pull` on the KVM, 2026-12-17) |
 | Scrape | Every 5 s, timeout 4 s. Job `ocloud-agent`: the agent pods, found by the label `app=ocloud-telemetry-agent` in the namespace, port 5010, label `node` from the agent. Job `pdu-collector`: `192.168.206.200:5020` (TD67). Route `/metrics`, bearer token from the file `/etc/prometheus/token/token` |
 | Token | Key `token` of the Secret `ocloud-telemetry-token`, mounted read-only. Not in the chart and not in the tarball |
-| Storage | 20 GiB on the storage class `general` (Ceph RBD), mounted at `/prometheus`. Retention 30 days, or 16 GiB, whichever comes first |
+| Storage | 20 GiB on the storage class `general` (Ceph RBD), mounted at `/prometheus`. Retention 30 days, or 16 GiB, whichever comes first. The claim has `helm.sh/resource-policy: keep` and stays after a remove |
 | Placement | A controller: node selector `node-role.kubernetes.io/control-plane`, with its tolerations. Requests 200m CPU and 512 MiB, limits 1 CPU and 1536 MiB |
 | Security | User `nobody` (65534), read-only root filesystem, no privilege escalation, all capabilities dropped, no host network |
 | Pull secret | `default-registry-key` (lab values). The apply copies the image into `registry.local:9001`, as for the agent |
@@ -62,6 +62,16 @@ kubectl -n ocloud-telemetry get secret ocloud-telemetry-token default-registry-k
 ```
 
 If a line differs, stop and report it.
+
+Results, 2026-12-17 (Ravi):
+
+| Check | Result |
+|---|---|
+| Label of controller-0 and controller-1 | `node-role.kubernetes.io/control-plane` present (verified) |
+| Taints of controller-0 and controller-1 | Only `NoSchedule` `node-role.kubernetes.io/control-plane` (verified) |
+| Chart placement | The node selector and the tolerations of `values.yaml` match the label and the taint (verified) |
+| From controller-1: PDU collector `http://192.168.206.200:5020/healthz` | 200 (verified) |
+| From controller-1: joule agent `http://192.168.206.82:5010/healthz` | 200 (verified) |
 
 ## 3. Build and copy
 
@@ -182,11 +192,23 @@ system application-delete ocloud-prometheus   # Expected: Application ocloud-pro
 
 ```bash
 kubectl -n ocloud-telemetry get ds ocloud-telemetry-agent   # Expected: 2 2 2 2 2
+kubectl -n ocloud-telemetry get pvc ocloud-prometheus-data   # the data stays. Expected: Bound, 20Gi, general
 kubectl -n ocloud-telemetry get helmrepository -o name   # Expected: helmrepository.source.toolkit.fluxcd.io/stx-platform, the one of the agent application
 kubectl -n ocloud-telemetry get secret ocloud-telemetry-token -o name   # Expected: secret/ocloud-telemetry-token
 ```
 
-The remove deletes only the objects of this application: the Deployment, the Service, the ConfigMap, the RBAC objects, the volume claim and its HelmRepository. The stored data goes with the volume, because the storage class deletes it. The agent application, its HelmRepository, the Namespace and the token Secret stay. For a redo, do sections 3 to 6 again.
+The remove deletes the Deployment, the Service, the ConfigMap, the RBAC objects and the HelmRepository of this application. The volume claim `ocloud-prometheus-data` and its data stay, because the claim has `helm.sh/resource-policy: keep`. The agent application, its HelmRepository, the Namespace and the token Secret also stay.
+
+For a redo, do sections 3 to 6 again. The new apply takes the kept claim over again. Helm adopts an object whose annotations `meta.helm.sh/release-name` and `meta.helm.sh/release-namespace` and label `app.kubernetes.io/managed-by` match the release. Here these are `ocloud-prometheus`, `ocloud-telemetry` and `Helm`.
+
+To delete the data, do the step below only when you are sure. The step cannot be undone.
+
+**KVM**
+
+```bash
+kubectl get storageclass general -o jsonpath='{.reclaimPolicy}{"\n"}'   # Expected: Delete. The volume and its data go with the claim
+kubectl -n ocloud-telemetry delete pvc ocloud-prometheus-data   # Expected: persistentvolumeclaim "ocloud-prometheus-data" deleted
+```
 
 ## 9. References
 

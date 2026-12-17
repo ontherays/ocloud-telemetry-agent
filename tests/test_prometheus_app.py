@@ -98,7 +98,9 @@ class PrometheusChartTest(unittest.TestCase):
                          ["ocloud-agent"])
 
     def test_render_keeps_the_data_on_a_volume_of_a_controller(self):
-        pvc = self.objects["PersistentVolumeClaim"]["spec"]
+        claim = self.objects["PersistentVolumeClaim"]
+        self.assertEqual(claim["metadata"]["annotations"], {"helm.sh/resource-policy": "keep"})
+        pvc = claim["spec"]
         self.assertEqual(pvc["storageClassName"], "general")
         self.assertEqual(pvc["accessModes"], ["ReadWriteOnce"])
         size = pvc["resources"]["requests"]["storage"]

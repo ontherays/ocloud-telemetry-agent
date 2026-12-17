@@ -4,6 +4,8 @@ metadata:
   name: ocloud-prometheus-data
   namespace: {{ .Release.Namespace }}
   labels: {app: ocloud-prometheus}
+  annotations:
+    helm.sh/resource-policy: keep   # application-remove keeps the data
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: {{ .Values.persistence.storageClass }}
