@@ -1,7 +1,7 @@
 # PDU collector API, version 1
 
 **Purpose:** the REST routes of the PDU collector on galileo, and the way it reads the lab PDU.
-**Status:** 2026-12-16. Running on galileo since 2026-12-16 (Ravi), version `925302e`, poll 5 s. The install steps are in [pdu-collector.md](../3-operations/pdu-collector.md).
+**Status:** 2026-12-18. Running on galileo since 2026-12-16 (Ravi), version `925302e`, poll 5 s. The poll timestamps in `/metrics` (section 3) are not deployed yet. The install steps are in [pdu-collector.md](../3-operations/pdu-collector.md).
 
 The PDU (power distribution unit) is a Raritan PX4-5256CR, firmware 4.3.11. It meters each outlet. The collector reads the testbed outlets. It gives the server power and the RU (radio unit) power for a time window, in the shape of the agent `/window` (TD75). A TD number is a decision in [design.md](../1-overview/design.md).
 
@@ -88,10 +88,12 @@ Every name starts with `ocloud_telemetry_pdu_`. Energy is a counter in joules; P
 | `info` | gauge | `version` |
 
 ```
-ocloud_telemetry_pdu_outlet_energy_joules_total{outlet="6",server="kepler",ru=""} 856800.0
-ocloud_telemetry_pdu_outlet_power_watts{outlet="2",server="",ru="RU-B"} 29.0
-ocloud_telemetry_pdu_server_connected{server="joule"} 0
+ocloud_telemetry_pdu_outlet_energy_joules_total{outlet="6",server="kepler",ru=""} 856800.0 1766040000397
+ocloud_telemetry_pdu_outlet_power_watts{outlet="2",server="",ru="RU-B"} 29.0 1766040000397
+ocloud_telemetry_pdu_server_connected{server="joule"} 0 1766040000397
 ```
+
+`outlet_energy_joules_total`, `outlet_power_watts` and `server_connected` carry an explicit timestamp in milliseconds. It is the poll time of the reading on the collector clock, the same time as in `/window`. For `server_connected` it is the newest poll time of the server outlets. Two scrapes of the same reading give the same timestamp, so Prometheus stores the reading once, at its poll time. The timestamp is never later than the scrape (`pdu_collector/api.py`, `_poll_ms`). The other series have no timestamp, and Prometheus stores them at the scrape time.
 
 `outlet_meter_energy_ratio` is the integrated energy divided by the PDU Wh counter, over spans without a gap. It checks the integration (target 0.99 to 1.01 after one day).
 

@@ -46,23 +46,32 @@ def exposition(app):
     c, lines = app.collector, []
     owner = {n: g for g in c.cfg.groups for n in g.outlets}
 
-    def family(name, kind, text, samples):
+    def family(name, kind, text, samples, polled=None):
+        """polled(sample) gives the poll time of the reading, or None for no timestamp."""
         lines.extend(["# HELP %s%s %s" % (PREFIX, name, text),
                       "# TYPE %s%s %s" % (PREFIX, name, kind)])
-        lines.extend("%s%s{%s} %s" % (PREFIX, name, labels, _number(v)) for labels, v in samples)
+        for sample in samples:
+            labels, v = sample[:2]
+            line = "%s%s{%s} %s" % (PREFIX, name, labels, _number(v))
+            ms = _poll_ms(polled(sample), c.clock()) if polled else None
+            lines.append(line if ms is None else "%s %d" % (line, ms))
 
     def outlet_labels(n):
         g = owner[n]
         return 'outlet="%d",server="%s",ru="%s"' % (
             n, g.name if g.kind == "server" else "", g.name if g.kind == "ru" else "")
 
+    def wall(sample):
+        return sample[2]
+
     outlets = sorted(c.outlets.items())
+    # Energy and power carry the poll time of their reading, as in /window
     family("outlet_energy_joules_total", "counter",
            "Energy integrated from the outlet power samples since the collector started.",
-           [(outlet_labels(n), o.series.copy().columns["j"][-1])
-            for n, o in outlets if o.series.span()])
+           [(outlet_labels(n), o.series.copy().columns["j"][-1], o.wall)
+            for n, o in outlets if o.series.span()], wall)
     family("outlet_power_watts", "gauge", "Newest outlet power sample.",
-           [(outlet_labels(n), o.watts) for n, o in outlets if o.watts is not None])
+           [(outlet_labels(n), o.watts, o.wall) for n, o in outlets if o.watts is not None], wall)
     family("outlet_last_sample_timestamp_seconds", "gauge",
            "Unix time of the newest outlet power sample, from the collector clock.",
            [(outlet_labels(n), o.wall) for n, o in outlets if o.wall is not None])
@@ -71,8 +80,8 @@ def exposition(app):
            [(outlet_labels(n), c.check[n].ratio()) for n, _ in outlets
             if c.check[n].ratio() is not None])
     family("server_connected", "gauge", "1 when the server power is metered.",
-           [('server="%s"' % g.name, 1 if g.state == "connected" else 0)
-            for g in c.cfg.groups if g.kind == "server"])
+           [('server="%s"' % g.name, 1 if g.state == "connected" else 0, _newest(c, g))
+            for g in c.cfg.groups if g.kind == "server"], wall)
     family("poll_errors_total", "counter", "Failed polls of the PDU.",
            [("", c.errors_total)])
     family("info", "gauge", "Collector version.",
@@ -146,6 +155,19 @@ def _seconds(query, name):
     if not math.isfinite(value):
         raise WindowError("%s must be a time in Unix seconds" % name)
     return value
+
+
+def _newest(collector, group):
+    """The newest poll time of the group's outlets, or None before the first reading."""
+    walls = [collector.outlets[n].wall for n in group.outlets if collector.outlets[n].wall is not None]
+    return max(walls) if walls else None
+
+
+def _poll_ms(wall, now):
+    """Milliseconds of the poll time, never later than now (a clock step back)."""
+    if wall is None:
+        return None
+    return math.floor(min(wall, now) * 1000)
 
 
 def _number(v):

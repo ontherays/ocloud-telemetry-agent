@@ -11,7 +11,7 @@ import threading
 import time
 import unittest
 
-from pdu_collector.api import App, exposition, make_servers, serve_all
+from pdu_collector.api import PREFIX, App, exposition, make_servers, serve_all
 from pdu_collector.client import (HttpsTransport, NotAllowed, PduClient, PduError, PinMismatch,
                                   check_call)
 from pdu_collector.collector import (IMPLAUSIBLE, NOT_METERED, Collector, WindowTooOld,
@@ -365,6 +365,72 @@ class BackoffTest(unittest.TestCase):
         pdu.fail = False
         c.poll_once()
         self.assertEqual(c.errors, 0)
+
+
+class PollTimestampTest(unittest.TestCase):
+    """Energy, power and server_connected carry the poll time of their reading (ms)."""
+    STAMPED = ("outlet_energy_joules_total", "outlet_power_watts", "server_connected")
+
+    def setUp(self):
+        self.now = 1766040000.0
+        self.c = Collector(Files().config(), clock=lambda: self.now)
+        self.wall = self.now - 3.25
+
+    def poll(self, wall, data=None):
+        self.c.ingest(data or readings(o6=238, o1=30, o2=29, o3=0, o12=3), mono=wall, wall=wall)
+
+    def lines(self):
+        out = {}
+        for line in exposition(App(self.c, TOKEN, "v")).splitlines():
+            if line and not line.startswith("#"):
+                out[line.split(" ")[0]] = line.split(" ")[1:]
+        return out
+
+    def stamps(self):
+        return {k: v[1] for k, v in self.lines().items()
+                if any(k.startswith(PREFIX + n + "{") for n in self.STAMPED)}
+
+    def test_the_timestamp_is_the_poll_time(self):
+        self.poll(self.wall - 1)
+        self.poll(self.wall)
+        stamps = self.stamps()
+        self.assertEqual(len(stamps), 5 + 5 + 2)   # 5 outlets with energy and power, 2 servers
+        self.assertEqual(set(stamps.values()), {str(int(self.wall * 1000))})
+        self.assertIn('%soutlet_power_watts{outlet="6",server="kepler",ru=""}' % PREFIX, stamps)
+        self.assertIn('%soutlet_energy_joules_total{outlet="2",server="",ru="RU-B"}' % PREFIX, stamps)
+
+    def test_the_timestamp_stays_between_polls_and_follows_a_new_poll(self):
+        same = readings(o6=238, o1=30, o2=29, o3=0, o12=3)
+        self.poll(self.wall - 1)
+        self.poll(self.wall, same)
+        first = self.lines()
+        self.now += 4
+        self.assertEqual(self.lines(), first)        # a second scrape of the same reading
+        self.poll(self.wall + 1, same)               # a repeat from the PDU adds no sample
+        self.assertEqual(self.lines(), first)
+        self.poll(self.wall + 2)
+        self.assertEqual(set(self.stamps().values()), {str(int((self.wall + 2) * 1000))})
+
+    def test_the_timestamp_is_never_later_than_the_scrape(self):
+        self.poll(self.wall)
+        self.now = self.wall - 10                    # the clock stepped back
+        self.assertEqual(set(self.stamps().values()), {str(int(self.now * 1000))})
+
+    def test_the_other_series_have_no_timestamp(self):
+        self.poll(self.wall - 1)
+        self.poll(self.wall)
+        self.c.check[6].add(1000.0, 0.0, 0)
+        self.c.check[6].add(1001.0, 3600.0, 0)
+        other = {k: v for k, v in self.lines().items()
+                 if not any(k.startswith(PREFIX + n + "{") for n in self.STAMPED)}
+        names = {k.split("{")[0][len(PREFIX):] for k in other}
+        self.assertEqual(names, {"outlet_last_sample_timestamp_seconds", "outlet_meter_energy_ratio",
+                                 "poll_errors_total", "info"})
+        self.assertTrue(all(len(v) == 1 for v in other.values()), other)
+
+    def test_no_timestamp_before_the_first_reading(self):
+        line = self.lines()['%sserver_connected{server="kepler"}' % PREFIX]
+        self.assertEqual(line, ["1"])
 
 
 class ApiTest(unittest.TestCase):
