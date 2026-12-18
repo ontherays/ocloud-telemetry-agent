@@ -15,6 +15,7 @@
 | [design.md](1-overview/design.md) | All design decisions (TD) |
 | [workflows.md](1-overview/workflows.md) | Sequence diagrams |
 | [plan.md](1-overview/plan.md) | Rounds R0 to R6, split work, OSC contribution |
+| [o2ims-performance-design.md](1-overview/o2ims-performance-design.md) | Design of the O2ims performance extension of `pti-o2` (R3) |
 | [deployment-plan.md](1-overview/deployment-plan.md) | Target deployment on StarlingX |
 | [standards.md](1-overview/standards.md) | Specifications, conformance, related work |
 | [osc-contribution.md](1-overview/osc-contribution.md) | OSC planning document of 2026-09-04 |

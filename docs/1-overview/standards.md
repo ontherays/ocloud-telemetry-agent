@@ -1,7 +1,7 @@
 # Standards and related work
 
 **Purpose:** the specifications and the related work that this repository depends on, and how far each source was read.
-**Status:** current on 2026-12-14; the `pti-o2` performance rows on 2026-12-18.
+**Status:** current on 2026-12-14; the `pti-o2` performance rows and the O2ims, GA&P and 3GPP rows on 2026-12-18.
 
 **Read** means that the source was read for the planning chat. **Assumed** means that it was not read yet: the last column says what settles it.
 
@@ -9,13 +9,14 @@
 
 | Source | Version | Content that matters here | State | What settles it |
 |---|---|---|---|---|
-| O-RAN O2ims Interface Specification (O-RAN.WG6.TS.O2IMS-INTERFACE) | v7, v10, v12, v13 | A Performance API first appeared in v7 (measurement job query, PM subscription create). v10 brought a major update of `O2ims_InfrastructurePerformance`. Source: the O-RAN Alliance publication summaries. It is unknown whether the SMO can create a job with a start and a stop time, or can only query and subscribe. | Assumed | Read the specification text. TD10 in [design.md](design.md) selects the version. |
+| O-RAN O2ims Interface Specification (O-RAN.WG6.TS.O2IMS-INTERFACE) | R005 v13.00 | Clause 3.7, API 2.3.0: the SMO creates, reads, updates, suspends, resumes and deletes jobs, configures the retention, and manages subscriptions (table 3.7.3-1, all mandatory). Suspend takes an optional time window (3.7.6.2.9). The API defines no notification (3.7.5) and no report format (notes under 3.7.6.2.5). Dictionary paths in the inventory API (3.2.4.15, 3.2.4.16). | Read 2026-12-18 | TD10 selects v13. Design: [o2ims-performance-design.md](o2ims-performance-design.md). |
 | O-RAN O2dms Kubernetes native API profile | unknown | It has no telemetry API in our use. | Assumed | Read the specification text. |
-| O-RAN O2 General Aspects and Principles | unknown | Where the telemetry collection inside the O-Cloud sits. It is believed to be specific to the implementation. | Assumed | Read the specification text. |
+| O-RAN O2 General Aspects and Principles (O-RAN.WG6.TS.O2-GA&P) | R005 v12.00 | Clause 3.9: PM jobs collect into a store inside the O-Cloud, and a PSM in the IMS builds the reports (3.9.0, 3.9.9). The realization of the jobs is left to the implementation (3.9.9). Job states and statuses (3.9.5.2), preinstalled jobs (3.9.5.3), retention (3.9.11). Clause 3.11 names reasons for O-Cloud energy management but defines no energy metric or API. | Read 2026-12-18 | - |
 | O-RAN.WG6.TR.O-CLOUD-ES | R004 v03.00 | Energy metrics for a node (`EC_node,*`, Table 6.2-2), power metrics (Table 6.2-1), CPU time as an estimation input (Table 6.3-2). | Carried over from the older documents of this repository, not read again | Read the clauses before R3 |
 | O-RAN.WG6.TS.O-Cloud IM | R005 v07.00 | The measurement record model and the `extensions` field. | Carried over, not read again | Read the clauses before R3 |
-| 3GPP TS 28.552 | unknown | Performance measurements. The PEE energy measurements belong to a physical network function with a sensor, so they do not fit a containerised DU. | Carried over, not read again | Read the PEE clauses |
-| 3GPP TS 28.554 | unknown | Clause 6.7 defines the energy efficiency KPI. Clause 6.7.3.1.4 estimates the energy of a network function as the node energy times its share of the mean vCPU usage. | Carried over, not read again | Read clause 6.7 |
+| 3GPP TS 28.552 | V20.4.0 (2026-09) | Clause 5.1.1.19: `PEE.AvgPower`, `PEE.MinPower`, `PEE.MaxPower` (W), `PEE.Energy` (kWh), temperature, voltage, current, humidity. Method SI, measured object ManagedElement, valid for a 5G PNF (5.1.1.19.1). No CPU or component energy measurement. | Read 2026-12-18, copy in `~/research/3gpp/` | - |
+| 3GPP TS 28.554 | V20.3.0 (2026-09) | Clause 6.7.3: energy consumption KPIs in J. Clause 6.7.3.1.4 estimates the energy of a virtual compute resource from the node energy and its share of the mean vCPU usage. Clauses 6.7.3.1.5 to 6.7.3.1.7 name TS 28.552 5.1.1.19.3 for the NFVI node energy. | Read 2026-12-18 | - |
+| 3GPP TS 28.310 | V20.1.0 (2026-09) | Clause 6.3.1: PNF energy from TS 28.552 5.1.1.19. Clause 6.3.2.1: the NFVI node is the finest grain at which energy can be measured, with embedded or external sensors. | Read 2026-12-18 | - |
 | DMTF Redfish | DSP2046, DSP2051 | The source for the power of physical resources. | Carried over, not read again | Read the Power and PowerSubsystem schemas |
 
 The findings about these specifications are S1 to S8 in [findings-ledger.md](../4-reports/findings-ledger.md). The clause mapping is in [osc-contribution.md](osc-contribution.md), section 7.2.
@@ -36,6 +37,8 @@ The findings about these specifications are S1 to S8 in [findings-ledger.md](../
 ## 3. Conformance to O2ims_InfrastructurePerformance
 
 Nothing in this repository serves an O2 endpoint. `o2/measurement_job.py` holds only a data model. The table is the conformance statement (ICS, ISO/IEC 9646-7) of July 2026 against O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v12.00, clause 3.7, API version 2.2.0. The status column comes from that statement. TD8 changes the implementation from a `pti-o2` extension to our own adapter. TD10 decides the version.
+
+The statement below is the old one against v12. TD10 selects v13, API 2.3.0, with all mandatory routes and NOTIFICATION delivery ([o2ims-performance-design.md](o2ims-performance-design.md), section 4). R3 rewrites the table for v13.
 
 The path prefix is `/o2ims-infrastructurePerformance/v1`.
 

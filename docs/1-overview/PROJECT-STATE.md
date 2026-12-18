@@ -1,7 +1,7 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-18, after the rounds R0, R1a, R1b, R6a and R2 (merged and deployed; one R2 item open: the old unit on joule). R3 is a `pti-o2` fork (TD88). Agent `2f030d1` (with `/metrics`) runs on joule and kepler in the StarlingX application since 2026-12-17 10:56 UTC, and the new shipper on galileo since 2026-12-15. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-18, after the rounds R0, R1a, R1b, R6a and R2 (merged and deployed; one R2 item open: the old unit on joule). R3 is a `pti-o2` fork (TD88); its design and TD10 wait for the approval of Ravi. Agent `2f030d1` (with `/metrics`) runs on joule and kepler in the StarlingX application since 2026-12-17 10:56 UTC, and the new shipper on galileo since 2026-12-15. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
@@ -13,7 +13,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `a936610`: the plan after R2 (TD88, TD89), the record of the Prometheus deployment, Prometheus on the workers (TD87), the Prometheus image tag and the image scan gate, the Prometheus application (TD86), the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD87 | V |
+| `main`, `origin/main` | `8a5a19a` (V, 2026-12-18): the PDU poll timestamps and the Prometheus hub (R2b, TD12, TD90), the plan after R2 (TD88, TD89), the record of the Prometheus deployment, Prometheus on the workers (TD87), the Prometheus image tag and the image scan gate, the Prometheus application (TD86), the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD87 | V |
 | `bmwlab/main` | `dc93b31`, the lab branch. It holds `2f030d1`, not yet `e877a2c` or `6858058`. | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
@@ -31,7 +31,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `record-prometheus-deploy` | Merged as `735cc1a` and pushed. | V |
 | Branch `plan-after-r2` | Merged as `a936610`. TD12 agreed, TD88 (`pti-o2` fork), TD89 (power-metrics, Proposed). | V |
 | Branch `prometheus-hub` | From `main`. Prometheus as the hub (R2b): TD12 rewritten, TD90; retention 365 days, agent scrape 1 s, NodePort 30909 with basic auth from a hand-made Secret. Guide sections 9 and 10. TB50 fixed. Merged as `03751fa`; applied on 2026-12-18 (Ravi). | V |
-| Branch `pdu-poll-timestamps` | From `main` (`93ac0cb`). The PDU collector gives each reading in `/metrics` its poll time; the record of the agreement with Prometheus. Not merged, not deployed. | V |
+| Branch `pdu-poll-timestamps` | From `main` (`93ac0cb`). The PDU collector gives each reading in `/metrics` its poll time; the record of the agreement with Prometheus. Merged as `8a5a19a` and pushed. The deploy on galileo is not recorded here. | V |
+| Branch `o2ims-performance-design` | From `main` (`8a5a19a`). Documents only: TD10 decided (O2ims v13, API 2.3.0, GA&P v12 3.9), design of the `pti-o2` extension ([o2ims-performance-design.md](o2ims-performance-design.md)) with 13 open questions. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 164 unit tests pass on Python 3.12 (2026-12-18). In the Python 3.9 image, 147 pass and 17 are skipped: the helm, rsync and PyYAML tests (TB50). `tools/test_classify.sh`: 9 pass. | V |
@@ -113,7 +114,6 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | Total point count of one re-shipped August run (overwrite already shown by one `condition` value) | tracker, section 3 |
 | Retention of the InfluxDB buckets `infra-telemetry` and `ethos-results` | Ravi reads it in the InfluxDB UI |
 | Cause of the DRAM power difference between joule and kepler | tracker, section 3 |
-| O2ims specification version for the adapter | TD10 in [design.md](design.md) |
 | kepler second power cord, if any | Ravi checks. Until then kepler server power is PDU outlet 6 only. |
 
 ## 8. Change log
@@ -154,6 +154,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-18 | Branch `prometheus-hub` (R2b): Prometheus as the hub agreed (Ravi). TD12 rewritten, TD90 (NodePort 30909, basic auth; R3 adds a second user). Guide section 9 for the change on the running application, section 10 for the web page. TB50 fixed (scan tests skip without PyYAML). |
 | 2026-12-18 | R2b Prometheus part applied (Ravi): package `03751fa` applied at 07:27:54 UTC on worker-1, gap about 2 min, 401 without login and 200 with it, six windows at ratio 1.0000. Branch `prometheus-hub-results` records it. |
 | 2026-12-18 | Server power from Prometheus against the PDU collector `/window`: 0.9999 to 1.0001 at idle, 0.99765 on a kepler load step (Ravi). Cause: Prometheus stored the PDU values at the scrape time. Branch `pdu-poll-timestamps`: the collector publishes the poll time. |
+| 2026-12-18 | Branch `o2ims-performance-design`: TD10 decided by Ravi (O2ims v13, API 2.3.0; GA&P v12 3.9 model; Prometheus as the store, a PSM in the fork, FOCOM as subscriber, NOTIFICATION every 10 s with raw samples). Design written: base `pti-o2` tag 2.0.4 (`6748085`), chart `012ba01`, full v13 API, tables, PSM, report JSON, dictionary with 3GPP PEE (TS 28.552 V20.4.0 5.1.1.19), deployment by image override. Next: Ravi answers the open questions. |
 
 ## 9. References
 
