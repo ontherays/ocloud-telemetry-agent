@@ -116,7 +116,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | Retention of the InfluxDB buckets `infra-telemetry` and `ethos-results` | Ravi reads it in the InfluxDB UI |
 | Cause of the DRAM power difference between joule and kepler | tracker, section 3 |
 | kepler second power cord, if any | Ravi checks. Until then kepler server power is PDU outlet 6 only. |
-| The lab registry gives the fork image without a login; the `o2api` pod reaches the Prometheus ClusterIP name | design section 10.2 and 10.6 |
+| The lab registry gives the fork image without a login after the repository is made public; the `o2api` pod reaches the Prometheus ClusterIP name; the site `o2app.conf` has no `smo_auth_url` | design sections 10.4 and 10.5 |
 
 ## 8. Change log
 
@@ -159,6 +159,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-18 | Branch `o2ims-performance-design`: TD10 decided by Ravi (O2ims v13, API 2.3.0; GA&P v12 3.9 model; Prometheus as the store, a PSM in the fork, FOCOM as subscriber, NOTIFICATION every 10 s with raw samples). Design written: base `pti-o2` tag 2.0.4 (`6748085`), chart `012ba01`, full v13 API, tables, PSM, report JSON, dictionary with 3GPP PEE (TS 28.552 V20.4.0 5.1.1.19), deployment by image override. Next: Ravi answers the open questions. |
 | 2026-12-18 | Branch `o2ims-performance-design`: Ravi answered Q1 to Q13; design approved. Path `/o2ims-infrastructurePerformance/v2` (v13 3.1.2, 3.7.2). The 24.09 chart puts `o2app.conf` in a ConfigMap, so the Prometheus password is a Secret mounted in `watcher` by one chart change (application update). Deviations D1 to D5 declared. Open: Q14, the build of the application tarball. Next step: Ravi merges; then the R3 code round. |
 | 2026-12-18 | R3 code round (fork `~/pti-o2-performance`, branch `performance-api`): performance API 2.3.0, dictionary routes, tables, two preinstalled jobs, report service in `watcher`; 82 unit tests and 21 local checks pass. Shipped package repacked as `24.09-25.perf1` with chart `v2.0.4-perf.1+STX.stx` and image `473f272`; D6 added. Nothing pushed or deployed. Next: Ravi runs design section 10. |
+| 2026-12-18 | R3 review (Ravi): `auto_downgrade: "false"` kept; TB52 check before and after each platform patch; TB51 to a later chart round. Deploy steps made runnable (design section 10): FOCOM's O2ims material is only in its pod on zhongkui, so the O2ims checks run there; L1 compares the IMS subscriptions; ETHOS lock and NFO checks before the update. Postgres data is on the volume `oran-o2-db-pv` and survives the pod recreate. New TB53 (server certificate to 2027-01-15, as read on 2026-11-02) and TB54. |
 
 ## 9. References
 

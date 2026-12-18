@@ -416,144 +416,283 @@ sequenceDiagram
 
 ## 10. Deployment path
 
-Nobody ran the commands of this section. They are the commands for Ravi from the code round of 2026-12-18. The StarlingX commands come from the application command guide (stx-docs `admin-application-commands-and-helm-overrides.rst:366`) and the sysinv source of `r/stx.10.0` (`08730f8`).
+Nobody ran the commands of this section. They are the commands for Ravi, made runnable with the real values on 2026-12-18. The sources are the StarlingX application command guide (stx-docs `admin-application-commands-and-helm-overrides.rst:366`), the sysinv source of `r/stx.10.0` (`08730f8`) and the `o2-focom-nfo` repository at `582687c` (read only).
 
-The deployment has five steps, in this order:
+### 10.1 Hosts and access
 
-| Step | Host | Change |
+| Host | Address | Shell | Reaches |
+|---|---|---|---|
+| KVM (`oai-gnb-KVM`, the ETHOS VM) | 192.168.8.78 | bash | StarlingX with `kubectl`, FOCOM and the NFO on NodePorts 30502 and 30503, ETHOS on `127.0.0.1:8081`, controller-1 through galileo |
+| controller-1 (the active controller) | 10.10.10.2, from the KVM with `ssh -J root@192.168.8.35 sysadmin@10.10.10.2` | bash, then `source /etc/platform/openrc` | `system` commands |
+| zhongkui (the SMO server) | 192.168.8.69 | zsh | the SMO cluster with `kubectl`: FOCOM in namespace `o2`, Keycloak in namespace `smo-auth` |
+| Browser | `https://bmw.ece.ntust.edu.tw` | - | the lab registry (Quay) web UI |
+
+FOCOM runs as the Deployment `focom` in namespace `o2` on zhongkui (`o2-focom-nfo` `deploy/focom/deployment.yaml`). Its O2ims material exists only in that pod (decision D3 of the `o2-focom-nfo` design):
+
+| Item | Value | Source in `o2-focom-nfo` |
 |---|---|---|
-| 10.2 | KVM | Push the fork image to the lab registry, and check that it is pullable without a login |
-| 10.3 | KVM | Add the Prometheus user `o2ims` to the Secret `ocloud-prometheus-web` (TD90) |
-| 10.4 | KVM | Make the Secret `oran-o2-prometheus` from the `o2ims` password file |
-| 10.5 | KVM, active controller | `system application-update` to `24.09-25.perf1` |
-| 10.6 | SMO, KVM | Checks L1 to L5 of section 11 |
+| O2ims base URL | `https://10.10.10.2:30205` | `docs/2-operations/focom-deployment.md`, IMS registration |
+| FOCOM IMS record id | `75b9f216-1a49-40be-8973-468cf9b28790` (a random id, not the O-Cloud id) | `focom/routes/ims.py` (`uuid.uuid4()`), `docs/2-operations/o2-demo-guide.md` |
+| O-Cloud id, resource pool id | `484d3dde-a792-493f-9aca-789888c13f43` | `docs/4-deployment-guide/appendix-lab-parameters.md` |
+| Deployment Manager id | `3e68fdf5-89f0-3ebb-ad3f-0ac8793d24b2` | same appendix |
+| CA, client certificate, client key | `/etc/focom/tls/smo-ca.crt`, `focom.crt`, `focom.key` in the pod, from the Secret `focom-ims-tls` | `focom/config.py`, `deploy/focom/deployment.yaml` |
+| OAuth2 token | Keycloak `http://keycloak.smo-auth.svc.cluster.local:8080`, realm `o2`, client `focom`, client credentials grant. NodePort 31281 on zhongkui. | `deploy/keycloak/keycloak.yaml`, `docs/1-overview/PROJECT-STATE.md` |
+| OAuth2 client secret | `/etc/focom/oauth/client-secret` in the pod, from the Secret `focom-oauth` | `deploy/focom/deployment.yaml` |
+| FOCOM API | `https://192.168.8.69:30502`, CA `~/smo-pki/smo-ca.crt`, token `~/smo-pki/focom-token` on the KVM | `docs/4-deployment-guide/appendix-lab-parameters.md` |
+| NFO API | `https://192.168.8.69:30503`, token `~/smo-pki/nfo-token` on the KVM, header `O2dms-Deployment-Manager-Id` | `nfo/src/o2dms_nfo/deps.py:28` |
 
-The StarlingX version stays 24.09 (TD88). The package carries the image in its static overrides, so Ravi runs no `helm-override-update`. A user override of `o2ims.images.tags.o2service` wins over the static overrides, so step 10.5 checks for one first.
+FOCOM has no route for O2ims subscriptions or for the performance API. The script of section 10.2 therefore runs in the FOCOM pod, with FOCOM's own files. It prints identifiers, callbacks, versions and states only. It never prints the token or the secret.
 
-### 10.1 Variables
+### 10.2 Check script on zhongkui
 
-**KVM, active controller and SMO**
+**zhongkui**
 
 ```bash
-GALILEO=192.168.8.35; CONTROLLER=10.10.10.2; IMAGE=bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272; APP_TAR=oran-o2-24.09-25.perf1.tgz; APP_VERSION=24.09-25.perf1; PERF_PW=$HOME/.ocloud-prometheus-o2ims-password   # Expected: no output
+cat > "$HOME/o2ims-check.py" <<'PY'
+import sys, requests
+T = '/etc/focom/tls/'
+IMS = 'https://10.10.10.2:30205'
+PERF = IMS + '/o2ims-infrastructurePerformance/v2'
+with open('/etc/focom/oauth/client-secret') as f:
+    secret = f.read().strip()
+r = requests.post('http://keycloak.smo-auth.svc.cluster.local:8080/realms/o2/protocol/openid-connect/token',
+                  data={'grant_type': 'client_credentials', 'client_id': 'focom', 'client_secret': secret}, timeout=10)
+s = requests.Session()
+s.cert = (T + 'focom.crt', T + 'focom.key')
+s.verify = T + 'smo-ca.crt'
+s.headers['Authorization'] = 'Bearer ' + r.json()['access_token']
+mode = sys.argv[1]
+if mode == 'subs':
+    for path, key in (('/o2ims-infrastructureInventory/v1/subscriptions', 'subscriptionId'),
+                      ('/o2ims-infrastructureMonitoring/v1/alarmSubscriptions', 'alarmSubscriptionId')):
+        for x in sorted(s.get(IMS + path, timeout=10).json(), key=lambda x: x[key]):
+            print(path.rsplit('/', 1)[1], x[key], x.get('callback'))
+elif mode == 'perf':
+    print(s.get(PERF + '/api_versions', timeout=10).json()['apiVersions'])
+    for j in s.get(PERF + '/measurementJobs', timeout=10).json():
+        print(j['consumerPerformanceJobId'], j['state'], j['status'])
+elif mode == 'subscribe':
+    r = s.post(PERF + '/performanceSubscriptions', timeout=10, json={
+        'consumerPerformanceSubscriptionId': 'l2-check',
+        'subscriptionCriteria': {'measurementCriteria': ['29be8430-3ba3-5ab5-ae38-a2d5f251c878']},
+        'reportDeliveryMechanism': 'NOTIFICATION',
+        'callback': 'http://127.0.0.1:18080/reports',
+        'measurementReportingFrequency': {'subscriptionMode': 'SAMPLE', 'reportInterval': 10}})
+    print(r.status_code, r.json().get('performanceSubscriptionId'))
+elif mode == 'unsubscribe':
+    print(s.delete(PERF + '/performanceSubscriptions/' + sys.argv[2], timeout=10).status_code)
+PY
+# Expected: no output
 ```
 
-On the SMO, also set the variables of the `o2-focom-nfo` lab appendix (`FOCOM_URL`, `OCLOUD_ID`, `O2_CA_FILE`, `FOCOM_TOKEN_FILE`, `OCLOUD_IMS`).
+`29be8430-3ba3-5ab5-ae38-a2d5f251c878` is the id of `OCloud.ServerEnergy` (uuid5 in `o2ims/performance/dictionary.py`, the same on every build).
 
-### 10.2 Image
+### 10.3 Run order
 
-StarlingX pulls an image of an unknown registry without credentials (sysinv `conductor/kube_app.py:3643-3648`). The image must therefore be pullable without a login.
+| Step | Content | Hosts |
+|---|---|---|
+| 1 | L1 before | KVM, zhongkui |
+| 2 | Set 1: image | KVM, browser, controller-1 |
+| 3 | Set 2: Prometheus user `o2ims` | KVM |
+| 4 | Set 3: Secret `oran-o2-prometheus` | KVM |
+| 5 | Set 4: checks, copy, application update | KVM, controller-1 |
+| 6 | L1 after | KVM, zhongkui |
+| 7 | Set 5: performance checks | KVM, zhongkui |
+
+Stop at the first line whose output differs from the expected output.
+
+### 10.4 Step 1: L1 before
+
+The KVM block saves the FOCOM answers, the Postgres volume and two counts from `o2app.conf`. The site `o2app.conf` record of 2026-11-02 shows no `[PUBSUB]` section (`o2-focom-nfo` `docs/3-reports/2026-11-02-integration-investigation.md:860`), so delivery uses a plain session (assumed; the count below settles it). The zhongkui block saves the O2ims inventory and alarm subscriptions.
+
+**KVM**
+
+```bash
+P=before; E=~/o2-evidence/o2ims-l1; mkdir -p "$E"   # Expected: no output
+for r in health resource-pools resource-types alarms alarm-records; do printf '%s ' "$r"; curl -s -o "$E/$P-$r.json" -w '%{http_code}\n' --cacert ~/smo-pki/smo-ca.crt -H "Authorization: Bearer $(cat ~/smo-pki/focom-token)" "https://192.168.8.69:30502/api/v1/ims/75b9f216-1a49-40be-8973-468cf9b28790/$r"; done   # Expected: health 200, resource-pools 200, resource-types 200, alarms 200, alarm-records 200
+python3 -c 'import json,sys; d = json.load(open(sys.argv[1])); print(d["healthy"], d["ims_id"])' "$E/$P-health.json"   # Expected: True 75b9f216-1a49-40be-8973-468cf9b28790
+curl -s --cacert ~/smo-pki/smo-ca.crt -H "Authorization: Bearer $(cat ~/smo-pki/focom-token)" https://192.168.8.69:30502/api/v1/deployment-managers/3e68fdf5-89f0-3ebb-ad3f-0ac8793d24b2/verify | python3 -c 'import json,sys; d = json.load(sys.stdin); print(d["result"], d["failedFields"])'   # Expected: match []
+kubectl -n oran-o2 get pvc oran-o2-db-pv -o jsonpath='{.metadata.uid} {.status.phase} {.spec.storageClassName} {.status.capacity.storage}{"\n"}' | tee "$E/$P-pvc.txt"   # Expected: a UID, Bound general 10Gi
+kubectl -n oran-o2 get configmap oran-o2-application-config -o jsonpath='{.binaryData.config\.json}' | base64 -d | grep -c -E '^\s*smo_auth_url\s*=\s*\S'   # counts only. Expected: 0
+kubectl -n oran-o2 get configmap oran-o2-application-config -o jsonpath='{.binaryData.config\.json}' | base64 -d | grep -c '^\[PROMETHEUS\]'   # Expected: 0
+```
+
+If the `smo_auth_url` count is 1, the report service first fetches an OAuth2 token with the `[PUBSUB]` settings. Continue, and read the watcher log if no report arrives in step 7.
+
+**zhongkui**
+
+```bash
+kubectl -n o2 exec -i deploy/focom -- python - subs < "$HOME/o2ims-check.py" > "$HOME/o2ims-subs-before.txt"; echo $?   # Expected: 0
+cat "$HOME/o2ims-subs-before.txt"   # Expected: one line per subscription: subscriptions or alarmSubscriptions, the id, the callback URL. No line is valid.
+```
+
+### 10.5 Step 2: set 1, image
+
+The registry creates the repository as private at the first push. StarlingX pulls an image of an unknown registry without credentials (sysinv `conductor/kube_app.py:3643-3648`), so the repository must be public, as `ravi/ocloud-telemetry-agent` is (TD84).
 
 **KVM**
 
 ```bash
 docker login bmw.ece.ntust.edu.tw   # asks for the user and the password. Expected: Login Succeeded
-docker push "$IMAGE"   # Expected last line: 473f272: digest: sha256:... size: ...
+docker push bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272   # Expected last line: 473f272: digest: sha256:... size: ...
 docker logout bmw.ece.ntust.edu.tw   # Expected: Removing login credentials for bmw.ece.ntust.edu.tw
-DOCKER_CONFIG=$(mktemp -d) docker manifest inspect "$IMAGE" > /dev/null && echo pullable   # no login. Expected: pullable
 ```
 
-### 10.3 Prometheus user o2ims
+**Browser**
+
+1. Open `https://bmw.ece.ntust.edu.tw/repository/ravi/pti-o2-performance?tab=settings`.
+2. In "Repository Visibility", click "Make Public".
+3. Confirm the dialog. Expected: the page shows that the repository is public.
+
+**KVM, then controller-1** (the same two lines on each host)
+
+```bash
+T=$(curl -s -m 10 "https://bmw.ece.ntust.edu.tw/v2/auth?service=bmw.ece.ntust.edu.tw&scope=repository:ravi/pti-o2-performance:pull" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("token") or d.get("access_token"))')   # anonymous pull token. Expected: no output
+curl -s -m 10 -o /dev/null -w '%{http_code}\n' -I -H "Authorization: Bearer $T" -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json' https://bmw.ece.ntust.edu.tw/v2/ravi/pti-o2-performance/manifests/473f272   # Expected: 200
+```
+
+On controller-1, run `export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` first, because `python3` there fails the registry certificate without it (recorded on 2026-12-17, [starlingx-app.md](../3-operations/starlingx-app.md), section 2).
+
+### 10.6 Step 3: set 2, Prometheus user o2ims
 
 The web config holds bcrypt hashes only. The script reads both password files and prints neither. Prometheus reads the web config file at each request (assumed; the 200 check settles it).
 
 **KVM**
 
 ```bash
+PERF_PW=$HOME/.ocloud-prometheus-o2ims-password   # Expected: no output
 [ -e "$PERF_PW" ] || (umask 077; openssl rand -hex 24 | tr -d '\n' > "$PERF_PW")   # makes the file once. Expected: no output
 stat -c '%a %s' "$PERF_PW"   # Expected: 600 48
 (umask 077; kubectl -n ocloud-telemetry get secret ocloud-prometheus-web -o yaml > ~/o2-evidence/ocloud-prometheus-web-before-o2ims.yaml)   # backup, bcrypt hash only. Expected: no output
 python3 -W ignore -c 'import crypt, os; h = lambda f: crypt.crypt(open(os.path.expanduser(f)).read().strip(), crypt.mksalt(crypt.METHOD_BLOWFISH)); print("basic_auth_users:\n  ethos: " + h("~/.ocloud-prometheus-password") + "\n  o2ims: " + h("~/.ocloud-prometheus-o2ims-password"))' | kubectl -n ocloud-telemetry create secret generic ocloud-prometheus-web --from-file=web.yml=/dev/stdin --dry-run=client -o yaml | kubectl replace -f -   # Expected: secret/ocloud-prometheus-web replaced
-sleep 90; WORKER=$(kubectl -n ocloud-telemetry get pod -l app=ocloud-prometheus -o jsonpath='{.items[0].status.hostIP}'); echo "$WORKER"   # the kubelet updates the mounted file. Expected: the address of worker-0 or worker-1
+sleep 90; WORKER=$(kubectl -n ocloud-telemetry get pod -l app=ocloud-prometheus -o jsonpath='{.items[0].status.hostIP}'); echo "$WORKER"   # the kubelet updates the mounted file. Expected: 192.168.206.223 or 192.168.206.202
 curl -s -m 10 -o /dev/null -w '%{http_code}\n' "http://$WORKER:30909/api/v1/query?query=up"   # Expected: 401
 curl -s -m 10 -K <(printf 'user = "o2ims:%s"\n' "$(cat "$PERF_PW")") -o /dev/null -w '%{http_code}\n' "http://$WORKER:30909/api/v1/query?query=up"   # Expected: 200
 curl -s -m 10 -K <(printf 'user = "ethos:%s"\n' "$(cat ~/.ocloud-prometheus-password)") -o /dev/null -w '%{http_code}\n' "http://$WORKER:30909/api/v1/query?query=up"   # ETHOS still works. Expected: 200
 ```
 
-### 10.4 Secret oran-o2-prometheus
+### 10.7 Step 4: set 3, Secret oran-o2-prometheus
 
 **KVM**
 
 ```bash
-kubectl -n oran-o2 create secret generic oran-o2-prometheus --from-file=password="$PERF_PW"   # Expected: secret/oran-o2-prometheus created
+kubectl -n oran-o2 create secret generic oran-o2-prometheus --from-file=password="$HOME/.ocloud-prometheus-o2ims-password"   # Expected: secret/oran-o2-prometheus created
 kubectl -n oran-o2 get secret oran-o2-prometheus -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'   # key names only. Expected: password
 ```
 
-### 10.5 Application update and rollback
+### 10.8 Step 5: set 4, checks, copy and update
+
+The update recreates the `o2api` pod (strategy Recreate). For a short time, O2ims does not answer. In the pod, only the `o2api` container serves anything of O2dms: the `deploymentManagers` records with the `native_k8sapi` profile, in the inventory API. 2.0.4 does not register the `o2dms` lifecycle API (`o2ims/views/__init__.py:31-35`). The `helmcli` container exists only with `o2dms.helm_cli_enable`, which is false. The NFO deploys through the Kubernetes API at `https://10.10.10.2:6443`, not through this pod. The two checks below make sure that no test run and no NF deployment is active.
+
+The Postgres data survives the pod recreate. It is on the PersistentVolumeClaim `oran-o2-db-pv` (storage class `general`, ReadWriteOnce, 10Gi), mounted at `/var/lib/postgresql/data`, with `PGDATA` below it (chart `templates/persistent_volume.yaml`, `templates/deployment.yaml:63-71`, `values.yaml` `db.persistence: true`). The only `emptyDir` is the `helmcli` share.
 
 **KVM**
 
 ```bash
-md5sum ~/"$APP_TAR"   # Expected: 87d15ebce926e8d846cc6aac68a9bef2
-scp -J root@"$GALILEO" ~/"$APP_TAR" sysadmin@"$CONTROLLER":   # Expected: oran-o2-24.09-25.perf1.tgz 100%
+curl -s -m 5 http://127.0.0.1:8081/lock | grep -o '"held":false'   # ETHOS testbed lock (ravi-ethos-rApp api/routers/platform.py). Expected: "held":false
+curl -s --cacert ~/smo-pki/smo-ca.crt -H "Authorization: Bearer $(cat ~/smo-pki/nfo-token)" -H "O2dms-Deployment-Manager-Id: 3e68fdf5-89f0-3ebb-ad3f-0ac8793d24b2" https://192.168.8.69:30503/o2dms/v1/nfdeployments | python3 -c 'import json,sys; d = json.load(sys.stdin)["items"]; print(len(d), "deployments,", sum(i["phase"] in ("PENDING", "INSTANTIATING", "TERMINATING") for i in d), "in progress")'   # Expected: N deployments, 0 in progress
+md5sum ~/oran-o2-24.09-25.perf1.tgz   # Expected: 87d15ebce926e8d846cc6aac68a9bef2  /home/oai-gnb/oran-o2-24.09-25.perf1.tgz
+scp -J root@192.168.8.35 ~/oran-o2-24.09-25.perf1.tgz sysadmin@10.10.10.2:   # Expected: oran-o2-24.09-25.perf1.tgz 100%
 ```
 
-**Active controller**
+`phase` values come from `o2-focom-nfo` `nfo/src/o2dms_nfo/models.py:59-67`.
+
+**controller-1**
 
 ```bash
-source /etc/platform/openrc; APP_TAR=oran-o2-24.09-25.perf1.tgz; APP_VERSION=24.09-25.perf1   # Expected: no output
-md5sum ~/"$APP_TAR"   # Expected: 87d15ebce926e8d846cc6aac68a9bef2
-system application-show oran-o2 | grep -E " app_version | status "   # Expected: 24.09-25, applied
+source /etc/platform/openrc   # Expected: no output
+md5sum ~/oran-o2-24.09-25.perf1.tgz   # Expected: 87d15ebce926e8d846cc6aac68a9bef2  /home/sysadmin/oran-o2-24.09-25.perf1.tgz
+system application-show oran-o2 | grep -E " app_version | status "   # Expected: app_version 24.09-25, status applied
 system helm-override-show oran-o2 oran-o2 oran-o2 | grep -c "o2service"   # do not print the whole output: it holds keys. Expected: 0
-system application-update -n oran-o2 -v "$APP_VERSION" --reuse-user-overrides true ~/"$APP_TAR"   # Expected: a table with status updating
+system helm-override-show oran-o2 oran-o2 oran-o2 | grep -c "persistence: false"   # Expected: 0
+system application-update -n oran-o2 -v 24.09-25.perf1 --reuse-user-overrides true ~/oran-o2-24.09-25.perf1.tgz   # Expected: a table with app_version 24.09-25.perf1 and status updating
 for i in $(seq 1 90); do s=$(system application-list | awk -F'|' '/ oran-o2 /{print $3 "|" $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 10; done   # Expected last line: 24.09-25.perf1 | applied | completed
 ```
 
-If the `grep -c` gives more than 0, stop: a user override sets the image, and the static override has no effect. If the update fails, sysinv goes back to 24.09-25 by itself (`_perform_app_recover`, `conductor/kube_app.py:1938`).
+If an `o2service` count is above 0, stop: a user override sets the image, and the static override has no effect. If the `persistence` count is above 0, stop: the database is not on the volume. If the update fails, sysinv goes back to 24.09-25 by itself (`_perform_app_recover`, `conductor/kube_app.py:1938`).
 
-Rollback to the shipped version, on the active controller:
+Rollback to the shipped version:
+
+**controller-1**
 
 ```bash
-ls /usr/local/share/applications/helm/ | grep oran-o2   # the shipped bundle (sysinv constants.py:1908). Expected: oran-o2-24.09-25.tgz
+ls /usr/local/share/applications/helm/ | grep '^oran-o2-'   # the shipped bundle (sysinv constants.py:1908). Expected: oran-o2-24.09-25.tgz
 system application-update -n oran-o2 -v 24.09-25 --reuse-user-overrides true /usr/local/share/applications/helm/oran-o2-24.09-25.tgz   # Expected: a table with status updating
 ```
 
-Then run the same loop with the expected last line `24.09-25 | applied | completed`. The new tables and the Secret stay. 2.0.4 reads neither.
+Then run the same loop. Expected last line: `24.09-25 | applied | completed`. The new tables, the volume and the Secret stay. 2.0.4 reads none of them.
 
-### 10.6 Checks after the update
+### 10.9 Step 6: L1 after
+
+**KVM:** run the KVM block of section 10.4 again with `P=after`. Expected: the same outputs, except the `[PROMETHEUS]` count, which is now 1. Then compare:
+
+```bash
+cmp ~/o2-evidence/o2ims-l1/before-pvc.txt ~/o2-evidence/o2ims-l1/after-pvc.txt && echo "same volume"   # Expected: same volume
+python3 - <<'PY'
+import json, os
+E = os.path.expanduser('~/o2-evidence/o2ims-l1/')
+def load(p, r): return json.load(open(f'{E}{p}-{r}.json'))
+for r, key, field in (('resource-pools', 'resource_pools', 'resourcePoolId'), ('resource-types', 'resource_types', 'resourceTypeId')):
+    a, b = ({x[field] for x in load(p, r)[key]} for p in ('before', 'after'))
+    print(r, 'same' if a == b else f'DIFFERENT: {sorted(a ^ b)}')
+for r, key in (('alarms', 'alarms'), ('alarm-records', 'alarm_records')):
+    print(r, len(load('before', r)[key]), len(load('after', r)[key]))
+PY
+# Expected: resource-pools same, resource-types same, then two lines of alarm counts (an alarm of the update itself can add one)
+```
+
+**zhongkui**
+
+```bash
+kubectl -n o2 exec -i deploy/focom -- python - subs < "$HOME/o2ims-check.py" > "$HOME/o2ims-subs-after.txt"; echo $?   # Expected: 0
+diff "$HOME/o2ims-subs-before.txt" "$HOME/o2ims-subs-after.txt" && echo "subscriptions unchanged"   # Expected: subscriptions unchanged
+```
+
+### 10.10 Step 7: set 5, performance checks
 
 **KVM**
 
 ```bash
-kubectl -n oran-o2 get deploy o2api -o jsonpath='{range .spec.template.spec.containers[*]}{.name}={.image}{"\n"}{end}'   # Expected: o2pubsub, watcher and o2api with registry.local:9001/bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272; postgres and redis unchanged
+kubectl -n oran-o2 get deploy o2api -o jsonpath='{range .spec.template.spec.containers[*]}{.name}={.image}{"\n"}{end}'   # Expected: postgres and redis unchanged; o2pubsub, watcher and o2api = registry.local:9001/bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272
 kubectl -n oran-o2 exec deploy/o2api -c watcher -- ls /secrets/prometheus   # Expected: password
-kubectl -n oran-o2 exec deploy/o2api -c postgres -- psql -U o2ims -d o2ims -tAc "select consumer_job_id, state, status from perf_job order by 1"   # Expected after 2 minutes: preinstalled-cpu-energy|ACTIVE|RUNNING and preinstalled-server-power|ACTIVE|RUNNING
+sleep 120; kubectl -n oran-o2 exec deploy/o2api -c postgres -- sh -c 'psql -U "$POSTGRES_USER" -d o2ims -tAc "select consumer_job_id, state, status from perf_job order by 1"'   # Expected: preinstalled-cpu-energy|ACTIVE|RUNNING and preinstalled-server-power|ACTIVE|RUNNING
 ```
 
-The `psql` user is an assumption: the local run used `o2ims`. `kubectl -n oran-o2 exec deploy/o2api -c postgres -- env | grep -c POSTGRES_USER` settles it without a print of the value.
+`psql` takes the user from the container environment (`POSTGRES_USER`, chart `templates/deployment.yaml:61`), so nobody types a value. The application connects as `o2ims` to the database `o2ims` (`o2common/config/config.py:46`).
 
-L1, on the SMO. Run it once before step 10.5 with `before`, and once after it with `after`:
+**zhongkui**
 
 ```bash
-P=before; for r in health resource-pools resource-types alarms alarm-records; do printf '%s ' "$r"; curl -s -o ~/o2-evidence/l1-$P-$r.json -w '%{http_code}\n' --cacert "$O2_CA_FILE" -H "Authorization: Bearer $(cat "$FOCOM_TOKEN_FILE")" "$FOCOM_URL/api/v1/ims/$OCLOUD_ID/$r"; done   # Expected: 5 lines, each 200
-for r in resource-pools resource-types; do cmp ~/o2-evidence/l1-before-$r.json ~/o2-evidence/l1-after-$r.json && echo "$r same"; done   # after the update. Expected: resource-pools same, resource-types same
+kubectl -n o2 exec -i deploy/focom -- python - perf < "$HOME/o2ims-check.py"   # Expected: [{'version': '2.3.0'}], then preinstalled-cpu-energy ACTIVE RUNNING and preinstalled-server-power ACTIVE RUNNING
 ```
 
-The performance routes need the FOCOM client certificate and an O2ims token. Only FOCOM holds them (decision D3 of the `o2-focom-nfo` design, not D3 here). The token comes from the `focom` client of Keycloak through a port-forward on the SMO (assumed: `kubectl -n smo-auth get svc keycloak` settles it). The test receiver runs in the `o2api` container, so the `watcher` container reaches it at `127.0.0.1` in the same pod.
-
-**SMO**
-
-```bash
-kubectl -n smo-auth port-forward svc/keycloak 18080:8080 > /dev/null & PF=$!; sleep 2   # Expected: no output
-TOKEN=$(curl -s -d grant_type=client_credentials -d client_id=focom --data-urlencode "client_secret=$(tr -d '\r\n' < ~/smo-pki/focom-client-secret.txt)" http://127.0.0.1:18080/realms/o2/protocol/openid-connect/token | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'); kill $PF   # Expected: no output
-O2="curl -s --cacert $O2_CA_FILE --cert $HOME/smo-pki/focom.crt --key $HOME/smo-pki/focom.key -H @/dev/fd/3"   # Expected: no output
-$O2 "$OCLOUD_IMS/o2ims-infrastructurePerformance/v2/api_versions" 3<<< "Authorization: Bearer $TOKEN"   # Expected: {"uriPrefix": ".../o2ims-infrastructurePerformance/v2", "apiVersions": [{"version": "2.3.0"}]}
-$O2 "$OCLOUD_IMS/o2ims-infrastructurePerformance/v2/measurementJobs" 3<<< "Authorization: Bearer $TOKEN" | python3 -c 'import json,sys; [print(j["consumerPerformanceJobId"], j["state"], j["status"]) for j in json.load(sys.stdin)]'   # Expected: preinstalled-cpu-energy ACTIVE RUNNING, preinstalled-server-power ACTIVE RUNNING
-```
+The test receiver runs in the `o2api` container. The `watcher` container is in the same pod, so it reaches the receiver at `127.0.0.1:18080`. Start the receiver first. It stops after 90 s.
 
 **KVM**
 
 ```bash
-kubectl -n oran-o2 exec deploy/o2api -c o2api -- timeout 60 /.venv/bin/python -c 'import http.server as h; exec("class R(h.BaseHTTPRequestHandler):\n def do_POST(s):\n  b = s.rfile.read(int(s.headers[\"Content-Length\"])); print(b[:300].decode(), flush=True); s.send_response(204); s.end_headers()"); h.HTTPServer(("127.0.0.1", 18080), R).serve_forever()'   # start first; runs 60 s. Expected: one JSON line about every 10 s, with "sequence" and "window"
+kubectl -n oran-o2 exec deploy/o2api -c o2api -- timeout 90 /.venv/bin/python -c 'import http.server as h; exec("class R(h.BaseHTTPRequestHandler):\n def do_POST(s):\n  b = s.rfile.read(int(s.headers[\"Content-Length\"])); print(b[:300].decode(), flush=True); s.send_response(204); s.end_headers()"); h.HTTPServer(("127.0.0.1", 18080), R).serve_forever()'   # Expected: a JSON line about every 10 s, with "sequence" 1, 2, 3 and a "window"
 ```
 
-**SMO**, within the 60 s:
+**zhongkui**, within the 90 s, and the second line after the receiver stops, in the same shell:
 
 ```bash
-SUB=$($O2 -X POST -H 'Content-Type: application/json' -d '{"consumerPerformanceSubscriptionId": "l2-check", "subscriptionCriteria": {"measurementCriteria": ["OCloud.ServerEnergy"]}, "reportDeliveryMechanism": "NOTIFICATION", "callback": "http://127.0.0.1:18080/reports", "measurementReportingFrequency": {"subscriptionMode": "SAMPLE", "reportInterval": 10}}' "$OCLOUD_IMS/o2ims-infrastructurePerformance/v2/performanceSubscriptions" 3<<< "Authorization: Bearer $TOKEN" | python3 -c 'import json,sys; print(json.load(sys.stdin)["performanceSubscriptionId"])'); echo "$SUB"   # Expected: a UUID
-$O2 -X DELETE -o /dev/null -w '%{http_code}\n' "$OCLOUD_IMS/o2ims-infrastructurePerformance/v2/performanceSubscriptions/$SUB" 3<<< "Authorization: Bearer $TOKEN"   # after the receiver ends. Expected: 204
-unset TOKEN   # Expected: no output
+SUB=$(kubectl -n o2 exec -i deploy/focom -- python - subscribe < "$HOME/o2ims-check.py" | awk '$1 == 201 {print $2}'); echo "$SUB"   # Expected: a UUID
+kubectl -n o2 exec -i deploy/focom -- python - unsubscribe "$SUB" < "$HOME/o2ims-check.py"   # Expected: 204
 ```
+
+### 10.11 Before each platform patch (TB52)
+
+sysinv replaces the fork when a StarlingX `oran-o2` bundle with a higher version arrives, because it reads `auto_update` from the bundle (TB52). Run this check before and after each platform patch.
+
+**controller-1**
+
+```bash
+ls /usr/local/share/applications/helm/ | grep '^oran-o2-'   # Expected: oran-o2-24.09-25.tgz only
+system application-show oran-o2 | grep -E " app_version | status "   # Expected: app_version 24.09-25.perf1, status applied
+```
+
+Before the patch, read the patch contents for a new `oran-o2` bundle. After the patch, a new bundle file or the version 24.09-25 means that StarlingX replaced the fork. Then run step 5 again.
 
 ## 11. Test plan for the code round
 
@@ -577,7 +716,7 @@ unset TOKEN   # Expected: no output
 | L2 | live | A subscription with a test callback gets one report every 10 s. The samples equal a direct Prometheus query of the same window. |
 | L3 | live | The energy of a run window from the report samples equals the Prometheus `increase()` and the `/window` value, to a ratio of 1.000 |
 | L4 | live | Callback stopped for 2 minutes: after the restart, all missed windows arrive in order, with no gap and no duplicate sequence |
-| L5 | live | After the application update of section 10.5: the pod is ready and L1 passes |
+| L5 | live | After the application update of section 10.8: the pod is ready and L1 passes |
 
 ### 11.1 Results of the code round (2026-12-18)
 
