@@ -1,7 +1,7 @@
 # Tracker
 
 **Purpose:** the status of the rounds, the known bugs and the open checks.
-**Status:** current on 2026-12-17. Update this file in every round.
+**Status:** current on 2026-12-18. Update this file in every round.
 
 ## 1. Rounds
 
@@ -19,15 +19,15 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | ETHOS part | in progress | - | - | Main session, in the ETHOS repository. At `db599c5` ETHOS makes one capture for each run and reads `/window` (`execution/energy_capture.py`). |
 | Console part | not started | - | - | Console session, in the console repository |
 | R2, StarlingX application | applied on controller-1 since 2026-12-17 10:56 UTC, checked | `starlingx-app-package`, `starlingx-app-current-image`, `starlingx-app-chart-lint` (`056b9be`), `starlingx-app-helm-repo` (`1b9f3c2`), all merged | `1b9f3c2` | Image `2f030d1` from `registry.local:9001`. Checks: [starlingx-app.md](3-operations/starlingx-app.md), section 7. Next: the Prometheus chart. |
-| R2, Prometheus application | applied on a worker since 2026-12-17 15:57:48 UTC, checked | `prometheus-app`, `prometheus-app-image-tag`, `prometheus-on-workers` (`82ca41e`), all merged; `record-prometheus-deploy` (not merged) | `82ca41e` | Application `ocloud-prometheus`, image `v3.13.7`, scrape every 5 s of the agents and the PDU collector, 20 GiB volume (TD86), on worker-0 or worker-1 (TD87). Three targets up, ratio 1.0001 to `/window`, data kept after a restart. Guide: [prometheus-app.md](3-operations/prometheus-app.md), sections 6 and 8.1. |
+| R2, Prometheus application | applied on a worker since 2026-12-17 15:57:48 UTC, checked | `prometheus-app`, `prometheus-app-image-tag`, `prometheus-on-workers`, `record-prometheus-deploy`, all merged | `735cc1a` | Application `ocloud-prometheus`, image `v3.13.7`, scrape every 5 s of the agents and the PDU collector, 20 GiB volume (TD86), on worker-0 or worker-1 (TD87). Three targets up, ratio 1.0001 to `/window`, data kept after a restart. Guide: [prometheus-app.md](3-operations/prometheus-app.md), sections 6 and 8.1. |
 | R6a, PDU collector | merged, installed, running at 5 s | `pdu-collector` | `925302e` | Collector on galileo since 2026-12-16 06:46:52 UTC (TD75 to TD80). Guide: [pdu-collector.md](3-operations/pdu-collector.md). |
 | R6a, install record | merged | `record-pdu-collector-install` | `94d331b` | Live install results, guide fixes, setup map section |
 | R2, metrics endpoint | merged, rolled out on joule and kepler on 2026-12-17, checked | `metrics-endpoint` | `2f030d1` | Agent route `/metrics` (TD81). Record: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 5.3. |
-| R2 | in progress | - | - | TD67 replaces TD11. Prometheus applied and checked. Open: TD12 (path from Prometheus to InfluxDB); the done items "agent on platform cores" and "old TD58 form removed from both nodes". Branches in [plan.md](1-overview/plan.md), section 2. |
-| R3 | not started | - | - | Needs TD10 |
-| R4 | not started | - | - | In `o2-focom-nfo` |
-| R5 | not started | - | - | In the ETHOS repository |
-| R6 | not started | - | - | - |
+| R2 | done except one item | - | - | Prometheus applied and checked. Platform cores met: CPUs 0, 1, 4, 8, 12 on joule and kepler (V, 2026-12-18). Old TD58 form: met on kepler; on joule the old unit `ocloud-telemetry-agent.service` is installed, inactive and disabled. Open, Ravi decides: (a) keep it disabled as the TD58 fallback, or (b) remove the unit file and the old folder later. TD12 agreed 2026-12-18. Branches in [plan.md](1-overview/plan.md), section 2. |
+| R3 | not started | `pti-o2-performance-api` (idea) | - | Repository: the `pti-o2` fork, based on 2.0.4 (TD88). Waits for the specification files: TD10 and O2 GA&P 3.9.5 and 3.9.8. |
+| R4 | not started | - | - | In `o2-focom-nfo`. Targets the performance routes of the fork on NodePort 30205. Next: R3. |
+| R5 | not started | - | - | In the ETHOS repository. Next: R4. |
+| R6 | not started | - | - | Agent RAPL, Redfish and StarlingX power-metrics on the same runs (TD89, Proposed). Next: Ravi decides the TD89 preconditions. |
 
 ## 2. Bugs and later fixes
 

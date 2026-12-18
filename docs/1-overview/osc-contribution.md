@@ -1045,6 +1045,8 @@ under the new opt-in flags.
 | **U7** | **EE-KPI join reference (ETHOS rApp)**: the O1(DV) ↔ O2(EC) join with asymmetric keys, measured PM spacing and achieved-rate discipline | **Non-RT RIC** / **SMO** | [I] | S8 says the SMO should compute EE and does not say how. This is a working how. |
 | **U8** | **Validation dataset**, per-socket RAPL ground truth with matched CPU occupancy across three deployments and two stacks | Kepler / CNCF (**external**), and any OSC EE work | [M] | The Kepler re-architecture post is an explicit community call for exactly this. |
 
+**U3 update, 2026-12-18:** the extension of `pti-o2` is again the plan. TD88 in `docs/1-overview/design.md` replaces TD8, our own adapter.
+
 ### 13.2 Licence and dependency posture
 
 | | Status |

@@ -1,7 +1,7 @@
 # Standards and related work
 
 **Purpose:** the specifications and the related work that this repository depends on, and how far each source was read.
-**Status:** current on 2026-12-14.
+**Status:** current on 2026-12-14; the `pti-o2` performance rows on 2026-12-18.
 
 **Read** means that the source was read for the planning chat. **Assumed** means that it was not read yet: the last column says what settles it.
 
@@ -24,7 +24,10 @@ The findings about these specifications are S1 to S8 in [findings-ledger.md](../
 
 | Source | Content that matters here | State |
 |---|---|---|
-| OSC INF O2 (`pti-o2`) release notes | 2.0.4 (J release) has no PM. 2.1.0 (K release) added a query API for PM jobs. The 2.3.0 notes tie the PM part to a WRA configuration with Elasticsearch. | Read |
+| OSC INF O2 (`pti-o2`) release notes | 2.0.4 (J release) has no PM. The notes list 2.1.0 (K release, 2025-01-15) with a query API for PM jobs (`docs/release-notes.rst:123-131`), but no git tag 2.1.0 exists. The PM part needs "the WRA configuration" with Elasticsearch (`docs/release-notes.rst:97-98`). | Read |
+| `pti-o2` performance API, versions | First commit `1b8d34e` (2024-12-25). First tag with it: 2.2.0 (2025-06-26). The route file is the same from 2.2.0 to master `afc3042` (2.5.0). StarlingX 11 `oran-o2` uses image 2.2.1 from `08e7fc6`. 2.3.0 moves Postgres 9.6 to 18 and Redis to Valkey (`docs/release-notes.rst:44-98`). | V, research note of 2026-12-17, `git tag --contains 1b8d34e` |
+| `pti-o2` performance API, routes | Base `/o2ims-infrastructurePerformance` (`o2common/config/config.py:154-155`). GET only: `api_version`, `v1/api_versions`, `v1/measurementJobs` (filter, paging), `v1/measurementJobs/{measurementJobId}` (`o2ims/views/performance_route.py:36,52,81`). API version 1.0.0. `docs/swagger.yaml` has no performance path. | V, at tags 2.2.0 to master |
+| `pti-o2` performance API, content and backend | Job definitions only, no values, no reports (`o2ims/views/performance_dto.py:38-110`). The O-Cloud makes one preinstalled job for each Elasticsearch `event.dataset`, interval fixed at 60 s (`o2ims/adapter/clients/pm_client.py:184-216`). Backend: Elasticsearch with Metricbeat `system` documents, not Prometheus (`pm_client.py:135-181`). Our 2.0.4 has no performance route (`o2ims/views/api_ns.py` at 2.0.4). | V, at tags 2.2.0 to master |
 | StarlingX | StarlingX 10.0 (our 24.09) ships `oran-o2` 2.0.4. A later StarlingX lists `oran-o2` v2.2.1. The application version on our system is 24.09-25. It serves Inventory and Monitoring (alarms) only. | Read |
 | `pti-o2` source structure | An older note of this repository says that the API uses Flask and has the parts O2API, Database and Watcher. | Assumed: the source in the applied application settles it |
 | StarlingX `power-metrics` application | Technology Preview. It uses cAdvisor and Telegraf. It works at node and core level only, with no energy per pod. The default interval is 10 s. perf and MSR reads raise the scheduling latency. | Read |
@@ -61,7 +64,7 @@ The measurement group `PollModeWorkload` is carried in `MeasurementJobRequest.ex
 
 ## 4. Operator requirements
 
-Open RAN MoU, energy efficiency technical priorities (Read): the O-Cloud software collects the power of the hardware components (CPU, NIC, accelerator, fans, PSU) and reports the energy efficiency over O2.
+Open RAN MoU, energy efficiency technical priorities (Read): the O-Cloud software collects the power of the hardware components (CPU, NIC, accelerator, fans, PSU). It reports the energy efficiency over O2.
 
 Known limit of this agent: RAPL covers only the CPU package and the DRAM. PSU power comes only from Redfish. NIC power is not measured.
 
@@ -79,7 +82,7 @@ More related work (Scaphandre, powerstat, POET, Shankaranarayanan et al., Bellal
 
 ## 6. Gap statement
 
-No work combines these two parts: accurate per-role vRAN energy, from socket isolation and RAPL, and its exposure to the SMO over a standard O2 interface. No work ties that energy to an O2dms deployment. This repository targets that gap.
+No work combines these two parts. The first is accurate per-role vRAN energy, from socket isolation and RAPL. The second is its exposure to the SMO over a standard O2 interface. No work ties that energy to an O2dms deployment. This repository targets that gap.
 
 ## 7. References
 

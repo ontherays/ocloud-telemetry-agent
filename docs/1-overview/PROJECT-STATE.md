@@ -1,19 +1,19 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-17, after the rounds R0, R1a and R1b (merged), R6a (PDU collector running) and the start of R2. Agent `2f030d1` (with `/metrics`) runs on joule and kepler in the StarlingX application since 2026-12-17 10:56 UTC, and the new shipper on galileo since 2026-12-15. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-18, after the rounds R0, R1a, R1b, R6a and R2 (merged and deployed; one R2 item open: the old unit on joule). R3 is a `pti-o2` fork (TD88). Agent `2f030d1` (with `/metrics`) runs on joule and kepler in the StarlingX application since 2026-12-17 10:56 UTC, and the new shipper on galileo since 2026-12-15. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
 ## 1. Summary
 
-The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule and kepler as a DaemonSet of the StarlingX application `ocloud-telemetry`, version `2f030d1`. It keeps 6 h of energy data in memory and answers window queries. The agent writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB, with the ETHOS run ID and job ID as tags when the run has them (TD63). The agent limits the size of the run folder. It can also compress old runs, but this is off at the start. The agent serves `/metrics`, but no Prometheus reads it yet. No O2 interface exists yet.
+The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule and kepler as a DaemonSet of the StarlingX application `ocloud-telemetry`, version `2f030d1`. It keeps 6 h of energy data in memory and answers window queries. The agent writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB, with the ETHOS run ID and job ID as tags when the run has them (TD63). The agent limits the size of the run folder. It can also compress old runs, but this is off at the start. Prometheus (application `ocloud-prometheus`, on a worker) scrapes the agent `/metrics` and the PDU collector. No O2 interface exists yet.
 
 ## 2. Repository state
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `82ca41e`: Prometheus on the workers (TD87), the Prometheus image tag and the image scan gate, the Prometheus application (TD86), the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD87 | V |
+| `main`, `origin/main` | `735cc1a`: the record of the Prometheus deployment, Prometheus on the workers (TD87), the Prometheus image tag and the image scan gate, the Prometheus application (TD86), the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD87 | V |
 | `bmwlab/main` | `dc93b31`, the lab branch. It holds `2f030d1`, not yet `e877a2c` or `6858058`. | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
@@ -28,7 +28,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `prometheus-app` | Merged as `13a86b3` and pushed. | V |
 | Branch `prometheus-app-image-tag` | Merged as `002738c` and pushed. | V |
 | Branch `prometheus-on-workers` | Merged as `82ca41e` and pushed. | V |
-| Branch `record-prometheus-deploy` | From `main`. Record of the Prometheus deployment, recovery of a volume held by a node that cannot clean up, one comment moved. Not merged. | V |
+| Branch `record-prometheus-deploy` | Merged as `735cc1a` and pushed. | V |
+| Branch `plan-after-r2` | From `main`. Plan and decisions after R2: TD12 agreed, TD88 (`pti-o2` fork), TD89 (power-metrics, Proposed). Docs only. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 147 unit tests pass on Python 3.12. In the Python 3.9 image, 143 pass and 4 are skipped: 2 need rsync (one also a user other than root), 2 need helm. `tools/test_classify.sh`: 9 pass. | V |
@@ -42,7 +43,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Role model on a deployed split gNB | Not run by 2026-09-04 | - | R |
 | Run folder, manifest, completeness check. No gNB configuration archive (TD65). ETHOS records its own configuration. | In the code | gNB node | V |
 | Agent: DaemonSet `2f030d1` of the StarlingX application, port 5010. RAPL loop, `/window`, `/catalog`, `/metrics`, chosen measurements | Application since 2026-12-17 10:56 UTC, checked with [starlingx-app.md](../3-operations/starlingx-app.md), section 7. Before it the kubectl DaemonSet: `2f030d1` since 2026-12-17 ([deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 5.3), `f345716` since 2026-12-15, first version `b97eceb` since 2026-12-14. The token check is on since 2026-12-16 (TB43 applied by Ravi). | joule | V |
-| Old agent service, code of commit `05da550` | Disabled. The folder and the unit file stay for the rollback. | joule | L |
+| Old agent service, code of commit `05da550`: `/etc/systemd/system/ocloud-telemetry-agent.service`, folder `/var/home/sysadmin/ocloud-telemetry-agent` | Installed, inactive and disabled; nothing of it runs. Port 5010 is the agent pod. Keep or remove: Ravi decides. kepler has no such unit and no host folder (2026-12-18). | joule | L |
 | Run folders | 123: 122 older ones and the smoke run of 2026-12-14 | joule | V |
 | `once` mode | In the code | gNB node | V |
 | Capture scripts | Monolithic conditions only | joule | V |
@@ -56,7 +57,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Running since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s, PDU user `ravi` with role `view`, certificate pinned (TD75 to TD80). First-day checks passed on 2026-12-17 ([pdu-collector.md](../3-operations/pdu-collector.md), section 5.1). | galileo | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
-| Prometheus, `o2ims-perf` adapter, StarlingX application | Do not exist | - | V |
+| Agent CPUs | Both agent pods carry `app.starlingx.io/component: platform`, `Cpus_allowed_list` 0-1,4,8,12, the platform cores of `system host-cpu-list` (2026-12-18) | joule, kepler | L |
+| O2ims performance API (`pti-o2` fork, TD88) | Does not exist | - | V |
 
 ## 4. Energy source
 
@@ -146,6 +148,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-17 | First upload of `ocloud-prometheus` (from `13a86b3`, 14:16 UTC) refused: "charts specify no docker images." StarlingX reads image tags from the values and the static overrides, and the tag was empty. Branch `prometheus-app-image-tag`: tag `v3.13.7` in the overrides, an image scan gate in the build script for both applications. Next step: Ravi merges, deletes the failed record and uploads again. |
 | 2026-12-17 | Second upload of `ocloud-prometheus` passed (14:55:20 UTC); the apply stalled: the pod on controller-0 found no multus plugin (no pod network there, TB49). Abort, remove and delete by Ravi; the claim stayed. Branch `prometheus-on-workers`: placement on worker-0 or worker-1 (TD87). Next step: Ravi merges, checks the volume attachment, then the redo. |
 | 2026-12-17 | `ocloud-prometheus` applied on a worker (Ravi): third upload from `82ca41e`; the apply stalled, because controller-0 held the volume and could not clean up the old pod. Abort, remove, volume ID check, empty claim deleted, apply again: `applied | completed` 15:57:48 UTC. Three targets up, ratio 1.0001, data kept after a restart. The old PV stays held by controller-0 (TB49). Branch `record-prometheus-deploy`. Next step: TD12 and the open R2 items. |
+| 2026-12-18 | Plan after R2 (branch `plan-after-r2`): platform cores and kepler without the old form checked (Ravi); joule keeps the old unit disabled, Ravi decides. TD12 agreed: Prometheus does not feed InfluxDB. TD88 agreed: R3 is a `pti-o2` fork from 2.0.4, by an `oran-o2` image override. TD89 proposed: power-metrics as a cross-check in R6. kepler idle states as joule (F21). Next step: the specification files for R3. |
 
 ## 9. References
 

@@ -1,7 +1,7 @@
 # Plan
 
 **Purpose:** the rounds of work, with their goal, done criteria and dependencies.
-**Status:** current on 2026-12-16. R0, R1a, R1b and the kepler onboarding are merged and deployed. R6a comes before R2 (TD73). The live status of each round is in [tracker.md](../tracker.md), section 1.
+**Status:** current on 2026-12-18. R0, R1a, R1b, the kepler onboarding, R6a and R2 are merged and deployed. R2 has one open item: the old service unit on joule (section 3). R3 builds the O2ims performance API in a `pti-o2` fork (TD88). The live status of each round is in [tracker.md](../tracker.md), section 1.
 
 ## 1. Round overview
 
@@ -14,11 +14,11 @@ flowchart LR
   EP --> CP["Console part (Console session)"]
   R1b --> R2["R2 StarlingX app and Prometheus"]
   KO --> R2
-  R2 --> R3["R3 o2ims-perf adapter"]
+  R2 --> R3["R3 O2ims performance API in pti-o2 fork"]
   R3 --> R4["R4 FOCOM client"]
   R4 --> R5["R5 ETHOS backend change to FOCOM"]
   CP --> R5
-  R2 --> R6["R6 validation report"]
+  R2 --> R6["R6 validation: RAPL, Redfish, power-metrics"]
   KO --> R6a["R6a PDU platform power"]
   R6a --> R2
 ```
@@ -34,11 +34,11 @@ flowchart LR
 | ETHOS part | ETHOS (Main session) | Build the ETHOS part of the contract: see section 5. | chosen by the Main session | R1b runs on joule, the current CM step of ETHOS is finished |
 | Console part | console (Console session) | Build the console part of the contract: see section 5. | chosen by the Console session | ETHOS part, the current CM step of the console is finished |
 | R2 | this repository | Package the agent as a StarlingX application. Add the `/metrics` endpoint. Run Prometheus in the O-Cloud. Move joule and kepler to the application. Decide whether Prometheus feeds InfluxDB (TD12). | `metrics-endpoint`, `starlingx-app-package` | R1b, kepler onboarding, TD11, the open checks for StarlingX |
-| R3 | this repository | Build the `o2ims-perf` adapter. | `o2ims-perf-adapter` | R2, TD10 settled from the specification text |
-| R4 | `o2-focom-nfo` | Add the FOCOM performance client and its northbound route. Add a pointer line to this repository in its PROJECT-STATE. | `focom-performance-client` | R3 |
+| R3 | `pti-o2` fork, based on our running version 2.0.4 | Build the O2ims performance API as an extension of `pti-o2`, backed by Prometheus (TD88). Deploy it by an image override of the `oran-o2` 24.09 application. Only the routes we need. | `pti-o2-performance-api` | R2, TD10 settled from the specification text, the specification files |
+| R4 | `o2-focom-nfo` | Add the FOCOM performance client and its northbound route. The client calls the performance routes of the fork on the O2 endpoint that FOCOM already uses (NodePort 30205). Add a pointer line to this repository in its PROJECT-STATE. | `focom-performance-client` | R3 |
 | R5 | ETHOS | Change the telemetry backend from the agent REST API to the FOCOM report. The console and the plan block do not change. | `energy-fields-from-focom` | R4, ETHOS part |
 | R6a | this repository | Add server and RU power from the lab PDU through a collector on galileo, for EE at the CPU, server and site level (TD67 to TD74). The ETHOS and console rounds for these levels follow. Then R2 (TD73). | `contract-notes-and-joule-auth`, `pdu-collector` | kepler onboarding, the view-only PDU user of Ravi |
-| R6 | this repository | Write the validation report: RAPL against Redfish, and a Kepler comparison on the same nodes. | `energy-validation-report` | R2 |
+| R6 | this repository | Write the validation report on the same runs: our agent RAPL against the BMC (Redfish) against StarlingX power-metrics (TD89, Proposed). CNCF Kepler stays optional. | `energy-validation-report` | R2, the preconditions of TD89 |
 
 ## 3. Done criteria
 
@@ -50,12 +50,12 @@ flowchart LR
 | kepler onboarding | `/healthz` and `/catalog` on kepler answer from the ETHOS host. The node configuration has no joule value. |
 | ETHOS part | A plan with the block fills the power fields and both KPI fields. A plan without the block has the same fingerprint and the same job steps as before. |
 | Console part | The user can choose groups from the ETHOS catalog. The results page shows the fields of section 8 of the contract. |
-| R2 | The application installs, updates and is removed from the active controller. The agent runs on joule and kepler on platform cores. The old form of TD58 is removed from both nodes. `/metrics` shows cumulative joules per socket and domain. Prometheus keeps the data after a restart. The path from Prometheus to InfluxDB is decided (TD12). |
-| R3 | The conformance table in [standards.md](standards.md) is correct for the chosen version. A report for a window equals the Prometheus `increase()` for the same window. The four checks in section 7 are done. |
+| R2 | The application installs, updates and is removed from the active controller. The agent runs on joule and kepler on platform cores (met, V 2026-12-18: CPUs 0, 1, 4, 8, 12 on both nodes). The old form of TD58 is removed from both nodes (kepler met, V 2026-12-18; joule: the old unit is installed, inactive and disabled, Ravi decides). `/metrics` shows cumulative joules per socket and domain (met). Prometheus keeps the data after a restart (met, 2026-12-17). The path from Prometheus to InfluxDB is decided (TD12, agreed 2026-12-18). |
+| R3 | The conformance table in [standards.md](standards.md) is correct for the chosen version. A report for a window equals the Prometheus `increase()` for the same window. The four checks in section 7 are done. Regression: the FOCOM inventory and alarm paths still work after the `oran-o2` image override. |
 | R4 | FOCOM returns a report for a window and a resource. Its failure cases are tested. |
 | R5 | An ETHOS run record holds the same fields as before, with the new backend value. The report ID in `o2_telemetry_ref` leads back to the report. |
 | R6a | `/window` of the collector gives the kepler server power near 238 W at idle. Its integrated energy agrees with the PDU Wh counter within 1 % over one day. No call other than a read call reaches the PDU. |
-| R6 | The report states the difference between RAPL and Redfish, and between the Kepler attribution and the socket attribution, for the same runs. |
+| R6 | The report states the difference between the agent RAPL, Redfish and power-metrics for the same runs. If CNCF Kepler is used, it also states the difference between the Kepler attribution and the socket attribution. |
 
 ## 4. Agent code work (R1b)
 
@@ -141,10 +141,12 @@ The gates need a deployed gNB. On 2026-09-02 no stack was deployed.
 
 ## 7. Checks before R3
 
-1. Confirm the running `oran-o2` version on StarlingX.
-2. Confirm whether performance types already exist in that version.
-3. Read the O2ims specification text and decide TD10.
-4. Read O2 GA&P clauses 3.9.5 and 3.9.8, which cover the PM dictionary and the semantic transformation.
+| Check | State |
+|---|---|
+| 1. Confirm the running `oran-o2` version on StarlingX. | Done: application `oran-o2` 24.09-25, image `pti-o2imsdms` 2.0.4 (V, [standards.md](standards.md), section 2). |
+| 2. Confirm whether performance types already exist in that version. | Done: 2.0.4 has no performance route. 2.2.0 to master only list job definitions from Elasticsearch, with no values (V, [standards.md](standards.md), section 2). |
+| 3. Read the O2ims specification text and decide TD10. | Open: the specification files are needed. |
+| 4. Read O2 GA&P clauses 3.9.5 and 3.9.8, which cover the PM dictionary and the semantic transformation. | Open: the specification files are needed. |
 
 The first resource set is: create, list, read and delete a measurement job, and create a performance subscription with file delivery. Paths are in [standards.md](standards.md), section 3.
 
@@ -156,15 +158,16 @@ The first resource set is: create, list, read and delete a measurement job, and 
 | UPI and AVX-512 counters | The code has them as a probe, off by default (`agent/config.py:49`). Switch them on during a load sweep. |
 | Achieved data rate in the run folder | TD45. It makes Mbit/s per watt reproducible. |
 | Split functions on several nodes | Not planned (TD42). It needs one run ID for all nodes and a common time base. |
+| C-state residency, requested frequency, package temperature and uncore frequency in `/metrics` | Proposed, Ravi decides. The agent already reads the first three from sysfs. Uncore frequency comes from the `intel-uncore-frequency` sysfs files (kernel 6.6). No register reads. |
 
 ## 9. OSC contribution
 
 The planning document is [osc-contribution.md](osc-contribution.md). It lists eight contribution candidates (U1 to U8) and five requests to the community (A1 to A5). It dates from 2026-09-04.
 
-| Topic | Position on 2026-12-14 |
+| Topic | Position on 2026-12-14, U3 on 2026-12-18 |
 |---|---|
 | Licence | Apache-2.0, copyright holder NTUST, `NOTICE` added (TD15). |
-| U3, performance service | The document proposes an extension of `pti-o2`. TD8 replaces this with our own adapter. The document needs an update before it goes to OSC. |
+| U3, performance service | The extension of `pti-o2` is again the plan (TD88, 2026-12-18). TD8, our own adapter, is replaced and stays a fallback. |
 | U4, role-aware collector | Ready for review after R1b. |
 | U1 and U2, dictionary and conformance statement | Ready for review after TB14 is fixed and TD10 is decided. |
 
