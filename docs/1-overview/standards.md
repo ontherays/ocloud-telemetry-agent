@@ -40,7 +40,7 @@ Nothing in this repository serves an O2 endpoint. `o2/measurement_job.py` holds 
 
 The statement below is the old one against v12. TD10 selects v13, API 2.3.0, with all mandatory routes and NOTIFICATION delivery ([o2ims-performance-design.md](o2ims-performance-design.md), section 4). R3 rewrites the table for v13.
 
-The path prefix is `/o2ims-infrastructurePerformance/v1`.
+The path prefix of this old statement is `/o2ims-infrastructurePerformance/v1`. The fork uses `/o2ims-infrastructurePerformance/v2` (design section 4.1). The deviations of the fork are in design section 12.2.
 
 | Resource | Method | In the specification | Status |
 |---|---|---|---|

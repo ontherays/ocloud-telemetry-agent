@@ -1,7 +1,7 @@
 # O2ims performance extension of pti-o2: design
 
 **Purpose:** the design of the O2ims performance API in our `pti-o2` fork (round R3): base, API, data, report service, dictionary, deployment and tests.
-**Status:** proposed on 2026-12-18. It waits for the approval of Ravi. No code exists. The decisions are TD10 and TD88 in [design.md](design.md).
+**Status:** approved by Ravi on 2026-12-18, with his answers to the open questions in section 12. No code exists. The decisions are TD10 and TD88 in [design.md](design.md).
 
 The O2ims specification (O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v13.00) is "v13" in this document. O-RAN.WG6.TS.O2-GA&P-R005-v12.00 is "GA&P". Both are licensed: this document cites clause numbers and copies no text.
 
@@ -38,7 +38,9 @@ Read on 2026-12-18 in public clones outside the repositories of Ravi: `~/researc
 | Build | Two stages on `nexus3.onap.org:10001/onap/integration-python:12.0.0` (Alpine). A venv `/.venv` with `requirements.txt`, `requirements-stx.txt` (StarlingX clients from opendev.org) and `constraints.txt`. Code in `/src`. Runs as root. | V, `Dockerfile:1-89` |
 | Processes | One Deployment `o2api` in namespace `oran-o2` with the containers `postgres`, `redis`, `o2api` (gunicorn), `watcher` and `o2pubsub`. The three app containers use the one image `o2ims.images.tags.o2service`. | V, chart `012ba01`, `templates/deployment.yaml` |
 | Service | `o2api`, NodePort 30205 to port 80 | V, `templates/service.yaml` |
-| Configuration | `o2app.conf` from the chart value `applicationconfig` (base64), mounted at `/configs/o2app.conf` in each app container | V, chart `values.yaml:52-55`, `templates/application_config.yaml` |
+| Configuration | `o2app.conf` from the chart value `applicationconfig` (base64). The chart puts it in the ConfigMap `oran-o2-application-config` (`binaryData`), not in a Secret. Each app container mounts it at `/configs/o2app.conf`. | V, chart `values.yaml:52-55`, `templates/application_config.yaml:17,27`, `templates/deployment.yaml:106-108` |
+| Override store | StarlingX gives the overrides to the HelmRelease from Kubernetes Secrets. app-oran-o2 does not change the chart: its build extracts `charts/` of `012ba01` as it is. | V, app-oran-o2 `r/stx.10.0`, `fluxcd-manifests/oran-o2/helmrelease.yaml:30-36`, `helm-charts/upstream/oran-o2-helm/debian/deb_folder/rules` |
+| Extra volumes | The chart has no value for an extra volume or mount. A new mount needs a chart change. | V, chart `012ba01`, `templates/deployment.yaml` |
 | TLS | gunicorn requires a client certificate signed by the SMO CA (`--cert-reqs 2`, `/configs/smoca.crt`): mTLS on every path | V, `charts/resources/scripts/init/o2api_start.sh:22` |
 | OAuth2 | A middleware checks a bearer token on every path, `api_versions` included. `[OAUTH2]` keys: `oauth2_verify_type` (jwt or introspection), public key, algorithm, introspection endpoint, client ID and secret. | V, `o2app/entrypoints/flask_application.py:27-38`, `o2ims/views/authmiddleware.py:70-123`, `o2ims/views/authprov.py:142-206` |
 | FOCOM as client | It sends its client certificate and a client-credentials bearer token, and checks the server with the SMO CA | V, `o2-focom-nfo` `582687c`, `focom/adapters/ptio2_adapter.py:48-175` |
@@ -53,11 +55,12 @@ Read on 2026-12-18 in public clones outside the repositories of Ravi: `~/researc
 
 | Part | Place, as in the later `pti-o2` performance code |
 |---|---|
+| Repository | A new repository `~/pti-o2-performance` from tag `2.0.4` (`6748085`). It keeps the upstream `LICENSE` and the licence header of each file. Tag `2.0.4` has no NOTICE file (V, `git ls-tree 6748085`). |
 | Base path | `get_o2ims_performance_api_base()` in `o2common/config/config.py`, value `/o2ims-infrastructurePerformance` |
 | Namespace and routes | `api_ims_performance` in `o2ims/views/api_ns.py`; `o2ims/views/performance_route.py`, `performance_dto.py`, `performance_view.py`; registered in `o2ims/views/__init__.py` |
 | Dictionary routes | New routes in the inventory namespace. `performanceDictionaryId` of a resource type comes from a join with `perf_dictionary`, because `create_all` cannot add a column to `resourceType`. |
 | Tables | `o2ims/adapter/orm.py`, domain classes in `o2ims/domain/`, repositories in `o2ims/adapter/`, attributes in the unit of work (`o2app/adapter/unit_of_work.py`) |
-| PSM | A second cotyledon service in `resource_watcher.py`, beside `WatcherService`. It needs no chart change. It does not use the 10 s watcher tree, so a failed inventory probe does not stop the reports. |
+| PSM | A second cotyledon service in `resource_watcher.py`, beside `WatcherService`. It does not use the 10 s watcher tree, so a failed inventory probe does not stop the reports. The `watcher` container needs one new mount for the Prometheus password (section 10.3). |
 | Delivery | Our own HTTP call with a timeout, because `SMOClient` has none. It uses the same SMO CA and `[PUBSUB]` OAuth2 settings. |
 
 The fork keeps three facts of 2.0.4 as they are. The process turns off the TLS check of outgoing HTTPS calls (`o2ims/views/authprov.py:33`). The server key is in a ConfigMap (chart `templates/serverkey.yaml`). The service account has `cluster-admin`.
@@ -83,10 +86,12 @@ The store is internal to the O-Cloud (GA&P 3.9.9). No O2ims route returns stored
 
 | API | Base path in the fork | Version |
 |---|---|---|
-| Performance | `/o2ims-infrastructurePerformance/v1` | 2.3.0 (v13 3.7.2) |
+| Performance | `/o2ims-infrastructurePerformance/v2` | 2.3.0 (v13 3.7.2) |
 | Inventory (dictionary) | `/o2ims-infrastructureInventory/v1` | unchanged |
 
-v13 3.7.3 names the API `O2ims_infrastructurePerformance`. `pti-o2` writes its API names with a hyphen, and its later performance code uses `/o2ims-infrastructurePerformance` (V, [standards.md](standards.md), section 2). The fork keeps that form (open question Q1).
+Clause 3.1.2 of v13 builds each resource URI from three parts: the API root, the API name and the major version of the API. Clause 3.7.2 sets the major version to 2 for API 2.3.0, so the path segment is `v2`. The form `v2` follows the `/v1` of the `pti-o2` inventory path. This form is assumed: ETSI GS NFV-SOL 013 clause 9.1 (named by v13 3.1.8.1) settles it.
+
+v13 3.7.3 names the API `O2ims_infrastructurePerformance`. `pti-o2` writes its API names with a hyphen, and its later performance code uses `/o2ims-infrastructurePerformance` (V, [standards.md](standards.md), section 2). The fork keeps that form, as the inventory and monitoring paths that FOCOM uses: deviation D1 (section 12.2).
 
 ### 4.2 Performance routes
 
@@ -109,7 +114,7 @@ All routes of v13 table 3.7.3-1 are mandatory. Every other method on these paths
 | `/performanceSubscriptions/{performanceSubscriptionId}` | GET | none | 200, PerformanceSubscriptionInfo | 404 | 3.7.4.6.3.2 |
 | `/performanceSubscriptions/{performanceSubscriptionId}` | PATCH | PerformanceSubscriptionUpdateData, `application/merge-patch+json` | 200, PerformanceSubscriptionInfo | 404, 412 | 3.7.4.6.3.4 |
 | `/performanceSubscriptions/{performanceSubscriptionId}` | DELETE | none | 204 | 404 | 3.7.4.6.3.5 |
-| `/api_versions` (before `/v1`) and `/v1/api_versions` | GET | none | 200, API versions with 2.3.0 | none | 3.1.8 |
+| `/api_versions` (before `/v2`) and `/v2/api_versions` | GET | none | 200, API versions with 2.3.0 | none | 3.1.8 |
 
 Errors use the ProblemDetails type of v13 3.1.5. Each job, subscription and the configuration has an ETag. A PATCH or PUT with an `If-Match` that does not match returns 412.
 
@@ -129,13 +134,13 @@ POST, PUT, PATCH and DELETE on these paths return 405 (v13 3.2.4.15.3). The Reso
 |---|---|
 | `measurementSelectionCriteria` of a job | Key `performanceMeasurementDefinitionId`, value a comma list of definition IDs. An unknown ID returns 400. |
 | `resourceScopeCriteria` of a job | Keys of ResourceInfo (v13 3.2.6.2.4), for example `resourceTypeId` or `resourceId`. No key means all resources of the qualified types. |
-| `collectionInterval` of a consumer job | A whole multiple of the source interval: 1 s for CPU package energy, 5 s for server power. A smaller value returns 400. |
+| `collectionInterval` of a consumer job | A whole multiple of the source interval: 1 s for CPU package energy, the PDU poll interval for server power (section 5.3). A smaller value returns 400. |
 | `reportDeliveryMechanism` | NOTIFICATION is served. FILE and STREAM return 400 with a detail (decision 2 of TD10). |
-| `subscriptionMode` | SAMPLE is served. TARGET_DEFINED acts as SAMPLE. ON_CHANGE: open question Q3. |
+| `subscriptionMode` | SAMPLE is served. TARGET_DEFINED and ON_CHANGE act as SAMPLE at the `reportInterval`, 10 s by default. The response shows the mode that is used. ON_CHANGE as SAMPLE is deviation D2. |
 | `reportInterval` | 10 s or more, a whole multiple of 10 s. 0 means 10 s. A smaller value returns 400 (v13 3.7.6.2.5). |
 | `suppressRedundant`, `heartbeatInterval` | Served as in v13 3.7.6.2.8. Counters change at each sample, so suppression only acts on flat series, for example a server with no load. |
 | `subscriptionCriteria` | At least one of `jobCriteria`, `resourceTypeCriteria`, `resourceCriteria`, `measurementCriteria`. The criteria combine with AND (v13 3.7.6.2.7). |
-| `callback` | Required for NOTIFICATION. The fork checks only the URL form (open question Q5). |
+| `callback` | Required for NOTIFICATION. The fork checks only the URL form: an absolute URL (IETF RFC 3986). It sends no test POST (Q5). |
 
 ## 5. Data model
 
@@ -154,7 +159,7 @@ The tables are new. They are created in the same way as the inventory tables of 
 | `perf_dictionary` | `dictionary_id` (UUID, key), `resource_type_id`, `version`, `schema_version`, `vendor_software_product`, `supported_interfaces` | One row for each resource type with measurements |
 | `perf_definition` | `definition_id` (UUID, key), `dictionary_id`, `measurement_id`, `standard_reference`, `definition` (JSON, the fields of TS 32.404 clause 3.3), `extensions` (JSON), `source_query`, `source_interval`, `kind` | `source_query` and `source_interval` are internal (section 8.2) |
 
-`retentionPeriod` is the Prometheus retention, 365 days. v13 3.7.6.2.4 note 1 allows a minimum limit. The handling of other values is open question Q6.
+`retentionPeriod` is the Prometheus retention, 365 days, set in the Prometheus chart (TD12). A PUT or PATCH with another value returns 400 (Q6). The detail names the Prometheus chart. v13 3.7.6.2.4 note 1 allows a minimum limit. The refusal of a larger value is deviation D5.
 
 ### 5.2 Job states and statuses
 
@@ -189,12 +194,14 @@ A consumer job does not collect. Its state controls only the reports: the PSM se
 
 ### 5.3 Preinstalled jobs
 
-The fork creates two jobs at start if they do not exist. A job has one `collectionInterval` (v13 3.7.6.2.2), and the two sources have different intervals (open question Q2).
+The fork creates two jobs at start if they do not exist. A job has one `collectionInterval` (v13 3.7.6.2.2), and the two sources have different intervals (Q2).
 
 | Job | `consumerPerformanceJobId` | `collectionInterval` | Measurements | Measured resources |
 |---|---|---|---|---|
 | CPU package energy | `preinstalled-cpu-energy` | 1 | Section 8.2, row 1 | Each compute node with an agent target in Prometheus |
-| Server power | `preinstalled-server-power` | 5 | Section 8.2, rows 2 to 4 | Each compute node with `ocloud_telemetry_pdu_server_connected` equal to 1 |
+| Server power | `preinstalled-server-power` | The PDU poll interval: 5 now, 1 after the PDU moves to 1 s polling (planned 2026-12-23) | Section 8.2, rows 2 to 4 | Each compute node with `ocloud_telemetry_pdu_server_connected` equal to 1 |
+
+The PDU poll interval is the key `pdu_interval` of the section `[PROMETHEUS]` in `o2app.conf` (section 6.3). At start the fork writes it to the job and to the source interval of rows 2 to 4 of section 8.2. The move to 1 s polling then needs a change of this key and a restart, no code change.
 
 The PSM updates the measured resources of both jobs once a minute, from the inventory and from the Prometheus series.
 
@@ -229,7 +236,8 @@ The PSM reads raw samples with an instant query of a range selector, `GET /api/v
 |---|---|
 | URL | `http://ocloud-prometheus.ocloud-telemetry.svc:9090`, the ClusterIP Service of TD90 |
 | User | `o2ims`, a second user in the Prometheus `web.yml` (TD90). This is a later Telemetry change: the Secret `ocloud-prometheus-web` gets a second bcrypt line, made by Ravi. |
-| Password in the PSM | The `[PROMETHEUS]` section of `o2app.conf` (`url`, `user`, `password`), in the `applicationconfig` override, the same path as the OAuth2 client secret of today (open question Q9) |
+| Settings | The section `[PROMETHEUS]` of `o2app.conf`: `url`, `user`, `password_file`, `pdu_interval`. `o2app.conf` holds no password, because the chart puts it in a ConfigMap (section 2.2). |
+| Password in the PSM | A Kubernetes Secret `oran-o2-prometheus` in the namespace `oran-o2`, key `password`. The `watcher` container mounts it read-only at `/secrets/prometheus/password`, the value of `password_file` (Q9, chart change in section 10.3). |
 | Timeout | 5 s for each query |
 | Retries | 2, after 1 s and 2 s, inside the same tick |
 
@@ -240,10 +248,10 @@ The PSM reads raw samples with an instant query of a range selector, `GET /api/v
 | Normal | POST of the report JSON to the callback, timeout 5 s. A 2xx moves the `cursor` to the window end and adds 1 to `sequence`. |
 | CONNECTION LOST (callback unreachable or not 2xx) | The `cursor` does not move. The PSM tries again after 10 s, then doubles the wait up to 300 s. The data stays in Prometheus, so the PSM holds no copy. |
 | Recovery | The PSM sends the missed windows in time order, at most 6 reports in each tick. This prevents a data storm (v13 2.1.7.2.6). |
-| Backlog limit | If the `cursor` is older than 24 h, the PSM skips to the current window. It sends one report that marks the skipped span as unavailable, reason `backlog_dropped` (open question Q4). |
+| Backlog limit | 24 h, the key `backlogLimitSeconds` in the `extensions` of the configuration (Q4). The PSM keeps only the `cursor` (the end of the last sent window) for each subscription, and builds each missed report again from Prometheus. If the `cursor` is older than the limit, the PSM skips to the current window. It sends one report that marks the skipped span as unavailable, reason `backlog_dropped`. |
 | DATA UNAVAILABLE (store down after the retries) | The PSM sends the report with every measurement marked unavailable, reason `store_unreachable`. The job status becomes FAILED. |
 | DATA UNAVAILABLE (no sample of one resource) | The report marks that resource and measurement as unavailable, reason `no_samples`. The job status becomes DEGRADED. |
-| PM JOB FAILURES | The job status shows FAILED or DEGRADED in GET. An alarm is open question Q7. |
+| PM JOB FAILURES | The job status shows FAILED or DEGRADED in GET. The IMS raises no alarm (Q7): deviation D3. |
 | Duplicates | Delivery is at least once. FOCOM drops a report with a `sequence` that it already has. |
 
 ### 6.5 Suspect intervals
@@ -358,22 +366,22 @@ An O-Cloud compute node is thus an NFVI node, and the PDU outlet is its external
 
 ### 8.2 Entries
 
-Resource type: `pserver` (`60cba7be-e2cd-3b8c-a7ff-16e0f10573f9`), the physical server type of 2.0.4. The PSM maps the Prometheus label `node` and `server` to the `pserver` resource whose `extensions.hostname` is equal. The socket and the outlet are labels of a series, not resources (open question Q10)..
+Resource type: `pserver` (`60cba7be-e2cd-3b8c-a7ff-16e0f10573f9`), the physical server type of 2.0.4. The PSM maps the Prometheus label `node` and `server` to the `pserver` resource whose `extensions.hostname` is equal. The socket and the outlet are labels of a series, not resources (Q10).
 
 | Row | `measurementId` | Unit | Kind | `standardReference` | Prometheus source | Source interval |
 |---|---|---|---|---|---|---|
 | 1 | `OCloud.CpuPackageEnergy` | J | counter, per socket | Vendor measurement. Related: TS 28.554 6.7.3.1.4 (energy share from CPU use). No PEE equivalent. | `ocloud_telemetry_rapl_energy_joules_total{domain="package"}` | 1 s |
-| 2 | `OCloud.ServerEnergy` | J | counter, per outlet | TS 28.552 5.1.1.19.3 `PEE.Energy`. The PEE value for a period is the sum over the outlets of the counter increase, divided by 3 600 000. | `ocloud_telemetry_pdu_outlet_energy_joules_total` | 5 s |
-| 3 | `OCloud.ServerPower` | W | gauge, per outlet | TS 28.552 5.1.1.19.2 `PEE.AvgPower`, `PEE.MinPower`, `PEE.MaxPower`: the mean, minimum and maximum of the samples of a period | `ocloud_telemetry_pdu_outlet_power_watts` | 5 s |
-| 4 | `OCloud.ServerPduConnected` | 1 | gauge | None. It marks which servers have PDU data (decision 7 of TD10). | `ocloud_telemetry_pdu_server_connected` | 5 s |
+| 2 | `OCloud.ServerEnergy` | J | counter, per outlet | TS 28.552 5.1.1.19.3 `PEE.Energy`, standard unit kWh. The PEE value for a period is the sum over the outlets of the counter increase, divided by 3 600 000 (TS 28.554 6.7.3.4.2 note 1). | `ocloud_telemetry_pdu_outlet_energy_joules_total` | PDU poll interval |
+| 3 | `OCloud.ServerPower` | W | gauge, per outlet | TS 28.552 5.1.1.19.2 `PEE.AvgPower`, `PEE.MinPower`, `PEE.MaxPower`: the mean, minimum and maximum of the samples of a period | `ocloud_telemetry_pdu_outlet_power_watts` | PDU poll interval |
+| 4 | `OCloud.ServerPduConnected` | 1 | gauge | None. It marks which servers have PDU data (decision 7 of TD10). | `ocloud_telemetry_pdu_server_connected` | PDU poll interval |
 
-The `definition` column holds the fields a) to h) of TS 32.404 clause 3.3. These are the description, collection method, condition, result and unit, name, measured object class, switching technology and generation. The report carries the source unit (J and W). FOCOM computes the PEE values from the samples.
+The `definition` column holds the fields a) to h) of TS 32.404 clause 3.3. These are the description, collection method, condition, result and unit, name, measured object class, switching technology and generation. The report samples stay in the source unit (J and W). The dictionary entry of row 2 gives the standard unit of `PEE.Energy` (kWh) and the factor 3 600 000. FOCOM computes the PEE values from the samples.
 
 DRAM energy (`domain="dram"`), role CPU time and the RU outlets are not in the dictionary. RU power stays outside O2ims (decision 7 of TD10).
 
 ### 8.3 Relation to `pm-dictionary/`
 
-`pm-dictionary/ocloud-du-pm-dictionary.json` (version 0.2.0) uses the O-Cloud energy saving TR as reference and an own JSON form. The code round makes the fork dictionary the source. It then keeps or removes the old file: open question Q8.
+`pm-dictionary/ocloud-du-pm-dictionary.json` (version 0.2.0) uses the O-Cloud energy saving TR as reference and an own JSON form. The file stays until the fork dictionary is live (Q8). The code round then makes the fork dictionary the source and replaces the file with an export of it.
 
 ## 9. Sequence
 
@@ -408,7 +416,16 @@ sequenceDiagram
 
 ## 10. Deployment path
 
-Nobody ran the commands of this section. The fork repository, its path and the tag are proposals (open question Q12). The StarlingX commands come from the StarlingX `oran-o2` guide (stx-docs `oran-o2-application-b50a0c899e66.rst:287-300`) and the application command guide (`admin-application-commands-and-helm-overrides.rst:189,218-223`).
+Nobody ran the commands of this section. The StarlingX commands come from the StarlingX `oran-o2` guide (stx-docs `oran-o2-application-b50a0c899e66.rst:287-300`) and the application command guide (`admin-application-commands-and-helm-overrides.rst:189,218-223,366`).
+
+The deployment has four steps, in this order:
+
+1. The Telemetry change adds the Prometheus user `o2ims` (section 6.3). It is not in this section.
+2. Ravi makes the Secret `oran-o2-prometheus` (section 10.3).
+3. An `oran-o2` application update installs the chart change (section 10.3).
+4. An image override installs the fork image (sections 10.1, 10.2 and 10.4).
+
+The StarlingX version stays 24.09 (TD88).
 
 ### 10.1 Build
 
@@ -438,7 +455,34 @@ sudo docker push registry.local:9001/oranscinf/pti-o2imsdms:"$TAG"   # Expected:
 
 The use of `docker` on the controller and the push path are an assumption. The StarlingX guide for the local registry settles it. The chart already uses the pull secret `default-registry-key` (static overrides).
 
-### 10.3 Override and apply
+### 10.3 Chart change and Secret
+
+The chart puts `o2app.conf` in a ConfigMap (section 2.2), so the password goes in its own Secret (Q9). The chart change is one patch of `templates/deployment.yaml` of `012ba01`, kept in the fork repository:
+
+| Part | Change |
+|---|---|
+| `watcher` container | A new volume mount `prometheus-secret` at `/secrets/prometheus`, read-only |
+| Pod `volumes` | A new volume `prometheus-secret` from the Secret `oran-o2-prometheus`, with `optional: true` |
+| Other containers | No change. Only the PSM in `watcher` reads Prometheus. |
+
+With `optional: true`, the pod starts without the Secret, and the 2.0.4 image ignores the mount. The chart creates no Secret and has no value for the password, so the password is in no override.
+
+The patched chart goes into a new `oran-o2` application tarball. Its method is an assumption: unpack the installed 24.09 tarball, replace the chart archive, raise the version in `metadata.yaml`, and pack it again. A listing of the installed tarball (`tar -tzf`) on the controller settles it (Q14).
+
+**Active controller**
+
+```bash
+APP_TGZ=~/oran-o2-24.09-perf1.tgz; APP_VERSION=24.09-perf1   # Expected: no output
+read -s PROM_PW && printf '%s' "$PROM_PW" > ~/prom-o2ims-password && unset PROM_PW   # Expected: no output
+kubectl -n oran-o2 create secret generic oran-o2-prometheus --from-file=password=$HOME/prom-o2ims-password   # Expected: secret/oran-o2-prometheus created
+shred -u ~/prom-o2ims-password   # Expected: no output
+system application-update -n oran-o2 -v "$APP_VERSION" --reuse-user-overrides true "$APP_TGZ"   # Expected: a table with status updating
+system application-show oran-o2 | grep -E "app_version|status"   # Expected after some minutes: 24.09-perf1, applied
+```
+
+The application update alone changes no running code: the image is still 2.0.4. Check L1 of section 11 runs after it.
+
+### 10.4 Override and apply
 
 **Active controller**
 
@@ -451,9 +495,9 @@ system application-apply oran-o2   # Expected: a table with status applying
 system application-show oran-o2 | grep -E "status|progress"   # Expected after some minutes: applied, completed
 ```
 
-`--reuse-values` keeps the user overrides of today (certificates, OAuth2, `applicationconfig`). The `[PROMETHEUS]` section of Q9 goes into the `applicationconfig` value in the same way, after the Telemetry change adds the user `o2ims`.
+`--reuse-values` keeps the user overrides of today (certificates, OAuth2, `applicationconfig`). The `[PROMETHEUS]` section of section 6.3 goes into the `applicationconfig` value in the same way. It holds no password.
 
-### 10.4 Rollback
+### 10.5 Rollback
 
 **Active controller**
 
@@ -463,11 +507,11 @@ system helm-override-update oran-o2 oran-o2 oran-o2 --reuse-values --values ~/or
 system application-apply oran-o2   # Expected: a table with status applying
 ```
 
-2.0.4 ignores the new tables, because `create_all` only adds missing tables. The jobs and subscriptions stay in Postgres for a later redo.
+2.0.4 ignores the new tables, because `create_all` only adds missing tables. The jobs and subscriptions stay in Postgres for a later redo. The chart change can stay, because 2.0.4 does not read the mount. A full rollback of the chart is a `system application-update` with the original 24.09 tarball.
 
-### 10.5 Checks after the apply
+### 10.6 Checks after the apply
 
-The checks are L1 to L4 of section 11. L1 comes first: the FOCOM inventory and alarm paths must work as before.
+The checks are L1 to L5 of section 11. L1 comes first: the FOCOM inventory and alarm paths must work as before.
 
 ## 11. Test plan for the code round
 
@@ -481,32 +525,61 @@ The checks are L1 to L4 of section 11. L1 comes first: the FOCOM inventory and a
 | U6 | unit | PSM delivery: callback down, back-off, recovery with at most 6 reports in a tick, backlog limit |
 | U7 | unit | Report marks: `no_samples`, `store_unreachable`, `counter_reset`, `job_resumed`, `server_disconnected` |
 | U8 | local | Prometheus v3.13.7 with a stamped test target: a sample at the window end is in exactly one report |
+| U9 | unit | `[PROMETHEUS]` settings: a missing password file gives `store_unreachable` and FAILED; a change of `pdu_interval` changes the preinstalled job and rows 2 to 4 |
 | C1 | contract | Each response body validates against JSON schemas written from v13 3.7.6 and 3.2.6.2.12 to 3.2.6.2.15 |
 | C2 | contract | Each route of table 3.7.3-1 answers; each other method returns 405 |
 | C3 | contract | The report JSON validates against its own schema, version 1.0 |
 | C4 | regression | The 2.0.4 unit tests pass without change. The inventory and alarm routes give the same answers as before. |
+| C5 | chart | `helm template` of the patched chart: the `watcher` container has the Secret mount, and every other object equals the render of `012ba01` |
 | L1 | live | After the override: FOCOM inventory and alarm paths work, as in the done criteria of R3 ([plan.md](plan.md), section 3) |
 | L2 | live | A subscription with a test callback gets one report every 10 s. The samples equal a direct Prometheus query of the same window. |
 | L3 | live | The energy of a run window from the report samples equals the Prometheus `increase()` and the `/window` value, to a ratio of 1.000 |
 | L4 | live | Callback stopped for 2 minutes: after the restart, all missed windows arrive in order, with no gap and no duplicate sequence |
+| L5 | live | After the application update of section 10.3, with image 2.0.4: the pod is ready and L1 passes |
 
-## 12. Open questions
+## 12. Answers to the open questions
 
-| ID | Question | Options | Recommendation |
+### 12.1 Answers
+
+Ravi answered on 2026-12-18. Two checks came first, read only:
+
+- Q1: v13 3.1.2 puts the major version of the API in the path, and v13 3.7.2 sets it to 2 for 2.3.0 (V, section 4.1).
+- Q9: the chart puts `applicationconfig` in a ConfigMap (V, chart `012ba01`, `templates/application_config.yaml:17,27`). So the ConfigMap branch of the Q9 answer applies.
+
+| ID | Question | Answer | Sections changed |
 |---|---|---|---|
-| Q1 | API name in the path | (a) `/o2ims-infrastructurePerformance/v1`, as `pti-o2`; (b) `/O2ims_infrastructurePerformance/v1`, as v13 3.7.3 | (a). It matches the inventory path that FOCOM uses and the later `pti-o2` code. The conformance table records it as a deviation. |
-| Q2 | Number of preinstalled jobs | (a) two, CPU energy at 1 s and server power at 5 s; (b) one job at 1 s | (a). A job has one `collectionInterval`, and the PDU is polled every 5 s. A job at 1 s would claim a rate that the PDU data does not have. |
-| Q3 | `subscriptionMode` ON_CHANGE | (a) accept it and act as SAMPLE at 10 s; (b) return 400 | (a). A counter changes at each sample, so ON_CHANGE and SAMPLE give the same data. The response shows the mode that is used. |
-| Q4 | Backlog limit when FOCOM is down | (a) 24 h, set in the `extensions` of the configuration; (b) no limit, up to the retention | (a). It bounds the recovery load. Prometheus keeps the data for 365 days, so a longer limit is a setting, not a code change. |
-| Q5 | Check of the callback at subscription create | (a) only the URL form; (b) a test POST before the 201 | (a). FOCOM can create the subscription before its route is ready. The first report shows a fault, and the job status shows it too. |
-| Q6 | `retentionPeriod` writes | (a) only 365 is accepted, other values return 400; (b) store any value of 365 or more | (a). The API then never claims a retention that Prometheus does not have. A change of the retention stays a Telemetry change (TD12). |
-| Q7 | Alarm for a FAILED or DEGRADED job (v13 2.1.7.2.6) | (a) status only, in R3; (b) an alarm through the 2.0.4 alarm service | (a). The alarm path of 2.0.4 reads StarlingX FM alarms. An own alarm source is a larger change. |
-| Q8 | The file `pm-dictionary/ocloud-du-pm-dictionary.json` | (a) keep it until the fork dictionary is live, then replace it with an export of the fork dictionary; (b) remove it now | (a). Its test (TB14) stays useful until R3 works. |
-| Q9 | Delivery of the Prometheus password to the PSM | (a) `[PROMETHEUS]` in `o2app.conf` through the `applicationconfig` override; (b) a chart change that mounts a Secret | (a). It needs no chart change, and the OAuth2 client secret already takes this path. The value is then in the StarlingX override store. |
-| Q10 | Resource of the CPU package energy | (a) the `pserver` resource, with the socket as a label; (b) the `pserver_cpu` resources | (a). RAPL counts per socket. A `pserver_cpu` resource is one logical CPU (keys `cpu`, `core`, `thread`, V, `o2ims/adapter/clients/ocloud_client.py:703-714`), not a socket. |
-| Q11 | Authentication of the callback | (a) as the notifications of 2.0.4: SMO CA and the `[PUBSUB]` OAuth2 settings; (b) mTLS with a client certificate of the IMS | (a). FOCOM already receives the 2.0.4 notifications in this way (assumed: the FOCOM callback route of R4 settles it). |
-| Q12 | Place of the fork | (a) a new repository `~/pti-o2-performance` from tag `2.0.4`, remote chosen by Ravi; (b) a branch in the research clone | (a). The research clones are scratch copies. |
-| Q13 | Process of the PSM | (a) a second service in the `watcher` process; (b) an own container | (a). An own container needs a chart change, and the StarlingX chart is `012ba01`, not ours. |
+| Q1 | API name in the path | `/o2ims-infrastructurePerformance/v2`. `api_versions` reports 2.3.0. The hyphen form is deviation D1. | 4.1, 4.2 |
+| Q2 | Number of preinstalled jobs | Two: CPU energy at 1 s, server power at the PDU poll interval (5 s now, 1 s after the PDU moves to 1 s polling, planned 2026-12-23) | 4.4, 5.3, 8.2 |
+| Q3 | `subscriptionMode` ON_CHANGE | Accepted and served as SAMPLE at 10 s: deviation D2 | 4.4 |
+| Q4 | Backlog limit when FOCOM is down | 24 h, configurable. The PSM keeps only the last sent time of each subscription and builds missed reports again from Prometheus. | 6.4 |
+| Q5 | Check of the callback at subscription create | Only the URL form, no test POST | 4.4 |
+| Q6 | `retentionPeriod` writes | Only 365 is accepted. Another value returns 400 with the reason: the retention is set in the Prometheus chart. | 5.1 |
+| Q7 | Alarm for a FAILED or DEGRADED job | Job status only, no alarm: deviation D3 | 6.4 |
+| Q8 | The file `pm-dictionary/ocloud-du-pm-dictionary.json` | Kept until the fork dictionary is live | 8.3 |
+| Q9 | Delivery of the Prometheus password to the PSM | A Kubernetes Secret mounted as a file. `o2app.conf` holds only the file path. This needs a chart change. | 2.2, 2.3, 6.3, 10.3 |
+| Q10 | Resource of the CPU package energy | The `pserver` resource, with the socket as a label | 8.2 |
+| Q11 | Authentication of the callback | As the 2.0.4 notifications: SMO CA and the `[PUBSUB]` OAuth2 settings (assumed to work for FOCOM: the FOCOM callback route of R4 settles it) | 2.3 |
+| Q12 | Place of the fork | A new repository `~/pti-o2-performance` from tag `2.0.4` (`6748085`). It keeps the upstream `LICENSE`. Tag `2.0.4` has no NOTICE file. | 2.3 |
+| Q13 | Process of the PSM | A second service in the `watcher` process. Q9 needs a chart change, so the chart changes in one place: a Secret volume and its mount in the `watcher` container. No new container. | 2.3, 10.3 |
+| Units | Unit of the report samples | Joules (and watts) as stored. The dictionary gives the standard unit of `PEE.Energy` (kWh, TS 28.552 5.1.1.19.3) and the factor 3 600 000 (TS 28.554 6.7.3.4.2 note 1). | 8.2 |
+
+One item stays open:
+
+| ID | Question | Recommendation |
+|---|---|---|
+| Q14 | Method to build the `oran-o2` application tarball with the patched chart | Repack the installed 24.09 tarball with the new chart and a new version (section 10.3). A listing of the tarball on the controller confirms the layout before the code round. |
+
+### 12.2 Deviations from v13 and GA&P
+
+| ID | Clause | Deviation | Reason |
+|---|---|---|---|
+| D1 | v13 3.7.3 (`O2ims_infrastructurePerformance`) | The path uses `o2ims-infrastructurePerformance` | Consistency with the deployed `pti-o2` inventory and monitoring paths that FOCOM uses (Q1) |
+| D2 | v13 3.7.6.2.8 (`subscriptionMode`) | ON_CHANGE is served as SAMPLE at the report interval | A counter changes at each sample, so ON_CHANGE gives the same data as SAMPLE (Q3) |
+| D3 | v13 2.1.7.2.6, third exception case | A failed or degraded job raises no alarm. Only the job status shows it. | The 2.0.4 alarm path reads StarlingX FM alarms. An own alarm source is a larger change (Q7). |
+| D4 | v13 3.7.6.2.5 (`reportDeliveryMechanism`) | FILE and STREAM return 400 | NOTIFICATION covers the FOCOM need (decision 2 of TD10) |
+| D5 | v13 3.7.6.2.4 note 1 (`retentionPeriod`) | Only 365 days is accepted. The note allows a minimum, not a fixed value. | The API never claims a retention that Prometheus does not have (Q6) |
+
+The Q7 answer named GA&P for the alarm expectation. That text is in v13 2.1.7.2.6. GA&P 3.9 has no such statement (V, the text of GA&P 3.9 read on 2026-12-18).
 
 ## 13. References
 
