@@ -1,7 +1,7 @@
 # O2ims performance extension of pti-o2: design
 
 **Purpose:** the design of the O2ims performance API in our `pti-o2` fork (round R3): base, API, data, report service, dictionary, deployment and tests.
-**Status:** approved by Ravi on 2026-12-18, with his answers to the open questions in section 12. No code exists. The decisions are TD10 and TD88 in [design.md](design.md).
+**Status:** approved by Ravi on 2026-12-18, with his answers to the open questions in section 12. Code round done on 2026-12-18 (section 11.1), not deployed: branch `performance-api` of `~/pti-o2-performance`, commits `473f272`, `95d661a` and `849662d`. The decisions are TD10 and TD88 in [design.md](design.md).
 
 The O2ims specification (O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v13.00) is "v13" in this document. O-RAN.WG6.TS.O2-GA&P-R005-v12.00 is "GA&P". Both are licensed: this document cites clause numbers and copies no text.
 
@@ -53,14 +53,14 @@ Read on 2026-12-18 in public clones outside the repositories of Ravi: `~/researc
 
 ### 2.3 Places of the new code
 
-| Part | Place, as in the later `pti-o2` performance code |
+| Part | Place in the fork (commit `473f272`) |
 |---|---|
 | Repository | A new repository `~/pti-o2-performance` from tag `2.0.4` (`6748085`). It keeps the upstream `LICENSE` and the licence header of each file. Tag `2.0.4` has no NOTICE file (V, `git ls-tree 6748085`). |
 | Base path | `get_o2ims_performance_api_base()` in `o2common/config/config.py`, value `/o2ims-infrastructurePerformance` |
-| Namespace and routes | `api_ims_performance` in `o2ims/views/api_ns.py`; `o2ims/views/performance_route.py`, `performance_dto.py`, `performance_view.py`; registered in `o2ims/views/__init__.py` |
-| Dictionary routes | New routes in the inventory namespace. `performanceDictionaryId` of a resource type comes from a join with `perf_dictionary`, because `create_all` cannot add a column to `resourceType`. |
-| Tables | `o2ims/adapter/orm.py`, domain classes in `o2ims/domain/`, repositories in `o2ims/adapter/`, attributes in the unit of work (`o2app/adapter/unit_of_work.py`) |
-| PSM | A second cotyledon service in `resource_watcher.py`, beside `WatcherService`. It does not use the 10 s watcher tree, so a failed inventory probe does not stop the reports. The `watcher` container needs one new mount for the Prometheus password (section 10.3). |
+| Namespace and routes | `api_ims_performance` and the routes in `o2ims/performance/views.py`, rules in `service.py`; registered in `o2ims/views/__init__.py` |
+| Dictionary routes | New routes in the inventory namespace (`o2ims/performance/views.py`), entries in `dictionary.py`. The 2.0.4 resource type route stays unchanged (section 12.3). |
+| Tables | SQLAlchemy Core tables in their own metadata (`o2ims/performance/schema.py`), access in `store.py`. The 2.0.4 mappers and unit of work stay unchanged. |
+| PSM | A second cotyledon service in `resource_watcher.py`, beside `WatcherService`. It does not use the 10 s watcher tree, so a failed inventory probe does not stop the reports. The `watcher` container needs one new mount for the Prometheus password (section 12.3). Code: `o2ims/performance/psm.py`, `watcher_service.py`. |
 | Delivery | Our own HTTP call with a timeout, because `SMOClient` has none. It uses the same SMO CA and `[PUBSUB]` OAuth2 settings. |
 
 The fork keeps three facts of 2.0.4 as they are. The process turns off the TLS check of outgoing HTTPS calls (`o2ims/views/authprov.py:33`). The server key is in a ConfigMap (chart `templates/serverkey.yaml`). The service account has `cluster-admin`.
@@ -237,7 +237,7 @@ The PSM reads raw samples with an instant query of a range selector, `GET /api/v
 | URL | `http://ocloud-prometheus.ocloud-telemetry.svc:9090`, the ClusterIP Service of TD90 |
 | User | `o2ims`, a second user in the Prometheus `web.yml` (TD90). This is a later Telemetry change: the Secret `ocloud-prometheus-web` gets a second bcrypt line, made by Ravi. |
 | Settings | The section `[PROMETHEUS]` of `o2app.conf`: `url`, `user`, `password_file`, `pdu_interval`. `o2app.conf` holds no password, because the chart puts it in a ConfigMap (section 2.2). |
-| Password in the PSM | A Kubernetes Secret `oran-o2-prometheus` in the namespace `oran-o2`, key `password`. The `watcher` container mounts it read-only at `/secrets/prometheus/password`, the value of `password_file` (Q9, chart change in section 10.3). |
+| Password in the PSM | A Kubernetes Secret `oran-o2-prometheus` in the namespace `oran-o2`, key `password`. The `watcher` container mounts it read-only at `/secrets/prometheus/password`, the value of `password_file` (Q9, chart change in section 12.3). |
 | Timeout | 5 s for each query |
 | Retries | 2, after 1 s and 2 s, inside the same tick |
 
@@ -416,102 +416,144 @@ sequenceDiagram
 
 ## 10. Deployment path
 
-Nobody ran the commands of this section. The StarlingX commands come from the StarlingX `oran-o2` guide (stx-docs `oran-o2-application-b50a0c899e66.rst:287-300`) and the application command guide (`admin-application-commands-and-helm-overrides.rst:189,218-223,366`).
+Nobody ran the commands of this section. They are the commands for Ravi from the code round of 2026-12-18. The StarlingX commands come from the application command guide (stx-docs `admin-application-commands-and-helm-overrides.rst:366`) and the sysinv source of `r/stx.10.0` (`08730f8`).
 
-The deployment has four steps, in this order:
+The deployment has five steps, in this order:
 
-1. The Telemetry change adds the Prometheus user `o2ims` (section 6.3). It is not in this section.
-2. Ravi makes the Secret `oran-o2-prometheus` (section 10.3).
-3. An `oran-o2` application update installs the chart change (section 10.3).
-4. An image override installs the fork image (sections 10.1, 10.2 and 10.4).
+| Step | Host | Change |
+|---|---|---|
+| 10.2 | KVM | Push the fork image to the lab registry, and check that it is pullable without a login |
+| 10.3 | KVM | Add the Prometheus user `o2ims` to the Secret `ocloud-prometheus-web` (TD90) |
+| 10.4 | KVM | Make the Secret `oran-o2-prometheus` from the `o2ims` password file |
+| 10.5 | KVM, active controller | `system application-update` to `24.09-25.perf1` |
+| 10.6 | SMO, KVM | Checks L1 to L5 of section 11 |
 
-The StarlingX version stays 24.09 (TD88).
+The StarlingX version stays 24.09 (TD88). The package carries the image in its static overrides, so Ravi runs no `helm-override-update`. A user override of `o2ims.images.tags.o2service` wins over the static overrides, so step 10.5 checks for one first.
 
-### 10.1 Build
+### 10.1 Variables
+
+**KVM, active controller and SMO**
+
+```bash
+GALILEO=192.168.8.35; CONTROLLER=10.10.10.2; IMAGE=bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272; APP_TAR=oran-o2-24.09-25.perf1.tgz; APP_VERSION=24.09-25.perf1; PERF_PW=$HOME/.ocloud-prometheus-o2ims-password   # Expected: no output
+```
+
+On the SMO, also set the variables of the `o2-focom-nfo` lab appendix (`FOCOM_URL`, `OCLOUD_ID`, `O2_CA_FILE`, `FOCOM_TOKEN_FILE`, `OCLOUD_IMS`).
+
+### 10.2 Image
+
+StarlingX pulls an image of an unknown registry without credentials (sysinv `conductor/kube_app.py:3643-3648`). The image must therefore be pullable without a login.
 
 **KVM**
 
 ```bash
-FORK=~/pti-o2-performance; TAG=2.0.4-perf1; GALILEO=192.168.8.35; CONTROLLER=10.10.10.2   # Expected: no output
-git -C "$FORK" status --short   # Expected: no output
-cd "$FORK" && docker build -t pti-o2imsdms:"$TAG" .   # Expected: Successfully tagged pti-o2imsdms:2.0.4-perf1
-docker save pti-o2imsdms:"$TAG" | gzip > ~/pti-o2imsdms-"$TAG".tgz   # Expected: no output
-scp -J root@"$GALILEO" ~/pti-o2imsdms-"$TAG".tgz sysadmin@"$CONTROLLER":   # Expected: pti-o2imsdms-2.0.4-perf1.tgz  100% ...
+docker login bmw.ece.ntust.edu.tw   # asks for the user and the password. Expected: Login Succeeded
+docker push "$IMAGE"   # Expected last line: 473f272: digest: sha256:... size: ...
+docker logout bmw.ece.ntust.edu.tw   # Expected: Removing login credentials for bmw.ece.ntust.edu.tw
+DOCKER_CONFIG=$(mktemp -d) docker manifest inspect "$IMAGE" > /dev/null && echo pullable   # no login. Expected: pullable
 ```
 
-The build needs opendev.org for the StarlingX clients (`requirements-stx.txt`).
+### 10.3 Prometheus user o2ims
 
-### 10.2 Registry
+The web config holds bcrypt hashes only. The script reads both password files and prints neither. Prometheus reads the web config file at each request (assumed; the 200 check settles it).
+
+**KVM**
+
+```bash
+[ -e "$PERF_PW" ] || (umask 077; openssl rand -hex 24 | tr -d '\n' > "$PERF_PW")   # makes the file once. Expected: no output
+stat -c '%a %s' "$PERF_PW"   # Expected: 600 48
+(umask 077; kubectl -n ocloud-telemetry get secret ocloud-prometheus-web -o yaml > ~/o2-evidence/ocloud-prometheus-web-before-o2ims.yaml)   # backup, bcrypt hash only. Expected: no output
+python3 -W ignore -c 'import crypt, os; h = lambda f: crypt.crypt(open(os.path.expanduser(f)).read().strip(), crypt.mksalt(crypt.METHOD_BLOWFISH)); print("basic_auth_users:\n  ethos: " + h("~/.ocloud-prometheus-password") + "\n  o2ims: " + h("~/.ocloud-prometheus-o2ims-password"))' | kubectl -n ocloud-telemetry create secret generic ocloud-prometheus-web --from-file=web.yml=/dev/stdin --dry-run=client -o yaml | kubectl replace -f -   # Expected: secret/ocloud-prometheus-web replaced
+sleep 90; WORKER=$(kubectl -n ocloud-telemetry get pod -l app=ocloud-prometheus -o jsonpath='{.items[0].status.hostIP}'); echo "$WORKER"   # the kubelet updates the mounted file. Expected: the address of worker-0 or worker-1
+curl -s -m 10 -o /dev/null -w '%{http_code}\n' "http://$WORKER:30909/api/v1/query?query=up"   # Expected: 401
+curl -s -m 10 -K <(printf 'user = "o2ims:%s"\n' "$(cat "$PERF_PW")") -o /dev/null -w '%{http_code}\n' "http://$WORKER:30909/api/v1/query?query=up"   # Expected: 200
+curl -s -m 10 -K <(printf 'user = "ethos:%s"\n' "$(cat ~/.ocloud-prometheus-password)") -o /dev/null -w '%{http_code}\n' "http://$WORKER:30909/api/v1/query?query=up"   # ETHOS still works. Expected: 200
+```
+
+### 10.4 Secret oran-o2-prometheus
+
+**KVM**
+
+```bash
+kubectl -n oran-o2 create secret generic oran-o2-prometheus --from-file=password="$PERF_PW"   # Expected: secret/oran-o2-prometheus created
+kubectl -n oran-o2 get secret oran-o2-prometheus -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'   # key names only. Expected: password
+```
+
+### 10.5 Application update and rollback
+
+**KVM**
+
+```bash
+md5sum ~/"$APP_TAR"   # Expected: 87d15ebce926e8d846cc6aac68a9bef2
+scp -J root@"$GALILEO" ~/"$APP_TAR" sysadmin@"$CONTROLLER":   # Expected: oran-o2-24.09-25.perf1.tgz 100%
+```
 
 **Active controller**
 
 ```bash
-TAG=2.0.4-perf1   # Expected: no output
-sudo docker load -i ~/pti-o2imsdms-"$TAG".tgz   # Expected: Loaded image: pti-o2imsdms:2.0.4-perf1
-sudo docker tag pti-o2imsdms:"$TAG" registry.local:9001/oranscinf/pti-o2imsdms:"$TAG"   # Expected: no output
-sudo docker login registry.local:9001   # asks for the user and the password. Expected: Login Succeeded
-sudo docker push registry.local:9001/oranscinf/pti-o2imsdms:"$TAG"   # Expected: a digest line
+source /etc/platform/openrc; APP_TAR=oran-o2-24.09-25.perf1.tgz; APP_VERSION=24.09-25.perf1   # Expected: no output
+md5sum ~/"$APP_TAR"   # Expected: 87d15ebce926e8d846cc6aac68a9bef2
+system application-show oran-o2 | grep -E " app_version | status "   # Expected: 24.09-25, applied
+system helm-override-show oran-o2 oran-o2 oran-o2 | grep -c "o2service"   # do not print the whole output: it holds keys. Expected: 0
+system application-update -n oran-o2 -v "$APP_VERSION" --reuse-user-overrides true ~/"$APP_TAR"   # Expected: a table with status updating
+for i in $(seq 1 90); do s=$(system application-list | awk -F'|' '/ oran-o2 /{print $3 "|" $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 10; done   # Expected last line: 24.09-25.perf1 | applied | completed
 ```
 
-The use of `docker` on the controller and the push path are an assumption. The StarlingX guide for the local registry settles it. The chart already uses the pull secret `default-registry-key` (static overrides).
+If the `grep -c` gives more than 0, stop: a user override sets the image, and the static override has no effect. If the update fails, sysinv goes back to 24.09-25 by itself (`_perform_app_recover`, `conductor/kube_app.py:1938`).
 
-### 10.3 Chart change and Secret
-
-The chart puts `o2app.conf` in a ConfigMap (section 2.2), so the password goes in its own Secret (Q9). The chart change is one patch of `templates/deployment.yaml` of `012ba01`, kept in the fork repository:
-
-| Part | Change |
-|---|---|
-| `watcher` container | A new volume mount `prometheus-secret` at `/secrets/prometheus`, read-only |
-| Pod `volumes` | A new volume `prometheus-secret` from the Secret `oran-o2-prometheus`, with `optional: true` |
-| Other containers | No change. Only the PSM in `watcher` reads Prometheus. |
-
-With `optional: true`, the pod starts without the Secret, and the 2.0.4 image ignores the mount. The chart creates no Secret and has no value for the password, so the password is in no override.
-
-The patched chart goes into a new `oran-o2` application tarball. Its method is an assumption: unpack the installed 24.09 tarball, replace the chart archive, raise the version in `metadata.yaml`, and pack it again. A listing of the installed tarball (`tar -tzf`) on the controller settles it (Q14).
-
-**Active controller**
+Rollback to the shipped version, on the active controller:
 
 ```bash
-APP_TGZ=~/oran-o2-24.09-perf1.tgz; APP_VERSION=24.09-perf1   # Expected: no output
-read -s PROM_PW && printf '%s' "$PROM_PW" > ~/prom-o2ims-password && unset PROM_PW   # Expected: no output
-kubectl -n oran-o2 create secret generic oran-o2-prometheus --from-file=password=$HOME/prom-o2ims-password   # Expected: secret/oran-o2-prometheus created
-shred -u ~/prom-o2ims-password   # Expected: no output
-system application-update -n oran-o2 -v "$APP_VERSION" --reuse-user-overrides true "$APP_TGZ"   # Expected: a table with status updating
-system application-show oran-o2 | grep -E "app_version|status"   # Expected after some minutes: 24.09-perf1, applied
+ls /usr/local/share/applications/helm/ | grep oran-o2   # the shipped bundle (sysinv constants.py:1908). Expected: oran-o2-24.09-25.tgz
+system application-update -n oran-o2 -v 24.09-25 --reuse-user-overrides true /usr/local/share/applications/helm/oran-o2-24.09-25.tgz   # Expected: a table with status updating
 ```
 
-The application update alone changes no running code: the image is still 2.0.4. Check L1 of section 11 runs after it.
+Then run the same loop with the expected last line `24.09-25 | applied | completed`. The new tables and the Secret stay. 2.0.4 reads neither.
 
-### 10.4 Override and apply
+### 10.6 Checks after the update
 
-**Active controller**
+**KVM**
 
 ```bash
-TAG=2.0.4-perf1   # Expected: no output
-system helm-override-show oran-o2 oran-o2 oran-o2 | grep -c o2service   # Expected: 1 or more; do not print the whole output, it holds keys
-printf 'o2ims:\n  images:\n    tags:\n      o2service: registry.local:9001/oranscinf/pti-o2imsdms:%s\n' "$TAG" > ~/oran-o2-image.yaml   # Expected: no output
-system helm-override-update oran-o2 oran-o2 oran-o2 --reuse-values --values ~/oran-o2-image.yaml   # Expected: the override table
-system application-apply oran-o2   # Expected: a table with status applying
-system application-show oran-o2 | grep -E "status|progress"   # Expected after some minutes: applied, completed
+kubectl -n oran-o2 get deploy o2api -o jsonpath='{range .spec.template.spec.containers[*]}{.name}={.image}{"\n"}{end}'   # Expected: o2pubsub, watcher and o2api with registry.local:9001/bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272; postgres and redis unchanged
+kubectl -n oran-o2 exec deploy/o2api -c watcher -- ls /secrets/prometheus   # Expected: password
+kubectl -n oran-o2 exec deploy/o2api -c postgres -- psql -U o2ims -d o2ims -tAc "select consumer_job_id, state, status from perf_job order by 1"   # Expected after 2 minutes: preinstalled-cpu-energy|ACTIVE|RUNNING and preinstalled-server-power|ACTIVE|RUNNING
 ```
 
-`--reuse-values` keeps the user overrides of today (certificates, OAuth2, `applicationconfig`). The `[PROMETHEUS]` section of section 6.3 goes into the `applicationconfig` value in the same way. It holds no password.
+The `psql` user is an assumption: the local run used `o2ims`. `kubectl -n oran-o2 exec deploy/o2api -c postgres -- env | grep -c POSTGRES_USER` settles it without a print of the value.
 
-### 10.5 Rollback
-
-**Active controller**
+L1, on the SMO. Run it once before step 10.5 with `before`, and once after it with `after`:
 
 ```bash
-printf 'o2ims:\n  images:\n    tags:\n      o2service: docker.io/oranscinf/pti-o2imsdms:2.0.4\n' > ~/oran-o2-image.yaml   # Expected: no output
-system helm-override-update oran-o2 oran-o2 oran-o2 --reuse-values --values ~/oran-o2-image.yaml   # Expected: the override table
-system application-apply oran-o2   # Expected: a table with status applying
+P=before; for r in health resource-pools resource-types alarms alarm-records; do printf '%s ' "$r"; curl -s -o ~/o2-evidence/l1-$P-$r.json -w '%{http_code}\n' --cacert "$O2_CA_FILE" -H "Authorization: Bearer $(cat "$FOCOM_TOKEN_FILE")" "$FOCOM_URL/api/v1/ims/$OCLOUD_ID/$r"; done   # Expected: 5 lines, each 200
+for r in resource-pools resource-types; do cmp ~/o2-evidence/l1-before-$r.json ~/o2-evidence/l1-after-$r.json && echo "$r same"; done   # after the update. Expected: resource-pools same, resource-types same
 ```
 
-2.0.4 ignores the new tables, because `create_all` only adds missing tables. The jobs and subscriptions stay in Postgres for a later redo. The chart change can stay, because 2.0.4 does not read the mount. A full rollback of the chart is a `system application-update` with the original 24.09 tarball.
+The performance routes need the FOCOM client certificate and an O2ims token. Only FOCOM holds them (decision D3 of the `o2-focom-nfo` design, not D3 here). The token comes from the `focom` client of Keycloak through a port-forward on the SMO (assumed: `kubectl -n smo-auth get svc keycloak` settles it). The test receiver runs in the `o2api` container, so the `watcher` container reaches it at `127.0.0.1` in the same pod.
 
-### 10.6 Checks after the apply
+**SMO**
 
-The checks are L1 to L5 of section 11. L1 comes first: the FOCOM inventory and alarm paths must work as before.
+```bash
+kubectl -n smo-auth port-forward svc/keycloak 18080:8080 > /dev/null & PF=$!; sleep 2   # Expected: no output
+TOKEN=$(curl -s -d grant_type=client_credentials -d client_id=focom --data-urlencode "client_secret=$(tr -d '\r\n' < ~/smo-pki/focom-client-secret.txt)" http://127.0.0.1:18080/realms/o2/protocol/openid-connect/token | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'); kill $PF   # Expected: no output
+O2="curl -s --cacert $O2_CA_FILE --cert $HOME/smo-pki/focom.crt --key $HOME/smo-pki/focom.key -H @/dev/fd/3"   # Expected: no output
+$O2 "$OCLOUD_IMS/o2ims-infrastructurePerformance/v2/api_versions" 3<<< "Authorization: Bearer $TOKEN"   # Expected: {"uriPrefix": ".../o2ims-infrastructurePerformance/v2", "apiVersions": [{"version": "2.3.0"}]}
+$O2 "$OCLOUD_IMS/o2ims-infrastructurePerformance/v2/measurementJobs" 3<<< "Authorization: Bearer $TOKEN" | python3 -c 'import json,sys; [print(j["consumerPerformanceJobId"], j["state"], j["status"]) for j in json.load(sys.stdin)]'   # Expected: preinstalled-cpu-energy ACTIVE RUNNING, preinstalled-server-power ACTIVE RUNNING
+```
+
+**KVM**
+
+```bash
+kubectl -n oran-o2 exec deploy/o2api -c o2api -- timeout 60 /.venv/bin/python -c 'import http.server as h; exec("class R(h.BaseHTTPRequestHandler):\n def do_POST(s):\n  b = s.rfile.read(int(s.headers[\"Content-Length\"])); print(b[:300].decode(), flush=True); s.send_response(204); s.end_headers()"); h.HTTPServer(("127.0.0.1", 18080), R).serve_forever()'   # start first; runs 60 s. Expected: one JSON line about every 10 s, with "sequence" and "window"
+```
+
+**SMO**, within the 60 s:
+
+```bash
+SUB=$($O2 -X POST -H 'Content-Type: application/json' -d '{"consumerPerformanceSubscriptionId": "l2-check", "subscriptionCriteria": {"measurementCriteria": ["OCloud.ServerEnergy"]}, "reportDeliveryMechanism": "NOTIFICATION", "callback": "http://127.0.0.1:18080/reports", "measurementReportingFrequency": {"subscriptionMode": "SAMPLE", "reportInterval": 10}}' "$OCLOUD_IMS/o2ims-infrastructurePerformance/v2/performanceSubscriptions" 3<<< "Authorization: Bearer $TOKEN" | python3 -c 'import json,sys; print(json.load(sys.stdin)["performanceSubscriptionId"])'); echo "$SUB"   # Expected: a UUID
+$O2 -X DELETE -o /dev/null -w '%{http_code}\n' "$OCLOUD_IMS/o2ims-infrastructurePerformance/v2/performanceSubscriptions/$SUB" 3<<< "Authorization: Bearer $TOKEN"   # after the receiver ends. Expected: 204
+unset TOKEN   # Expected: no output
+```
 
 ## 11. Test plan for the code round
 
@@ -535,7 +577,23 @@ The checks are L1 to L5 of section 11. L1 comes first: the FOCOM inventory and a
 | L2 | live | A subscription with a test callback gets one report every 10 s. The samples equal a direct Prometheus query of the same window. |
 | L3 | live | The energy of a run window from the report samples equals the Prometheus `increase()` and the `/window` value, to a ratio of 1.000 |
 | L4 | live | Callback stopped for 2 minutes: after the restart, all missed windows arrive in order, with no gap and no duplicate sequence |
-| L5 | live | After the application update of section 10.3, with image 2.0.4: the pod is ready and L1 passes |
+| L5 | live | After the application update of section 10.5: the pod is ready and L1 passes |
+
+### 11.1 Results of the code round (2026-12-18)
+
+The KVM runs gave all results (verified). The logs are in `~/o2-evidence/pti-o2-performance/`.
+
+| Item | Result |
+|---|---|
+| U1 to U7, U9 | 44 tests in `tests/unit/test_performance_api.py` (20), `test_performance_psm.py` (19) and `test_performance_contract.py` (5): pass |
+| C1 to C3 | In the 44 tests: v13 schemas for jobs, subscriptions, configuration, `api_versions`, dictionaries and problem details; report schema 1.0; 405 for each other method |
+| C4 | The 38 upstream unit tests pass without change. Full suite: 82 pass (`full-suite-*.txt`). |
+| C5 | helm v3.14.4 (the StarlingX version, sha256 checked): `helm lint` and `helm template` pass with the chart default values. Only three paths differ from the shipped render: the ConfigMap `config.json`, the `watcher` mounts and the pod volumes. |
+| Local run (U8, L2 and L4 with fakes) | `tests/local/run_all.sh`: Postgres 9.6, Redis 7.0.5, Prometheus v3.13.7 with basic auth, a stamped fake exporter, a fake receiver. 21 checks pass (`local-run-20261218T121529Z/`). Without the password file: the API answers, both jobs FAILED. With it: both jobs RUNNING, reports valid, samples equal to a direct Prometheus query (7 series), 16 reports in sequence after a 40 s receiver stop, each PDU sample in one report only (32 samples). |
+| Image | `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272`, built from the 2.0.4 Dockerfile, not pushed. The source files in the image match the commit by md5. |
+| Package | `~/oran-o2-24.09-25.perf1.tgz` on the KVM, md5 `87d15ebce926e8d846cc6aac68a9bef2`, 11 files. Built by `stx-app/tools/build_stx_app.sh` behind 9 gates. Three bad inputs (tag `latest`, an added password, a change after the "+" only) each stop the build. |
+
+The local run found two faults that the unit tests missed: a wrong config import and the CA path call of the delivery client. The fork fixes both, and two new unit tests cover them.
 
 ## 12. Answers to the open questions
 
@@ -563,11 +621,7 @@ Ravi answered on 2026-12-18. Two checks came first, read only:
 | Q13 | Process of the PSM | A second service in the `watcher` process. Q9 needs a chart change, so the chart changes in one place: a Secret volume and its mount in the `watcher` container. No new container. | 2.3, 10.3 |
 | Units | Unit of the report samples | Joules (and watts) as stored. The dictionary gives the standard unit of `PEE.Energy` (kWh, TS 28.552 5.1.1.19.3) and the factor 3 600 000 (TS 28.554 6.7.3.4.2 note 1). | 8.2 |
 
-One item stays open:
-
-| ID | Question | Recommendation |
-|---|---|---|
-| Q14 | Method to build the `oran-o2` application tarball with the patched chart | Repack the installed 24.09 tarball with the new chart and a new version (section 10.3). A listing of the tarball on the controller confirms the layout before the code round. |
+The code round answers Q14 (V, 2026-12-18): the shipped package `oran-o2-24.09-25.tgz` (md5 `86f03eb0cc04c4d7d6ffefc4cddcbafb`, the copy on controller-1) is the base. The repack is in section 12.3.
 
 ### 12.2 Deviations from v13 and GA&P
 
@@ -578,13 +632,34 @@ One item stays open:
 | D3 | v13 2.1.7.2.6, third exception case | A failed or degraded job raises no alarm. Only the job status shows it. | The 2.0.4 alarm path reads StarlingX FM alarms. An own alarm source is a larger change (Q7). |
 | D4 | v13 3.7.6.2.5 (`reportDeliveryMechanism`) | FILE and STREAM return 400 | NOTIFICATION covers the FOCOM need (decision 2 of TD10) |
 | D5 | v13 3.7.6.2.4 note 1 (`retentionPeriod`) | Only 365 days is accepted. The note allows a minimum, not a fixed value. | The API never claims a retention that Prometheus does not have (Q6) |
+| D6 | StarlingX application metadata | `upgrades.auto_update: false` and `downgrades.auto_downgrade: "false"` in the fork package | StarlingX must not replace the fork on a platform update. See the limit in section 12.3. |
 
 The Q7 answer named GA&P for the alarm expectation. That text is in v13 2.1.7.2.6. GA&P 3.9 has no such statement (V, the text of GA&P 3.9 read on 2026-12-18).
+
+### 12.3 Decisions of the code round
+
+The code round made these decisions from the design (V, in the commits named).
+
+| Topic | Decision | Evidence |
+|---|---|---|
+| Chart version | `v2.0.4-perf.1+STX.stx`. Helm ignores the part after "+" when it matches versions, so the change is before it. A pre-release part cannot collide with a later upstream `v2.0.5`. | An index with both charts: `--version v2.0.4+STX.stx` and `--version v2.0.4-perf.1+STX.stx` each give their own chart; no `--version` gives the shipped one (helm v3.14.4) |
+| Application version | `24.09-25.perf1`. `application-update` refuses only the applied version (sysinv `api/controllers/v1/kube_app.py:507`). A new string cannot reuse the inactive record of a later StarlingX build (`:517-522`). `LooseVersion` puts it after 24.09-25 and before 24.09-26, with no compare of a number to a text. | sysinv `r/stx.10.0` `08730f8` |
+| Downgrade | sysinv moves an installed version that no bundle offers back to the newest lower bundle, unless the installed metadata sets `downgrades.auto_downgrade` false (`conductor/manager.py:8028`, `:8101-8106`). The value is the text `"false"`, because `distutils` `strtobool` fails on a YAML boolean. | sysinv `common/app_metadata.py:442-447`, `common/utils.py:419-422` |
+| Limit of D6 | sysinv reads `auto_update` from the bundle table, not from the installed package (`conductor/manager.py:8089`). A later StarlingX bundle of `oran-o2` with a higher version replaces the fork. Check the bundles before each platform patch. | sysinv `objects/kube_app_bundle.py:24` |
+| Plugin wheel | Unchanged. It uses the names `oran-o2` (application, chart and namespace) and no version. | `k8sapp_oran_o2/common/constants.py`, `helm/oran_o2.py` of the wheel |
+| `[PROMETHEUS]` section | The chart adds it to `config.json` when the site `applicationconfig` has none. A site section is kept as it is. | Render with a site config that has the section |
+| Chart patch | Kept as `stx-app/tools/oran-o2-chart.patch` and applied at build time. The shipped chart holds a hard-coded database password, so no new file copies it. | `stx-app/tools/build_stx_app.sh` |
+| ETag | Computed from the representation (SHA-256), not stored | `o2ims/performance/service.py` |
+| Preinstalled jobs | `PATCH`, `DELETE`, suspend and resume give 403. `PATCH` of a DEPRECATED job gives 409. | `test_performance_api.py` |
+| Measured resources and collected measurements | v13 does not define these types. The fork gives `{resourceId, resourceTypeId, addedTime, removedTime}` and `{performanceMeasurementDefinitionId, addedTime, removedTime}`. | `o2ims/performance/service.py` |
+| `performanceDictionaryId` of a resource type | Not added to the 2.0.4 inventory route (0..1 in v13), so the existing routes stay unchanged | `o2ims/views/__init__.py` |
+| First report window | Starts at the first 10 s boundary after the subscription. No report covers time before it. | `first_cursor` in `o2ims/performance/service.py` |
+| Server presence | A server with no Prometheus series for 5 minutes leaves the measured resources. If Prometheus does not answer, the inventory scope stays. | Local run 2: no series gave FAILED and no resources |
 
 ## 13. References
 
 - O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v13.00: 2.1.7 (performance service operations), 3.1.2, 3.1.5, 3.1.7, 3.1.8, 3.2.4.15, 3.2.4.16, 3.2.6.2.2, 3.2.6.2.12 to 3.2.6.2.15, 3.7.
 - O-RAN.WG6.TS.O2-GA&P-R005-v12.00: 3.9 (3.9.5 PM job, 3.9.6 source of truth, 3.9.8 dictionary, 3.9.9 example, 3.9.11 retention), 3.11 (energy management).
 - 3GPP TS 28.552 V20.4.0 (2026-09), 5.1.1.19. TS 28.310 V20.1.0 (2026-09), 4.1, 6.3. TS 28.554 V20.3.0 (2026-09), 6.7.3. TS 32.404, 3.3 (template). Copies: `~/research/3gpp/`.
-- `pti-o2`: tag `2.0.4` (`6748085`), chart `012ba01`; later performance code at master `afc3042` (`o2ims/views/performance_*.py`), for comparison only. StarlingX app-oran-o2 branch `r/stx.10.0`.
+- `pti-o2`: tag `2.0.4` (`6748085`), chart `012ba01`; the fork `~/pti-o2-performance`, branch `performance-api`, commits `473f272`, `95d661a`, `849662d`; later performance code at master `afc3042` (`o2ims/views/performance_*.py`), for comparison only. StarlingX app-oran-o2 branch `r/stx.10.0`. StarlingX `config` (sysinv) branch `r/stx.10.0` at `08730f8`, in `~/research/stx-config`.
 - This repository: decisions TD10, TD12, TD88, TD89, TD90 in [design.md](design.md); [standards.md](standards.md), section 2; [prometheus-app.md](../3-operations/prometheus-app.md), sections 9 to 11; [metrics-catalog.md](../2-interfaces/metrics-catalog.md), section 9; [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3.

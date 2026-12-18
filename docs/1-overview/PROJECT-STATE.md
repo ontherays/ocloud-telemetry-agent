@@ -1,7 +1,7 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-18, after the rounds R0, R1a, R1b, R6a and R2 (merged and deployed; one R2 item open: the old unit on joule). R3 is a `pti-o2` fork (TD88); its design and TD10 are approved by Ravi (2026-12-18). Agent `2f030d1` (with `/metrics`) runs on joule and kepler in the StarlingX application since 2026-12-17 10:56 UTC, and the new shipper on galileo since 2026-12-15. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-18, after the rounds R0, R1a, R1b, R6a and R2 (merged and deployed; one R2 item open: the old unit on joule). R3 is a `pti-o2` fork (TD88); its design and TD10 are approved by Ravi (2026-12-18), and its code round is done but not deployed (2026-12-18). Agent `2f030d1` (with `/metrics`) runs on joule and kepler in the StarlingX application since 2026-12-17 10:56 UTC, and the new shipper on galileo since 2026-12-15. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
@@ -13,7 +13,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `8a5a19a` (V, 2026-12-18): the PDU poll timestamps and the Prometheus hub (R2b, TD12, TD90), the plan after R2 (TD88, TD89), the record of the Prometheus deployment, Prometheus on the workers (TD87), the Prometheus image tag and the image scan gate, the Prometheus application (TD86), the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD87 | V |
+| `main`, `origin/main` | `6f57359` (V, 2026-12-18): the O2ims performance design with the answers (R3, TD10), the PDU poll timestamps and the Prometheus hub (R2b, TD12, TD90), the plan after R2 (TD88, TD89), the record of the Prometheus deployment, Prometheus on the workers (TD87), the Prometheus image tag and the image scan gate, the Prometheus application (TD86), the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD87 | V |
 | `bmwlab/main` | `dc93b31`, the lab branch. It holds `2f030d1`, not yet `e877a2c` or `6858058`. | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
@@ -32,7 +32,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `plan-after-r2` | Merged as `a936610`. TD12 agreed, TD88 (`pti-o2` fork), TD89 (power-metrics, Proposed). | V |
 | Branch `prometheus-hub` | From `main`. Prometheus as the hub (R2b): TD12 rewritten, TD90; retention 365 days, agent scrape 1 s, NodePort 30909 with basic auth from a hand-made Secret. Guide sections 9 and 10. TB50 fixed. Merged as `03751fa`; applied on 2026-12-18 (Ravi). | V |
 | Branch `pdu-poll-timestamps` | From `main` (`93ac0cb`). The PDU collector gives each reading in `/metrics` its poll time; the record of the agreement with Prometheus. Merged as `8a5a19a` and pushed. The deploy on galileo is not recorded here. | V |
-| Branch `o2ims-performance-design` | From `main` (`8a5a19a`). Documents only: TD10 decided (O2ims v13, API 2.3.0, GA&P v12 3.9), design of the `pti-o2` extension ([o2ims-performance-design.md](o2ims-performance-design.md)), approved with the answers of Ravi to Q1 to Q13 and five declared deviations. Not merged. | V |
+| Branch `o2ims-performance-design` | From `main` (`8a5a19a`). Documents only: TD10 decided (O2ims v13, API 2.3.0, GA&P v12 3.9), design of the `pti-o2` extension ([o2ims-performance-design.md](o2ims-performance-design.md)), approved with the answers of Ravi to Q1 to Q13 and five declared deviations. Merged as `6f57359` and pushed. | V |
+| Branch `o2ims-performance-code-round` | From `main` (`6f57359`). Documents only: the R3 code round results, D6, the deployment path as built (design sections 10, 11.1, 12.3), TB51, TB52. Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 164 unit tests pass on Python 3.12 (2026-12-18). In the Python 3.9 image, 147 pass and 17 are skipped: the helm, rsync and PyYAML tests (TB50). `tools/test_classify.sh`: 9 pass. | V |
@@ -61,7 +62,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
 | Agent CPUs | Both agent pods carry `app.starlingx.io/component: platform`, `Cpus_allowed_list` 0-1,4,8,12, the platform cores of `system host-cpu-list` (2026-12-18) | joule, kepler | L |
-| O2ims performance API (`pti-o2` fork, TD88) | Does not exist | - | V |
+| O2ims performance API (`pti-o2` fork, TD88): `~/pti-o2-performance`, branch `performance-api` (`473f272`, `95d661a`, `849662d`). Image `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272`, chart `v2.0.4-perf.1+STX.stx`, application `24.09-25.perf1` (`~/oran-o2-24.09-25.perf1.tgz`, md5 `87d15ebce926e8d846cc6aac68a9bef2`) | Built and tested on the KVM: 82 unit tests and 21 local checks pass. Not pushed, not deployed. Next: design section 10 (Ravi). | KVM | V |
 
 ## 4. Energy source
 
@@ -115,6 +116,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | Retention of the InfluxDB buckets `infra-telemetry` and `ethos-results` | Ravi reads it in the InfluxDB UI |
 | Cause of the DRAM power difference between joule and kepler | tracker, section 3 |
 | kepler second power cord, if any | Ravi checks. Until then kepler server power is PDU outlet 6 only. |
+| The lab registry gives the fork image without a login; the `o2api` pod reaches the Prometheus ClusterIP name | design section 10.2 and 10.6 |
 
 ## 8. Change log
 
@@ -156,6 +158,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-18 | Server power from Prometheus against the PDU collector `/window`: 0.9999 to 1.0001 at idle, 0.99765 on a kepler load step (Ravi). Cause: Prometheus stored the PDU values at the scrape time. Branch `pdu-poll-timestamps`: the collector publishes the poll time. |
 | 2026-12-18 | Branch `o2ims-performance-design`: TD10 decided by Ravi (O2ims v13, API 2.3.0; GA&P v12 3.9 model; Prometheus as the store, a PSM in the fork, FOCOM as subscriber, NOTIFICATION every 10 s with raw samples). Design written: base `pti-o2` tag 2.0.4 (`6748085`), chart `012ba01`, full v13 API, tables, PSM, report JSON, dictionary with 3GPP PEE (TS 28.552 V20.4.0 5.1.1.19), deployment by image override. Next: Ravi answers the open questions. |
 | 2026-12-18 | Branch `o2ims-performance-design`: Ravi answered Q1 to Q13; design approved. Path `/o2ims-infrastructurePerformance/v2` (v13 3.1.2, 3.7.2). The 24.09 chart puts `o2app.conf` in a ConfigMap, so the Prometheus password is a Secret mounted in `watcher` by one chart change (application update). Deviations D1 to D5 declared. Open: Q14, the build of the application tarball. Next step: Ravi merges; then the R3 code round. |
+| 2026-12-18 | R3 code round (fork `~/pti-o2-performance`, branch `performance-api`): performance API 2.3.0, dictionary routes, tables, two preinstalled jobs, report service in `watcher`; 82 unit tests and 21 local checks pass. Shipped package repacked as `24.09-25.perf1` with chart `v2.0.4-perf.1+STX.stx` and image `473f272`; D6 added. Nothing pushed or deployed. Next: Ravi runs design section 10. |
 
 ## 9. References
 
