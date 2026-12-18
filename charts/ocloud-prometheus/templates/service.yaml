@@ -9,3 +9,18 @@ spec:
   selector: {app: ocloud-prometheus}
   ports:
     - {name: web, port: {{ .Values.service.port }}, targetPort: web}
+{{- with .Values.service.nodePort }}
+---
+# For readers outside the cluster (ETHOS on the KVM), with basic auth
+apiVersion: v1
+kind: Service
+metadata:
+  name: ocloud-prometheus-nodeport
+  namespace: {{ $.Release.Namespace }}
+  labels: {app: ocloud-prometheus}
+spec:
+  type: NodePort
+  selector: {app: ocloud-prometheus}
+  ports:
+    - {name: web, port: {{ $.Values.service.port }}, targetPort: web, nodePort: {{ . }}}
+{{- end }}

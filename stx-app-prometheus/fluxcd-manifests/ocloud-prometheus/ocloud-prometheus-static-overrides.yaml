@@ -17,3 +17,6 @@ affinity:
 pduCollector:
   targets:
     - 192.168.206.200:5020    # galileo, cluster side (TD67)
+# service: {nodePort: ""}
+service:
+  nodePort: 30909    # ETHOS on the KVM, basic auth (web.yml of the Secret ocloud-prometheus-web)

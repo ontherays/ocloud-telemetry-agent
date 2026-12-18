@@ -1,7 +1,7 @@
 # Plan
 
 **Purpose:** the rounds of work, with their goal, done criteria and dependencies.
-**Status:** current on 2026-12-18. R0, R1a, R1b, the kepler onboarding, R6a and R2 are merged and deployed. R2 has one open item: the old service unit on joule (section 3). R3 builds the O2ims performance API in a `pti-o2` fork (TD88). The live status of each round is in [tracker.md](../tracker.md), section 1.
+**Status:** current on 2026-12-18. R0, R1a, R1b, the kepler onboarding, R6a and R2 are merged and deployed. R2 has one open item: the old service unit on joule (section 3). R2b makes Prometheus the telemetry hub (TD12, TD90). R3 builds the O2ims performance API in a `pti-o2` fork (TD88). The live status of each round is in [tracker.md](../tracker.md), section 1.
 
 ## 1. Round overview
 
@@ -14,7 +14,9 @@ flowchart LR
   EP --> CP["Console part (Console session)"]
   R1b --> R2["R2 StarlingX app and Prometheus"]
   KO --> R2
-  R2 --> R3["R3 O2ims performance API in pti-o2 fork"]
+  R2 --> R2b["R2b Prometheus as the hub"]
+  EP --> R2b
+  R2b --> R3["R3 O2ims performance API in pti-o2 fork"]
   R3 --> R4["R4 FOCOM client"]
   R4 --> R5["R5 ETHOS backend change to FOCOM"]
   CP --> R5
@@ -34,9 +36,10 @@ flowchart LR
 | ETHOS part | ETHOS (Main session) | Build the ETHOS part of the contract: see section 5. | chosen by the Main session | R1b runs on joule, the current CM step of ETHOS is finished |
 | Console part | console (Console session) | Build the console part of the contract: see section 5. | chosen by the Console session | ETHOS part, the current CM step of the console is finished |
 | R2 | this repository | Package the agent as a StarlingX application. Add the `/metrics` endpoint. Run Prometheus in the O-Cloud. Move joule and kepler to the application. Decide whether Prometheus feeds InfluxDB (TD12). | `metrics-endpoint`, `starlingx-app-package` | R1b, kepler onboarding, TD11, the open checks for StarlingX |
-| R3 | `pti-o2` fork, based on our running version 2.0.4 | Build the O2ims performance API as an extension of `pti-o2`, backed by Prometheus (TD88). Deploy it by an image override of the `oran-o2` 24.09 application. Only the routes we need. | `pti-o2-performance-api` | R2, TD10 settled from the specification text, the specification files |
+| R2b | this repository (Telemetry session) and ETHOS (Main session) | Make Prometheus the telemetry hub (TD12, TD90). Keep 1 year of data. Scrape the agents every 1 s. Give ETHOS on the KVM access through NodePort 30909 with basic auth. ETHOS reads the CPU and server energy from Prometheus first, with `/window` as the last resort. | `prometheus-hub`, then an ETHOS branch | R2 |
+| R3 | `pti-o2` fork, based on our running version 2.0.4 | Build the O2ims performance API as an extension of `pti-o2`, backed by Prometheus (TD88). Deploy it by an image override of the `oran-o2` 24.09 application. Only the routes we need. Add a second user in the Prometheus `web.yml` for the O2ims API (TD90). | `pti-o2-performance-api` | R2, TD10 settled from the specification text, the specification files |
 | R4 | `o2-focom-nfo` | Add the FOCOM performance client and its northbound route. The client calls the performance routes of the fork on the O2 endpoint that FOCOM already uses (NodePort 30205). Add a pointer line to this repository in its PROJECT-STATE. | `focom-performance-client` | R3 |
-| R5 | ETHOS | Change the telemetry backend from the agent REST API to the FOCOM report. The console and the plan block do not change. | `energy-fields-from-focom` | R4, ETHOS part |
+| R5 | ETHOS | Make the FOCOM report the first source of the CPU and server energy. The source order becomes the FOCOM report, then Prometheus, then `/window` (TD12). Decide the future of the shipper. The console and the plan block do not change. | `energy-fields-from-focom` | R4, ETHOS part |
 | R6a | this repository | Add server and RU power from the lab PDU through a collector on galileo, for EE at the CPU, server and site level (TD67 to TD74). The ETHOS and console rounds for these levels follow. Then R2 (TD73). | `contract-notes-and-joule-auth`, `pdu-collector` | kepler onboarding, the view-only PDU user of Ravi |
 | R6 | this repository | Write the validation report on the same runs: our agent RAPL against the BMC (Redfish) against StarlingX power-metrics (TD89, Proposed). CNCF Kepler stays optional. | `energy-validation-report` | R2, the preconditions of TD89 |
 
@@ -51,6 +54,7 @@ flowchart LR
 | ETHOS part | A plan with the block fills the power fields and both KPI fields. A plan without the block has the same fingerprint and the same job steps as before. |
 | Console part | The user can choose groups from the ETHOS catalog. The results page shows the fields of section 8 of the contract. |
 | R2 | The application installs, updates and is removed from the active controller. The agent runs on joule and kepler on platform cores (met, V 2026-12-18: CPUs 0, 1, 4, 8, 12 on both nodes). The old form of TD58 is removed from both nodes (kepler met, V 2026-12-18; joule: the old unit is installed, inactive and disabled, Ravi decides). `/metrics` shows cumulative joules per socket and domain (met). Prometheus keeps the data after a restart (met, 2026-12-17). The path from Prometheus to InfluxDB is decided (TD12, agreed 2026-12-18). |
+| R2b | Prometheus keeps 365 days (`/api/v1/status/flags` shows `1y`). The agent job scrapes every 1 s. ETHOS on the KVM reaches Prometheus with basic auth, and a request without credentials gets 401. The ETHOS backend reads from Prometheus, with `/window` as the last resort, on live runs. One month of comparison data between Prometheus and `/window` exists. |
 | R3 | The conformance table in [standards.md](standards.md) is correct for the chosen version. A report for a window equals the Prometheus `increase()` for the same window. The four checks in section 7 are done. Regression: the FOCOM inventory and alarm paths still work after the `oran-o2` image override. |
 | R4 | FOCOM returns a report for a window and a resource. Its failure cases are tested. |
 | R5 | An ETHOS run record holds the same fields as before, with the new backend value. The report ID in `o2_telemetry_ref` leads back to the report. |
@@ -158,6 +162,8 @@ The first resource set is: create, list, read and delete a measurement job, and 
 | UPI and AVX-512 counters | The code has them as a probe, off by default (`agent/config.py:49`). Switch them on during a load sweep. |
 | Achieved data rate in the run folder | TD45. It makes Mbit/s per watt reproducible. |
 | Split functions on several nodes | Not planned (TD42). It needs one run ID for all nodes and a common time base. |
+| Telegraf relay from Prometheus into InfluxDB, and Grafana | For AI/ML and dashboards (TD12). |
+| Removal of `/window` | Only after one month of comparison data, and only if Ravi still wants it then (TD12). |
 | C-state residency, requested frequency, package temperature and uncore frequency in `/metrics` | Proposed, Ravi decides. The agent already reads the first three from sysfs. Uncore frequency comes from the `intel-uncore-frequency` sysfs files (kernel 6.6). No register reads. |
 
 ## 9. OSC contribution

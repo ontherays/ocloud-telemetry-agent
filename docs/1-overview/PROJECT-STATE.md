@@ -13,7 +13,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 
 | Item | Value | |
 |---|---|---|
-| `main`, `origin/main` | `735cc1a`: the record of the Prometheus deployment, Prometheus on the workers (TD87), the Prometheus image tag and the image scan gate, the Prometheus application (TD86), the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD87 | V |
+| `main`, `origin/main` | `a936610`: the plan after R2 (TD88, TD89), the record of the Prometheus deployment, Prometheus on the workers (TD87), the Prometheus image tag and the image scan gate, the Prometheus application (TD86), the record of the switch to the StarlingX application, `helm_repo: stx-platform` (TD85), lint fix of the chart, application image `2f030d1` and pull secret `default-registry-key` (TD84), agent code with `/metrics` (TD81, image `2f030d1` in use), the StarlingX application package (TD82, TD83), the rollout record and the data-path diagrams, the contract notes, the token check on for joule, the PDU collector, TD67 to TD87 | V |
 | `bmwlab/main` | `dc93b31`, the lab branch. It holds `2f030d1`, not yet `e877a2c` or `6858058`. | V |
 | Branch `contract-notes-and-joule-auth` | Merged as `f0e8e43` and pushed. TB43 applied on joule on 2026-12-16 (Ravi). | V |
 | Branch `pdu-collector` | Merged; `main` = `925302e`. Installed on galileo on 2026-12-16 (Ravi). | V |
@@ -29,10 +29,11 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `prometheus-app-image-tag` | Merged as `002738c` and pushed. | V |
 | Branch `prometheus-on-workers` | Merged as `82ca41e` and pushed. | V |
 | Branch `record-prometheus-deploy` | Merged as `735cc1a` and pushed. | V |
-| Branch `plan-after-r2` | From `main`. Plan and decisions after R2: TD12 agreed, TD88 (`pti-o2` fork), TD89 (power-metrics, Proposed). Docs only. Not merged. | V |
+| Branch `plan-after-r2` | Merged as `a936610`. TD12 agreed, TD88 (`pti-o2` fork), TD89 (power-metrics, Proposed). | V |
+| Branch `prometheus-hub` | From `main`. Prometheus as the hub (R2b): TD12 rewritten, TD90; retention 365 days, agent scrape 1 s, NodePort 30909 with basic auth from a hand-made Secret. Guide sections 9 and 10. TB50 fixed. Not merged, not applied. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
-| Tests | `python3 -m tests.test_correctness` passes, and 147 unit tests pass on Python 3.12. In the Python 3.9 image, 143 pass and 4 are skipped: 2 need rsync (one also a user other than root), 2 need helm. `tools/test_classify.sh`: 9 pass. | V |
+| Tests | `python3 -m tests.test_correctness` passes, and 164 unit tests pass on Python 3.12 (2026-12-18). In the Python 3.9 image, 147 pass and 17 are skipped: the helm, rsync and PyYAML tests (TB50). `tools/test_classify.sh`: 9 pass. | V |
 
 ## 3. Components
 
@@ -149,6 +150,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-17 | Second upload of `ocloud-prometheus` passed (14:55:20 UTC); the apply stalled: the pod on controller-0 found no multus plugin (no pod network there, TB49). Abort, remove and delete by Ravi; the claim stayed. Branch `prometheus-on-workers`: placement on worker-0 or worker-1 (TD87). Next step: Ravi merges, checks the volume attachment, then the redo. |
 | 2026-12-17 | `ocloud-prometheus` applied on a worker (Ravi): third upload from `82ca41e`; the apply stalled, because controller-0 held the volume and could not clean up the old pod. Abort, remove, volume ID check, empty claim deleted, apply again: `applied | completed` 15:57:48 UTC. Three targets up, ratio 1.0001, data kept after a restart. The old PV stays held by controller-0 (TB49). Branch `record-prometheus-deploy`. Next step: TD12 and the open R2 items. |
 | 2026-12-18 | Plan after R2 (branch `plan-after-r2`): platform cores and kepler without the old form checked (Ravi); joule keeps the old unit disabled, Ravi decides. TD12 agreed: Prometheus does not feed InfluxDB. TD88 agreed: R3 is a `pti-o2` fork from 2.0.4, by an `oran-o2` image override. TD89 proposed: power-metrics as a cross-check in R6. kepler idle states as joule (F21). Next step: the specification files for R3. |
+| 2026-12-18 | Branch `prometheus-hub` (R2b): Prometheus as the hub agreed (Ravi). TD12 rewritten, TD90 (NodePort 30909, basic auth; R3 adds a second user). Guide section 9 for the change on the running application, section 10 for the web page. TB50 fixed (scan tests skip without PyYAML). |
 
 ## 9. References
 

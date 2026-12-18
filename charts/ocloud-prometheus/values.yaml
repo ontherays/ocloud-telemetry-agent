@@ -1,6 +1,9 @@
 # The token Secret of the agents is never in the chart: it exists before the install.
 tokenSecret: ocloud-telemetry-token
 tokenKey: token
+# Basic auth web config (Prometheus --web.config.file), key web.yml of a Secret made by hand; empty = no auth
+webSecret: ocloud-prometheus-web
+webKey: web.yml
 
 image:
   repository: quay.io/prometheus/prometheus
@@ -16,12 +19,15 @@ scrape:
 agents:
   podSelector: app=ocloud-telemetry-agent
   port: 5010
+  interval: 1s
+  timeout: 800ms
 # host:port of the PDU collector; empty = no job
 pduCollector:
   targets: []
 
 retention:
-  time: 30d
+  # time: 30d
+  time: 365d
   size: 16GB          # below the volume, with room for the write-ahead log
 
 persistence:
@@ -43,3 +49,4 @@ resources:
 
 service:
   port: 9090
+  nodePort: ""        # empty = no NodePort Service; the lab sets it in the app overrides

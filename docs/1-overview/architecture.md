@@ -1,7 +1,7 @@
 # Architecture
 
 **Purpose:** the parts of the system, where each part runs and who manages it.
-**Status:** current on 2026-12-15. Each part is marked "in use" or "target (not built)".
+**Status:** current on 2026-12-18. Each part is marked "in use" or "target (not built)".
 
 Addresses and node facts are in [lab-parameters.md](../3-operations/lab-parameters.md). Decisions (TD) are in [design.md](design.md).
 
@@ -334,6 +334,8 @@ flowchart LR
   FOCOM["FOCOM (SMO)"]
   subgraph CTRL["StarlingX controllers"]
     O2["O2ims"]
+  end
+  subgraph WRK["worker-0 or worker-1 (TD87)"]
     PROM["Prometheus"]
   end
   JOULE["joule 192.168.206.82<br/>agent :5010"]
@@ -383,3 +385,33 @@ sequenceDiagram
     C-->>E: RU outlet energy
   end
 ```
+
+### 10.5 Prometheus as the hub
+
+Agreed by Ravi, 2026-12-18 (TD12, TD90). A solid arrow is a call that exists or is agreed. A dashed arrow is a fallback or a later call. The O2ims performance API is not built (R3).
+
+```mermaid
+flowchart LR
+  ETHOS["ETHOS rApp (KVM)"]
+  FOCOM["FOCOM (SMO)"]
+  O2P["O2ims performance API<br/>pti-o2 fork, to build (TD88)"]
+  PROM["Prometheus<br/>worker-0 or worker-1, 1 year"]
+  AG["agents on joule and kepler<br/>/metrics and /window :5010"]
+  PC["PDU collector (galileo) :5020"]
+  PM["StarlingX power-metrics :9273"]
+  TG["Telegraf relay"]
+  IDB[("InfluxDB")]
+  ETHOS -->|"CPU and server energy first: NodePort 30909, basic auth"| PROM
+  ETHOS -->|"after R5: performance report"| FOCOM
+  FOCOM -->|"O2ims performance query"| O2P
+  O2P -->|"query: ClusterIP 9090"| PROM
+  ETHOS -.->|"last resort: GET /window"| AG
+  ETHOS -->|"RU energy: GET /window"| PC
+  PROM -->|"GET /metrics every 1 s"| AG
+  PROM -->|"GET /metrics every 5 s"| PC
+  PROM -.->|"optional (TD89)"| PM
+  TG -.->|"later: read"| PROM
+  TG -.->|"later: write"| IDB
+```
+
+After R5 the source order of ETHOS for the CPU and server energy is the FOCOM report, then Prometheus, then `/window`. The Telegraf relay calls both Prometheus and InfluxDB, so its two arrows start at the relay.

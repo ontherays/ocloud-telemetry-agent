@@ -1,4 +1,5 @@
 import hashlib
+import importlib.util
 import os
 import re
 import shutil
@@ -17,6 +18,7 @@ APP = os.path.join(ROOT, "stx-app")
 OVERRIDES = os.path.join(APP, "fluxcd-manifests", "ocloud-telemetry-agent",
                          "ocloud-telemetry-agent-static-overrides.yaml")
 HELM = shutil.which("helm")
+YAML = importlib.util.find_spec("yaml") is not None   # the image scan reads YAML
 
 
 def image_scan(values, overrides):
@@ -175,6 +177,7 @@ class ChartTest(unittest.TestCase):
         release = text(os.path.join(flux, "ocloud-telemetry-agent", "helmrelease.yaml"))
         self.assertIn("sourceRef:\n        kind: HelmRepository\n        name: %s\n" % name, release)
 
+    @unittest.skipUnless(YAML, "PyYAML is not installed")
     def test_starlingx_image_scan_finds_the_agent_image(self):
         self.assertEqual(image_scan(os.path.join(CHART, "values.yaml"), OVERRIDES),
                          "image scan: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1: passed")

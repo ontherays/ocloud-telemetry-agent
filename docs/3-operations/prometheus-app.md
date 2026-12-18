@@ -1,18 +1,18 @@
 # Prometheus as a StarlingX application
 
-**Purpose:** install Prometheus on the StarlingX worker node worker-0 or worker-1 as the application `ocloud-prometheus`. It scrapes the agents and the PDU collector and keeps the data on a volume.
-**Status:** applied since 2026-12-17 15:57:48 UTC on worker-0 or worker-1 (TD87), package from `82ca41e`, checked (section 6 results). The earlier attempts are in the section 2 and section 6 results. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Purpose:** install Prometheus on the StarlingX worker node worker-0 or worker-1 as the application `ocloud-prometheus`. It scrapes the agents and the PDU collector, keeps the data on a volume, and serves ETHOS on the KVM with basic auth (TD12, TD90).
+**Status:** applied since 2026-12-17 15:57:48 UTC on worker-0 or worker-1 (TD87), package from `82ca41e`, checked (section 6 results). The settings of TD90 (section 9) are not applied yet. The earlier attempts are in the section 2 and section 6 results. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-prometheus` and the FluxCD manifests of `stx-app-prometheus/` (TD86). It is separate from the agent application `ocloud-telemetry` ([starlingx-app.md](starlingx-app.md)). It uses the same namespace and the same token Secret, and changes neither.
 
 ## 0. Variables
 
-Run this block first, in every new shell, on the KVM and on the controller. The values come from [lab-parameters.md](lab-parameters.md).
+Run this block first, in every new shell, on the KVM, on the controller and on a laptop (section 10). The values come from [lab-parameters.md](lab-parameters.md).
 
-**KVM and active controller**
+**KVM, active controller and laptop**
 
 ```bash
-GALILEO=192.168.8.35; JOULE=192.168.206.82; KEPLER=192.168.206.238; CONTROLLER=10.10.10.2; APP_TAR=ocloud-prometheus-24.09-1.tgz   # lab addresses and the file name. Expected: no output
+KVM=192.168.8.78; GALILEO=192.168.8.35; JOULE=192.168.206.82; KEPLER=192.168.206.238; CONTROLLER=10.10.10.2; APP_TAR=ocloud-prometheus-24.09-1.tgz; PROM_NODEPORT=30909   # lab addresses, the file name and the node port. Expected: no output
 ```
 
 The KVM has no route to the controller. It reaches it through galileo: `ssh -J root@"$GALILEO" sysadmin@"$CONTROLLER"`. On the controller, run `source /etc/platform/openrc` before a `system` command.
@@ -22,13 +22,14 @@ The KVM has no route to the controller. It reaches it through galileo: `ssh -J r
 | Item | Value |
 |---|---|
 | Application | `ocloud-prometheus`, version `24.09-1`, `helm_repo: stx-platform` (`stx-app-prometheus/metadata.yaml`) |
-| Chart | `ocloud-prometheus` 0.1.0: Deployment (1 replica, strategy Recreate), ConfigMap `ocloud-prometheus-config`, PersistentVolumeClaim `ocloud-prometheus-data`, Service `ocloud-prometheus` (ClusterIP, port 9090), ServiceAccount, Role and RoleBinding for pod discovery |
+| Chart | `ocloud-prometheus` 0.1.0: Deployment (1 replica, strategy Recreate), ConfigMap `ocloud-prometheus-config`, PersistentVolumeClaim `ocloud-prometheus-data`, Service `ocloud-prometheus` (ClusterIP, port 9090), Service `ocloud-prometheus-nodeport` (NodePort 30909, lab values), ServiceAccount, Role and RoleBinding for pod discovery |
 | Image | `quay.io/prometheus/prometheus:v3.13.7`, the newest patch of the long-term support release 3.13 (supported until 2027-07-31). Digest `sha256:4a0b8fb7c444afe57543df55000d0c3b56d396a91fbca5d13beacb84d2876e8d` (`docker pull` on the KVM, 2026-12-17) |
-| Scrape | Every 5 s, timeout 4 s. Job `ocloud-agent`: the agent pods, found by the label `app=ocloud-telemetry-agent` in the namespace, port 5010, label `node` from the agent. Job `pdu-collector`: `192.168.206.200:5020` (TD67). Route `/metrics`, bearer token from the file `/etc/prometheus/token/token` |
+| Scrape | Job `ocloud-agent` every 1 s, timeout 800 ms: the agent pods, found by the label `app=ocloud-telemetry-agent` in the namespace, port 5010, label `node` from the agent. Job `pdu-collector` every 5 s, timeout 4 s (the global values), because the collector polls the PDU every 5 s: `192.168.206.200:5020` (TD67). Route `/metrics`, bearer token from the file `/etc/prometheus/token/token` |
 | Token | Key `token` of the Secret `ocloud-telemetry-token`, mounted read-only. Not in the chart and not in the tarball |
-| Storage | 20 GiB on the storage class `general` (Ceph RBD), mounted at `/prometheus`. Retention 30 days, or 16 GiB, whichever comes first. The claim has `helm.sh/resource-policy: keep` and stays after a remove |
+| Storage | 20 GiB on the storage class `general` (Ceph RBD), mounted at `/prometheus`. Retention 365 days, or 16 GiB, whichever comes first. The claim has `helm.sh/resource-policy: keep` and stays after a remove |
 | Placement | worker-0 or worker-1: a required node affinity on `kubernetes.io/hostname` in the lab values (TD87). The chart defaults have no placement rule. Requests 200m CPU and 512 MiB, limits 1 CPU and 1536 MiB |
 | Security | User `nobody` (65534), read-only root filesystem, no privilege escalation, all capabilities dropped, no host network |
+| Access | Basic auth on every route, one user `ethos` (TD90). The web config is the key `web.yml` of the Secret `ocloud-prometheus-web`, made by hand (section 9.1), mounted read-only. Not in the chart and not in the tarball. The probes are TCP connects, because `/-/ready` and `/-/healthy` also need the credentials. The admin and lifecycle APIs are off |
 | Pull secret | `default-registry-key` (lab values). The apply copies the image into `registry.local:9001`, as for the agent |
 | Namespace | `ocloud-telemetry`. The application does not make it and does not own it |
 | Chart repository | Flux object `stx-platform-ocloud-prometheus`, URL of the `stx-platform` repository. The name differs from the one of the agent application, so a remove of one application keeps the other's object |
@@ -167,7 +168,7 @@ kubectl -n ocloud-telemetry get pods -o wide -l app=ocloud-prometheus   # Expect
 kubectl -n ocloud-telemetry get pvc ocloud-prometheus-data   # Expected: Bound, 20Gi, general
 kubectl -n ocloud-telemetry get ds ocloud-telemetry-agent   # the agents are unchanged. Expected: 2 2 2 2 2
 kubectl -n ocloud-telemetry port-forward svc/ocloud-prometheus 9090:9090 > /dev/null 2>&1 & PF=$!   # Expected: a job number and a process ID
-sleep 3; curl -s -m 10 http://127.0.0.1:9090/api/v1/targets | python3 -c 'import json,sys; [print(t["labels"]["job"], t["labels"].get("node", t["labels"]["instance"]), t["health"]) for t in json.load(sys.stdin)["data"]["activeTargets"]]'   # Expected: ocloud-agent joule up, ocloud-agent kepler up, pdu-collector 192.168.206.200:5020 up
+sleep 3; curl -s -m 10 -K <(printf 'user = "ethos:%s"\n' "$(cat ~/.ocloud-prometheus-password)") http://127.0.0.1:9090/api/v1/targets | python3 -c 'import json,sys; [print(t["labels"]["job"], t["labels"].get("node", t["labels"]["instance"]), t["health"]) for t in json.load(sys.stdin)["data"]["activeTargets"]]'   # Expected: ocloud-agent joule up, ocloud-agent kepler up, pdu-collector 192.168.206.200:5020 up
 ```
 
 Then compare Prometheus with the agent `/window` over the same 60 s. The script ends the window 10 s ago, so the last scrapes of the window are in Prometheus. It prints the end time `T`; keep it for the restart check below.
@@ -176,11 +177,13 @@ Then compare Prometheus with the agent `/window` over the same 60 s. The script 
 
 ```bash
 cat > ~/prometheus-window-check.py <<'EOF'
-import json, os, sys, time, urllib.parse, urllib.request
+import base64, json, os, sys, time, urllib.parse, urllib.request
 end = float(sys.argv[1]) if len(sys.argv) > 1 else time.time() - 10
 query = 'sum by (node) (increase(ocloud_telemetry_rapl_energy_joules_total{domain="package"}[60s]))'
 url = "http://127.0.0.1:9090/api/v1/query?" + urllib.parse.urlencode({"query": query, "time": "%.3f" % end})
-prom = {r["metric"]["node"]: float(r["value"][1]) for r in json.load(urllib.request.urlopen(url, timeout=20))["data"]["result"]}
+secret = open(os.path.expanduser("~/.ocloud-prometheus-password"), "rb").read().strip()
+basic = urllib.request.Request(url, headers={"Authorization": "Basic " + base64.b64encode(b"ethos:" + secret).decode()})
+prom = {r["metric"]["node"]: float(r["value"][1]) for r in json.load(urllib.request.urlopen(basic, timeout=20))["data"]["result"]}
 token = open(os.path.expanduser("~/.ocloud-agent-token")).read().strip()
 print("T %.3f" % end)
 for node, host in (("joule", os.environ["JOULE"]), ("kepler", os.environ["KEPLER"])):
@@ -321,9 +324,133 @@ for i in $(seq 1 60); do s=$(system application-list | awk -F'|' '/ ocloud-prome
 
 Then do the checks of section 6.
 
-## 9. References
+## 9. Change settings on the running application
+
+This section brings the settings of TD12 and TD90 to the applied application. They are the agent scrape every 1 s, retention 365 days, the NodePort Service and basic auth. The chart changes (a new Service, a new volume and new arguments), and the new templates are only in the new package. `system helm-override-update` changes only the user overrides, so it is not enough. The redo of section 8 brings the new package: remove (the claim and its data stay), delete, upload and apply.
+
+### 9.1 Password and Secret
+
+The password is made on the KVM and never shown. Only the bcrypt hash goes into the Secret, and neither is printed. The Python module `crypt` makes the hash; it exists up to Python 3.12, the version on the KVM.
+
+**KVM**
+
+```bash
+[ -e ~/.ocloud-prometheus-password ] || (umask 077; openssl rand -hex 24 | tr -d '\n' > ~/.ocloud-prometheus-password)   # makes the file once. Expected: no output
+stat -c '%a %s' ~/.ocloud-prometheus-password   # Expected: 600 48
+python3 -W ignore -c 'import crypt, os; p = open(os.path.expanduser("~/.ocloud-prometheus-password")).read().strip(); print("basic_auth_users:\n  ethos: " + crypt.crypt(p, crypt.mksalt(crypt.METHOD_BLOWFISH)))' | kubectl -n ocloud-telemetry create secret generic ocloud-prometheus-web --from-file=web.yml=/dev/stdin   # Expected: secret/ocloud-prometheus-web created
+kubectl -n ocloud-telemetry get secret ocloud-prometheus-web -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'   # key names only. Expected: web.yml
+```
+
+### 9.2 Checks before the change
+
+**KVM**
+
+```bash
+kubectl get svc -A | grep "$PROM_NODEPORT"   # the node port is free. Expected: no line
+T0=$(date +%s); echo "$T0"   # the time of the change; keep it for section 9.4. Expected: a Unix time
+```
+
+### 9.3 Redo with the new package
+
+1. Do section 3 on `main` after the merge. The build output is the same as in section 3.
+2. Do the first block of section 8 (remove and delete), and its checks. The claim `ocloud-prometheus-data` must stay `Bound`.
+3. Do section 4 (upload) and section 5 (apply).
+
+### 9.4 Checks after the change
+
+The node port answers on the address of each node. The checks use the address of the node that runs the pod.
+
+**KVM**
+
+```bash
+WORKER=$(kubectl -n ocloud-telemetry get pod -l app=ocloud-prometheus -o jsonpath='{.items[0].status.hostIP}'); echo "$WORKER"   # Expected: the address of worker-0 or worker-1
+kubectl -n ocloud-telemetry get svc ocloud-prometheus ocloud-prometheus-nodeport   # Expected: ClusterIP with 9090/TCP, and NodePort with 9090:30909/TCP
+curl -s -m 10 -o /dev/null -w '%{http_code}\n' "http://$WORKER:$PROM_NODEPORT/api/v1/query?query=up"   # no credentials. Expected: 401
+curl -s -m 10 -K <(printf 'user = "ethos:%s"\n' "$(cat ~/.ocloud-prometheus-password)") -o /dev/null -w '%{http_code}\n' "http://$WORKER:$PROM_NODEPORT/api/v1/query?query=up"   # Expected: 200
+curl -s -m 10 -K <(printf 'user = "ethos:%s"\n' "$(cat ~/.ocloud-prometheus-password)") "http://$WORKER:$PROM_NODEPORT/api/v1/status/flags" | python3 -c 'import json,sys; d = json.load(sys.stdin)["data"]; print(d["storage.tsdb.retention.time"], d["web.enable-admin-api"], d["web.enable-lifecycle"])'   # Prometheus prints 365d as 1y. Expected: 1y false false
+curl -s -m 10 -K <(printf 'user = "ethos:%s"\n' "$(cat ~/.ocloud-prometheus-password)") "http://$WORKER:$PROM_NODEPORT/api/v1/targets" | python3 -c 'import json,sys; [print(t["labels"]["job"], t["labels"].get("node", t["labels"]["instance"]), t["health"], t["scrapeInterval"]) for t in json.load(sys.stdin)["data"]["activeTargets"]]'   # Expected: ocloud-agent joule up 1s, ocloud-agent kepler up 1s, pdu-collector 192.168.206.200:5020 up 5s
+curl -s -m 10 -G -K <(printf 'user = "ethos:%s"\n' "$(cat ~/.ocloud-prometheus-password)") "http://$WORKER:$PROM_NODEPORT/api/v1/query" --data-urlencode 'query=count(up{job="ocloud-agent"})' --data-urlencode "time=$((T0 - 3600))" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["result"][0]["value"][1])'   # the data of one hour before the change. Expected: 2
+```
+
+Then do the `/window` comparison of section 6. Its script reads the same password file.
+
+Results: not run yet.
+
+## 10. View the data in the Prometheus web page
+
+The Prometheus web page shows the scraped data as a table or a graph. A browser on the KVM or on a laptop opens it. After section 9, the page asks for a login: the user is `ethos`, and the password is in `~/.ocloud-prometheus-password` on the KVM. Do not write the password in a document or a chat.
+
+### 10.1 Through a port-forward
+
+This path needs no NodePort. Start the port-forward on the KVM and keep it open.
+
+**KVM**
+
+```bash
+kubectl -n ocloud-telemetry port-forward svc/ocloud-prometheus 9090:9090   # Expected: Forwarding from 127.0.0.1:9090 -> 9090. Press Ctrl-C to stop.
+```
+
+On the KVM, open `http://127.0.0.1:9090` in a browser.
+
+From a laptop, open an SSH tunnel to the KVM while the port-forward runs.
+
+**Laptop**
+
+```bash
+ssh -L 9090:127.0.0.1:9090 oai-gnb@"$KVM"   # keep this shell open. Expected: a shell prompt on the KVM
+```
+
+On the laptop, open `http://127.0.0.1:9090` in a browser.
+
+### 10.2 Through the NodePort
+
+This path needs section 9 and no port-forward. The tunnel goes from the laptop through the KVM to the node that runs the pod.
+
+**Laptop**
+
+```bash
+WORKER=$(ssh oai-gnb@"$KVM" "kubectl -n ocloud-telemetry get pod -l app=ocloud-prometheus -o jsonpath='{.items[0].status.hostIP}'"); echo "$WORKER"   # Expected: the address of worker-0 or worker-1
+ssh -L "$PROM_NODEPORT:$WORKER:$PROM_NODEPORT" oai-gnb@"$KVM"   # keep this shell open. Expected: a shell prompt on the KVM
+```
+
+On the laptop, open `http://127.0.0.1:30909` in a browser. The browser asks for the login.
+
+### 10.3 Use of the page
+
+1. Open the **Query** tab.
+2. Type a query from the table below in the expression box.
+3. Click **Execute**.
+4. Read the current values in the **Table** tab.
+5. Open the **Graph** tab to see the values over time.
+6. Set the time range, for example `1h`.
+7. Select **Unstacked** to compare the series, or **Stacked** to see their sum.
+8. Click a legend entry to show only that series.
+
+| Query | Result |
+|---|---|
+| `rate(ocloud_telemetry_rapl_energy_joules_total{domain="package"}[30s])` | Package power per socket, in watts |
+| `sum by (node) (rate(ocloud_telemetry_rapl_energy_joules_total{domain="package"}[30s]))` | Package power per node, in watts |
+| `rate(ocloud_telemetry_rapl_energy_joules_total{domain="dram"}[30s])` | DRAM power per socket, in watts |
+| `rate(ocloud_telemetry_pdu_outlet_energy_joules_total[1m])` | Wall power per PDU outlet, in watts, with the labels `outlet`, `server` and `ru` |
+| `up` | 1 when a target answers the scrape, 0 when it does not |
+
+The labels come from [metrics-catalog.md](../2-interfaces/metrics-catalog.md), section 9, and [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3.
+
+### 10.4 Example at idle
+
+On 2026-12-18 at idle, the first two queries showed these values (Ravi):
+
+| Node | Per socket (first query) | Node total (second query) |
+|---|---|---|
+| joule | about 64 W and about 66 W | about 130 W |
+| kepler | about 64 W on each socket | about 128 W |
+
+The `/window` check of 2026-12-17 (section 6 results) gave 7841.6 J for joule and 7660.1 J for kepler over 60 s. That is 131 W and 128 W, so the page agrees with `/window`.
+
+## 11. References
 
 - Code: `charts/ocloud-prometheus/`, `stx-app-prometheus/`, `tools/build_stx_app.sh`. Tests: `tests/test_prometheus_app.py`.
-- [design.md](../1-overview/design.md) TD5, TD8, TD67, TD81, TD86. [deployment-plan.md](../1-overview/deployment-plan.md), sections 6 and 9. Metric names: [metrics-catalog.md](../2-interfaces/metrics-catalog.md), section 9, and [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3.
+- [design.md](../1-overview/design.md) TD5, TD8, TD12, TD67, TD81, TD86, TD87, TD90. [deployment-plan.md](../1-overview/deployment-plan.md), sections 6 and 9. Metric names: [metrics-catalog.md](../2-interfaces/metrics-catalog.md), section 9, and [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3.
 - Prometheus long-term support releases: https://prometheus.io/docs/introduction/release-cycle/
 - Prometheus configuration, `kubernetes_sd_config` and `authorization`: https://prometheus.io/docs/prometheus/latest/configuration/configuration/
+- Prometheus web configuration (basic auth): https://prometheus.io/docs/prometheus/latest/configuration/https/

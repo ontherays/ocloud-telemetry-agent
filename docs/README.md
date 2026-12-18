@@ -30,6 +30,7 @@
 | [influx-shipper.md](3-operations/influx-shipper.md) | Shipper on galileo |
 | [starlingx-app.md](3-operations/starlingx-app.md) | Build, upload and apply of the StarlingX application `ocloud-telemetry`, and the rollback |
 | [prometheus-app.md](3-operations/prometheus-app.md) | Build, upload and apply of the StarlingX application `ocloud-prometheus`, its checks and the rollback |
+| [prometheus-app.md](3-operations/prometheus-app.md), section 10 | View the data in the Prometheus web page, through a port-forward or the NodePort, with example queries |
 | [pdu-collector.md](3-operations/pdu-collector.md) | View-only PDU user, install and checks of the PDU collector on galileo |
 | [lab-parameters.md](3-operations/lab-parameters.md) | All lab addresses, ports, names and paths |
 | **4-reports** | |

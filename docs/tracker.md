@@ -24,6 +24,7 @@ The scope of each round is in [plan.md](1-overview/plan.md).
 | R6a, install record | merged | `record-pdu-collector-install` | `94d331b` | Live install results, guide fixes, setup map section |
 | R2, metrics endpoint | merged, rolled out on joule and kepler on 2026-12-17, checked | `metrics-endpoint` | `2f030d1` | Agent route `/metrics` (TD81). Record: [deploy-daemonset.md](3-operations/deploy-daemonset.md), section 5.3. |
 | R2 | done except one item | - | - | Prometheus applied and checked. Platform cores met: CPUs 0, 1, 4, 8, 12 on joule and kepler (V, 2026-12-18). Old TD58 form: met on kepler; on joule the old unit `ocloud-telemetry-agent.service` is installed, inactive and disabled. Open, Ravi decides: (a) keep it disabled as the TD58 fallback, or (b) remove the unit file and the old folder later. TD12 agreed 2026-12-18. Branches in [plan.md](1-overview/plan.md), section 2. |
+| R2b | in progress | `prometheus-hub` | - | Prometheus as the hub (TD12, TD90): retention 365 days, agent scrape 1 s, NodePort 30909 with basic auth. Not applied. Guide: [prometheus-app.md](3-operations/prometheus-app.md), section 9. Next: the ETHOS backend (Main session). |
 | R3 | not started | `pti-o2-performance-api` (idea) | - | Repository: the `pti-o2` fork, based on 2.0.4 (TD88). Waits for the specification files: TD10 and O2 GA&P 3.9.5 and 3.9.8. |
 | R4 | not started | - | - | In `o2-focom-nfo`. Targets the performance routes of the fork on NodePort 30205. Next: R3. |
 | R5 | not started | - | - | In the ETHOS repository. Next: R4. |
@@ -86,6 +87,7 @@ Sources: **review** = review of 2026-12-10. **split plan** = split support plan 
 | TB47 | R1b, 2026-12-14 | Update the sideloader comparison document with the R1b corrections (optional). | `ocloud-telemetry-agent-vs-sideloader.md` | low | open | Ravi decides | - |
 | TB48 | galileo update, 2026-12-15 | Shipper: one `MIRROR_DIR` for all nodes. A node cannot have its own mirror path, so galileo uses the link `mirrors/joule -> ../runs-mirror` (option B, agreed by Ravi). Option A: an optional mirror path for each node. | `influxDB/influx_ship.py:77-83`, `:239`, `:273` | low | open | when kepler joins the shipper | - |
 | TB49 | Prometheus apply, 2026-12-17 | controller-0 has no multus plugin in `/var/opt/cni/bin`; 9 pods without host network are `Pending` there (2026-12-17). Platform issue: report to the StarlingX admin; not ours to change. The Released PV `pvc-907776f2-d056-4018-a168-8098e56557e8` (20 GiB) stays held by controller-0 since 2026-12-17; the StarlingX admin cleans it up together with the multus fix. | StarlingX controller-0 | medium | open | - | - |
+| TB50 | Python 3.9 test run, 2026-12-18 | Tests: in `python:3.9-slim`, `test_starlingx_image_scan_finds_the_agent_image` and `test_starlingx_image_scan_finds_the_prometheus_image` failed. The image scan imports `yaml`, and the image has no PyYAML. Same result on `main` at `a936610`. The build on the KVM was not affected (PyYAML present). | `tools/stx_image_scan.py:10` | low | fixed | R2b | branch `prometheus-hub`: both tests skip without PyYAML, as the helm tests skip without helm |
 
 ### 2.1 Incidents
 

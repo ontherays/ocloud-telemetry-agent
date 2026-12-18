@@ -11,6 +11,8 @@ data:
       scrape_timeout: {{ .Values.scrape.timeout }}
     scrape_configs:
       - job_name: ocloud-agent
+        scrape_interval: {{ .Values.agents.interval }}
+        scrape_timeout: {{ .Values.agents.timeout }}
         honor_labels: true    # the agent sets node itself; no exported_node copy
         authorization: {type: Bearer, credentials_file: /etc/prometheus/token/token}
         kubernetes_sd_configs:

@@ -6,7 +6,7 @@ import tarfile
 import tempfile
 import unittest
 
-from tests.test_manifests import HELM, ROOT, SECRET, all_text, image_scan, text
+from tests.test_manifests import HELM, ROOT, SECRET, YAML, all_text, image_scan, text
 
 CHART = os.path.join(ROOT, "charts", "ocloud-prometheus")
 APP = os.path.join(ROOT, "stx-app-prometheus")
@@ -40,18 +40,28 @@ class PrometheusAppTest(unittest.TestCase):
         self.assertIn("  - default-registry-key\n", lab)
         self.assertIn("    - 192.168.206.200:5020", lab)
 
+    @unittest.skipUnless(YAML, "PyYAML is not installed")
     def test_starlingx_image_scan_finds_the_prometheus_image(self):
         self.assertEqual(image_scan(os.path.join(CHART, "values.yaml"), OVERRIDES),
                          "image scan: quay.io/prometheus/prometheus:v3.13.7: passed")
 
 
-def render(*extra, overrides=True):
+def manifests(*extra, overrides=True):
     import yaml   # only with helm, on the KVM
     lab = ["-f", OVERRIDES] if overrides else []
     out = subprocess.run([HELM, "template", "ocloud-prometheus", CHART, "-n", "ocloud-telemetry"]
                          + lab + list(extra),
                          check=True, capture_output=True, text=True).stdout
-    return {o["kind"]: o for o in yaml.safe_load_all(out) if o}
+    return [o for o in yaml.safe_load_all(out) if o]
+
+
+def render(*extra, overrides=True):
+    return {o["kind"]: o for o in manifests(*extra, overrides=overrides)}
+
+
+def services(*extra, overrides=True):
+    return {o["metadata"]["name"]: o["spec"] for o in manifests(*extra, overrides=overrides)
+            if o["kind"] == "Service"}
 
 
 def gib(size):
@@ -82,6 +92,9 @@ class PrometheusChartTest(unittest.TestCase):
         jobs = {j["job_name"]: j for j in config["scrape_configs"]}
         self.assertEqual(sorted(jobs), ["ocloud-agent", "pdu-collector"])
         agent = jobs["ocloud-agent"]
+        self.assertEqual((agent["scrape_interval"], agent["scrape_timeout"]), ("1s", "800ms"))
+        # the PDU collector job takes the global 5 s
+        self.assertFalse({"scrape_interval", "scrape_timeout"} & set(jobs["pdu-collector"]))
         self.assertTrue(agent["honor_labels"])
         sd = agent["kubernetes_sd_configs"][0]
         self.assertEqual(sd["namespaces"]["names"], ["ocloud-telemetry"])
@@ -116,7 +129,7 @@ class PrometheusChartTest(unittest.TestCase):
         self.assertEqual(size, "20Gi")
         args = self.container["args"]
         self.assertIn("--storage.tsdb.path=/prometheus", args)
-        self.assertIn("--storage.tsdb.retention.time=30d", args)
+        self.assertIn("--storage.tsdb.retention.time=365d", args)
         limit = [a.split("=", 1)[1] for a in args if a.startswith("--storage.tsdb.retention.size=")][0]
         self.assertLess(gib(limit), gib(size))
         self.assertIn({"name": "data", "mountPath": "/prometheus"}, self.container["volumeMounts"])
@@ -136,8 +149,38 @@ class PrometheusChartTest(unittest.TestCase):
         self.assertNotIn("hostNetwork", self.pod)
         self.assertEqual(self.container["image"], "quay.io/prometheus/prometheus:v3.13.7")
         self.assertEqual(self.pod["imagePullSecrets"], [{"name": "default-registry-key"}])
-        service = self.objects["Service"]["spec"]
-        self.assertEqual((service["type"], service["ports"][0]["port"]), ("ClusterIP", 9090))
+
+    def test_render_keeps_the_cluster_ip_and_adds_a_node_port_for_ethos(self):
+        found = services()
+        self.assertEqual(sorted(found), ["ocloud-prometheus", "ocloud-prometheus-nodeport"])
+        cluster, node = found["ocloud-prometheus"], found["ocloud-prometheus-nodeport"]
+        self.assertEqual(cluster["type"], "ClusterIP")
+        self.assertEqual(cluster["ports"], [{"name": "web", "port": 9090, "targetPort": "web"}])
+        self.assertEqual(node["type"], "NodePort")
+        self.assertEqual(node["ports"], [{"name": "web", "port": 9090, "targetPort": "web",
+                                          "nodePort": 30909}])
+        self.assertEqual(node["selector"], cluster["selector"])
+        self.assertEqual(sorted(services(overrides=False)), ["ocloud-prometheus"])
+
+    def test_render_mounts_the_web_config_from_the_hand_made_secret(self):
+        args = self.container["args"]
+        self.assertIn("--web.config.file=/etc/prometheus/web/web.yml", args)
+        self.assertFalse([a for a in args if "enable-admin-api" in a or "enable-lifecycle" in a])
+        mount = {m["name"]: m for m in self.container["volumeMounts"]}["web"]
+        self.assertEqual(mount, {"name": "web", "mountPath": "/etc/prometheus/web", "readOnly": True})
+        web = {v["name"]: v for v in self.pod["volumes"]}["web"]["secret"]
+        self.assertEqual(web, {"secretName": "ocloud-prometheus-web",
+                               "items": [{"key": "web.yml", "path": "web.yml"}], "defaultMode": 0o440})
+        # /-/ready and /-/healthy answer 401 without credentials
+        for probe in ("readinessProbe", "livenessProbe"):
+            self.assertEqual(self.container[probe]["tcpSocket"], {"port": "web"})
+            self.assertNotIn("httpGet", self.container[probe])
+        self.assertNotIn("Secret", {o["kind"] for o in manifests()})
+
+    def test_render_without_the_web_secret_has_no_web_config(self):
+        pod = render("--set", "webSecret=")["Deployment"]["spec"]["template"]["spec"]
+        self.assertFalse([a for a in pod["containers"][0]["args"] if a.startswith("--web.config.file")])
+        self.assertNotIn("web", {v["name"] for v in pod["volumes"]})
 
 
 @unittest.skipUnless(HELM, "helm is not installed")
