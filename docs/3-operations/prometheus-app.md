@@ -462,7 +462,21 @@ On 2026-12-18 at idle, the first two queries showed these values (Ravi):
 
 The `/window` check of 2026-12-17 (section 6 results) gave 7841.6 J for joule and 7660.1 J for kepler over 60 s. That is 131 W and 128 W, so the page agrees with `/window`.
 
-## 11. References
+## 11. Agreement with the PDU collector
+
+The server power in Prometheus and in the PDU collector `/window` agree at idle. Under a load step they differ a little. Results, 2026-12-18 (Ravi, verified):
+
+| Case | Ratio Prometheus to collector `/window` |
+|---|---|
+| Server power at idle | 0.9999 to 1.0001 |
+| kepler server power, live run, load step of about 10 W at the start of the traffic window | 0.99765 (259.773 W against 260.385 W) |
+| CPU power from the agents, same runs | 0.99967 to 1.00001 |
+
+The cause is the time of each sample. The collector stamps each PDU reading with its poll time, and `/window` uses that time. Prometheus scrapes the collector every 5 s and stores each value at its scrape time, up to 5 s after the poll. The window edges in Prometheus thus fall up to 5 s later on the PDU data. At idle the power is flat, so the shift has no effect. At a load step, the shifted window holds a different part of the step.
+
+The collector now gives each energy and power reading in `/metrics` the poll time as a timestamp ([pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3). Prometheus keeps explicit timestamps, because the chart does not set `honor_timestamps: false`. It then stores each reading at its poll time, and the shift goes away. This is not deployed on galileo yet.
+
+## 12. References
 
 - Code: `charts/ocloud-prometheus/`, `stx-app-prometheus/`, `tools/build_stx_app.sh`. Tests: `tests/test_prometheus_app.py`.
 - [design.md](../1-overview/design.md) TD5, TD8, TD12, TD67, TD81, TD86, TD87, TD90. [deployment-plan.md](../1-overview/deployment-plan.md), sections 6 and 9. Metric names: [metrics-catalog.md](../2-interfaces/metrics-catalog.md), section 9, and [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3.

@@ -31,6 +31,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `record-prometheus-deploy` | Merged as `735cc1a` and pushed. | V |
 | Branch `plan-after-r2` | Merged as `a936610`. TD12 agreed, TD88 (`pti-o2` fork), TD89 (power-metrics, Proposed). | V |
 | Branch `prometheus-hub` | From `main`. Prometheus as the hub (R2b): TD12 rewritten, TD90; retention 365 days, agent scrape 1 s, NodePort 30909 with basic auth from a hand-made Secret. Guide sections 9 and 10. TB50 fixed. Merged as `03751fa`; applied on 2026-12-18 (Ravi). | V |
+| Branch `pdu-poll-timestamps` | From `main` (`93ac0cb`). The PDU collector gives each reading in `/metrics` its poll time; the record of the agreement with Prometheus. Not merged, not deployed. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 164 unit tests pass on Python 3.12 (2026-12-18). In the Python 3.9 image, 147 pass and 17 are skipped: the helm, rsync and PyYAML tests (TB50). `tools/test_classify.sh`: 9 pass. | V |
@@ -152,6 +153,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-18 | Plan after R2 (branch `plan-after-r2`): platform cores and kepler without the old form checked (Ravi); joule keeps the old unit disabled, Ravi decides. TD12 agreed: Prometheus does not feed InfluxDB. TD88 agreed: R3 is a `pti-o2` fork from 2.0.4, by an `oran-o2` image override. TD89 proposed: power-metrics as a cross-check in R6. kepler idle states as joule (F21). Next step: the specification files for R3. |
 | 2026-12-18 | Branch `prometheus-hub` (R2b): Prometheus as the hub agreed (Ravi). TD12 rewritten, TD90 (NodePort 30909, basic auth; R3 adds a second user). Guide section 9 for the change on the running application, section 10 for the web page. TB50 fixed (scan tests skip without PyYAML). |
 | 2026-12-18 | R2b Prometheus part applied (Ravi): package `03751fa` applied at 07:27:54 UTC on worker-1, gap about 2 min, 401 without login and 200 with it, six windows at ratio 1.0000. Branch `prometheus-hub-results` records it. |
+| 2026-12-18 | Server power from Prometheus against the PDU collector `/window`: 0.9999 to 1.0001 at idle, 0.99765 on a kepler load step (Ravi). Cause: Prometheus stored the PDU values at the scrape time. Branch `pdu-poll-timestamps`: the collector publishes the poll time. |
 
 ## 9. References
 
