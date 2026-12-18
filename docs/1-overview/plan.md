@@ -1,7 +1,7 @@
 # Plan
 
 **Purpose:** the rounds of work, with their goal, done criteria and dependencies.
-**Status:** current on 2026-12-18. R0, R1a, R1b, the kepler onboarding, R6a and R2 are merged and deployed. R2 has one open item: the old service unit on joule (section 3). R2b makes Prometheus the telemetry hub (TD12, TD90). R3 builds the O2ims performance API in a `pti-o2` fork (TD88). The live status of each round is in [tracker.md](../tracker.md), section 1.
+**Status:** current on 2026-12-18. R0, R1a, R1b, the kepler onboarding, R6a and R2 are merged and deployed. R2 has one open item: the old service unit on joule (section 3). R2b, the Prometheus part, is done: applied and verified on 2026-12-18 (TD12, TD90). The ETHOS backend and the comparison month of R2b are open. R3 builds the O2ims performance API in a `pti-o2` fork (TD88). The live status of each round is in [tracker.md](../tracker.md), section 1.
 
 ## 1. Round overview
 
@@ -54,7 +54,7 @@ flowchart LR
 | ETHOS part | A plan with the block fills the power fields and both KPI fields. A plan without the block has the same fingerprint and the same job steps as before. |
 | Console part | The user can choose groups from the ETHOS catalog. The results page shows the fields of section 8 of the contract. |
 | R2 | The application installs, updates and is removed from the active controller. The agent runs on joule and kepler on platform cores (met, V 2026-12-18: CPUs 0, 1, 4, 8, 12 on both nodes). The old form of TD58 is removed from both nodes (kepler met, V 2026-12-18; joule: the old unit is installed, inactive and disabled, Ravi decides). `/metrics` shows cumulative joules per socket and domain (met). Prometheus keeps the data after a restart (met, 2026-12-17). The path from Prometheus to InfluxDB is decided (TD12, agreed 2026-12-18). |
-| R2b | Prometheus keeps 365 days (`/api/v1/status/flags` shows `1y`). The agent job scrapes every 1 s. ETHOS on the KVM reaches Prometheus with basic auth, and a request without credentials gets 401. The ETHOS backend reads from Prometheus, with `/window` as the last resort, on live runs. One month of comparison data between Prometheus and `/window` exists. |
+| R2b | Prometheus keeps 365 days (`/api/v1/status/flags` shows `1y`). The agent job scrapes every 1 s. ETHOS on the KVM reaches Prometheus with basic auth, and a request without credentials gets 401 (these three met, V 2026-12-18). The ETHOS backend reads from Prometheus, with `/window` as the last resort, on live runs. One month of comparison data between Prometheus and `/window` exists. |
 | R3 | The conformance table in [standards.md](standards.md) is correct for the chosen version. A report for a window equals the Prometheus `increase()` for the same window. The four checks in section 7 are done. Regression: the FOCOM inventory and alarm paths still work after the `oran-o2` image override. |
 | R4 | FOCOM returns a report for a window and a resource. Its failure cases are tested. |
 | R5 | An ETHOS run record holds the same fields as before, with the new backend value. The report ID in `o2_telemetry_ref` leads back to the report. |

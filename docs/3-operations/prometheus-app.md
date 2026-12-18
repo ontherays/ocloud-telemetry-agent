@@ -1,7 +1,7 @@
 # Prometheus as a StarlingX application
 
 **Purpose:** install Prometheus on the StarlingX worker node worker-0 or worker-1 as the application `ocloud-prometheus`. It scrapes the agents and the PDU collector, keeps the data on a volume, and serves ETHOS on the KVM with basic auth (TD12, TD90).
-**Status:** applied since 2026-12-17 15:57:48 UTC on worker-0 or worker-1 (TD87), package from `82ca41e`, checked (section 6 results). The settings of TD90 (section 9) are not applied yet. The earlier attempts are in the section 2 and section 6 results. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Status:** applied on worker-0 or worker-1 (TD87). The package from `03751fa` with the settings of TD90 was applied at 2026-12-18 07:27:54 UTC and checked (section 9 results). The earlier attempts are in the section 2 and section 6 results. Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-prometheus` and the FluxCD manifests of `stx-app-prometheus/` (TD86). It is separate from the agent application `ocloud-telemetry` ([starlingx-app.md](starlingx-app.md)). It uses the same namespace and the same token Secret, and changes neither.
 
@@ -372,9 +372,24 @@ curl -s -m 10 -K <(printf 'user = "ethos:%s"\n' "$(cat ~/.ocloud-prometheus-pass
 curl -s -m 10 -G -K <(printf 'user = "ethos:%s"\n' "$(cat ~/.ocloud-prometheus-password)") "http://$WORKER:$PROM_NODEPORT/api/v1/query" --data-urlencode 'query=count(up{job="ocloud-agent"})' --data-urlencode "time=$((T0 - 3600))" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["result"][0]["value"][1])'   # the data of one hour before the change. Expected: 2
 ```
 
-Then do the `/window` comparison of section 6. Its script reads the same password file.
+Then do the `/window` comparison of section 6. Its script reads the same password file. Wait at least 2 minutes after the pod is `Running` before the comparison. A 60 s window that starts before the first scrape of the new pod gives a low ratio. At that edge, `increase()` extrapolates only half a scrape interval.
 
-Results: not run yet.
+Results, 2026-12-18 (Ravi, times in UTC as the controller printed them):
+
+| Check | Result |
+|---|---|
+| Secret and password file | Secret `ocloud-prometheus-web` made with the key `web.yml` only. Password file mode 600, 48 characters. Nothing printed (verified) |
+| Build | Four gates passed. Overrides: tag `v3.13.7`, `nodePort` 30909. Chart values: retention `365d`, agent job every `1s` with timeout `800ms`, PDU collector job every `5s`, `webSecret` `ocloud-prometheus-web`. Tarball sha256 `5307d327612aac329773289eea589d2b07e362533620dddb76a615b228228ca0`, the same on the KVM and on controller-1 (verified) |
+| Remove and delete | `uploaded` at 07:25:51, then deleted. The claim `ocloud-prometheus-data` stayed `Bound` (20Gi), and the volume was detached (verified) |
+| Upload and apply | Index gate count 1. `applied` at 07:27:54, about 50 s after the apply started (verified) |
+| Pod and Services | Pod 1/1 `Running` on worker-1. `ocloud-prometheus` ClusterIP 9090, `ocloud-prometheus-nodeport` 9090:30909 (verified) |
+| Basic auth | Without login: 401. With login: 200 (verified) |
+| Flags | Retention `1y` (365d), admin API `false`, lifecycle `false` (verified) |
+| Targets | `ocloud-agent` joule up 1s, `ocloud-agent` kepler up 1s, `pdu-collector` 192.168.206.200:5020 up 5s (verified) |
+| Data from before the change | `count(up{job="ocloud-agent"})` one hour before the change: 2 (verified) |
+| Gap in the data | About 2 minutes, from 07:25:51 to about 07:27:54. A run in that gap uses `/window` (verified) |
+| First comparison, 33 s after the pod started | Ratios 0.93 and 0.91. The 60 s window began before the first scrape of the new pod (verified) |
+| Comparison, `increase()` over 60 s against the agent `/window`, a few minutes later | Six windows, 3 for each node, all ratio 1.0000. 60 samples in each window. Slowest agent scrape 0.002 s. Clock difference from the KVM to Prometheus 0.0 s. joule about 7836 J, kepler about 7655 J for each 60 s (verified) |
 
 ## 10. View the data in the Prometheus web page
 

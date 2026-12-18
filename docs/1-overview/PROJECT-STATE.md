@@ -30,7 +30,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `prometheus-on-workers` | Merged as `82ca41e` and pushed. | V |
 | Branch `record-prometheus-deploy` | Merged as `735cc1a` and pushed. | V |
 | Branch `plan-after-r2` | Merged as `a936610`. TD12 agreed, TD88 (`pti-o2` fork), TD89 (power-metrics, Proposed). | V |
-| Branch `prometheus-hub` | From `main`. Prometheus as the hub (R2b): TD12 rewritten, TD90; retention 365 days, agent scrape 1 s, NodePort 30909 with basic auth from a hand-made Secret. Guide sections 9 and 10. TB50 fixed. Not merged, not applied. | V |
+| Branch `prometheus-hub` | From `main`. Prometheus as the hub (R2b): TD12 rewritten, TD90; retention 365 days, agent scrape 1 s, NodePort 30909 with basic auth from a hand-made Secret. Guide sections 9 and 10. TB50 fixed. Merged as `03751fa`; applied on 2026-12-18 (Ravi). | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 164 unit tests pass on Python 3.12 (2026-12-18). In the Python 3.9 image, 147 pass and 17 are skipped: the helm, rsync and PyYAML tests (TB50). `tools/test_classify.sh`: 9 pass. | V |
@@ -54,7 +54,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Agent on kepler: DaemonSet `2f030d1` of the StarlingX application, port 5010, token required, health on | Application since 2026-12-17 10:56 UTC. Before it the kubectl DaemonSet: `2f030d1` since 2026-12-17, `f345716` since 2026-12-15, first version `b97eceb` since 03:18 UTC on 2026-12-15. | kepler | V |
 | Run retention (TD61) | In use: limit 2048 MB, compression off. 122 runs used 12.16 MB. | joule | V |
 | StarlingX application `ocloud-telemetry` (`charts/`, `stx-app/`, `tools/build_stx_app.sh`) | Applied on controller-1 since 2026-12-17 10:56 UTC, package from `1b9f3c2`, image `2f030d1` from `registry.local:9001`. Agent gap about 2 minutes. Checks passed: [starlingx-app.md](../3-operations/starlingx-app.md), section 7. Next: the Prometheus chart. | joule, kepler | V |
-| StarlingX application `ocloud-prometheus` (`charts/ocloud-prometheus/`, `stx-app-prometheus/`) | Applied since 2026-12-17 15:57:48 UTC, package from `82ca41e`. Three targets up; `increase()` to `/window` ratio 1.0001 on both nodes; data kept after a restart (TD86, TD87). Guide: [prometheus-app.md](../3-operations/prometheus-app.md). | worker-0 or worker-1 | V |
+| StarlingX application `ocloud-prometheus` (`charts/ocloud-prometheus/`, `stx-app-prometheus/`) | Applied since 2026-12-18 07:27:54 UTC, package from `03751fa`: retention 365 days, agent scrape 1 s, NodePort 30909 with basic auth (TD90). Three targets up; `increase()` to `/window` ratio 1.0000 on both nodes; data from before the change kept (TD86, TD87). Guide: [prometheus-app.md](../3-operations/prometheus-app.md). | worker-0 or worker-1 | V |
 | PDU collector (`pdu_collector/`): server and RU power from PDU outlets 1, 2, 3, 6, 12, read-only, `/window` and `/metrics` on port 5020 | Running since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s, PDU user `ravi` with role `view`, certificate pinned (TD75 to TD80). First-day checks passed on 2026-12-17 ([pdu-collector.md](../3-operations/pdu-collector.md), section 5.1). | galileo | V |
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
@@ -151,6 +151,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-17 | `ocloud-prometheus` applied on a worker (Ravi): third upload from `82ca41e`; the apply stalled, because controller-0 held the volume and could not clean up the old pod. Abort, remove, volume ID check, empty claim deleted, apply again: `applied | completed` 15:57:48 UTC. Three targets up, ratio 1.0001, data kept after a restart. The old PV stays held by controller-0 (TB49). Branch `record-prometheus-deploy`. Next step: TD12 and the open R2 items. |
 | 2026-12-18 | Plan after R2 (branch `plan-after-r2`): platform cores and kepler without the old form checked (Ravi); joule keeps the old unit disabled, Ravi decides. TD12 agreed: Prometheus does not feed InfluxDB. TD88 agreed: R3 is a `pti-o2` fork from 2.0.4, by an `oran-o2` image override. TD89 proposed: power-metrics as a cross-check in R6. kepler idle states as joule (F21). Next step: the specification files for R3. |
 | 2026-12-18 | Branch `prometheus-hub` (R2b): Prometheus as the hub agreed (Ravi). TD12 rewritten, TD90 (NodePort 30909, basic auth; R3 adds a second user). Guide section 9 for the change on the running application, section 10 for the web page. TB50 fixed (scan tests skip without PyYAML). |
+| 2026-12-18 | R2b Prometheus part applied (Ravi): package `03751fa` applied at 07:27:54 UTC on worker-1, gap about 2 min, 401 without login and 200 with it, six windows at ratio 1.0000. Branch `prometheus-hub-results` records it. |
 
 ## 9. References
 
