@@ -40,7 +40,7 @@ This is the conformance statement (ICS, ISO/IEC 9646-7) of the deployed API agai
 
 | Item | Value |
 |---|---|
-| Implementation | `pti-o2` fork, commit `849662d`, image `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272`, application `oran-o2` `24.09-25.perf1`, in use since 2026-12-18 |
+| Implementation | `pti-o2` fork, commit `849662d`, image `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272`, application `oran-o2` `24.09-25.perf1`, in use since 2026-12-18. The corrections of TB56 and TB57 are in `c74f3c5` (`24.09-25.perf2`), built and not deployed. |
 | Performance base path | `/o2ims-infrastructurePerformance/v2`. The name form is deviation D1. It applies to every row of section 3.1, so the status column leaves it out. |
 | Dictionary base path | `/o2ims-infrastructureInventory/v1`, the path of `pti-o2` 2.0.4 |
 | Proof "live" | Ravi called it on the deployed system on 2026-12-18 ([o2ims-performance-design.md](o2ims-performance-design.md), section 11.2) |
@@ -51,7 +51,7 @@ This is the conformance statement (ICS, ISO/IEC 9646-7) of the deployed API agai
 | Resource | Method | Clause | Status | Proof | Note |
 |---|---|---|---|---|---|
 | `/measurementJobs` | POST | 3.7.4.2.3.1 | conforms | tests | 400 when the interval is not a multiple of the source interval |
-| `/measurementJobs` | GET | 3.7.4.2.3.2 | deviation, not declared (TB56) | live | The list is correct. The default attribute selection is not. |
+| `/measurementJobs` | GET | 3.7.4.2.3.2 | conforms from `perf2` (TB56) | tests | In `perf1`, the default attribute selection is not correct |
 | `/measurementJobs/{id}` | GET | 3.7.4.3.3.2 | conforms | tests | - |
 | `/measurementJobs/{id}` | PATCH | 3.7.4.3.3.4 | conforms | tests | 403 for a preinstalled job, 412 for a wrong ETag |
 | `/measurementJobs/{id}` | DELETE | 3.7.4.3.3.5 | conforms | tests | 403 for a preinstalled job, 409 for a job that is not suspended |
@@ -59,9 +59,9 @@ This is the conformance statement (ICS, ISO/IEC 9646-7) of the deployed API agai
 | `/measurementJobs/{id}/resume` | POST | 3.7.4.8.3.1 | conforms | tests | - |
 | `/performanceServiceConfiguration` | GET | 3.7.4.4.3.2 | conforms | tests | - |
 | `/performanceServiceConfiguration` | PUT | 3.7.4.4.3.3 | deviation D5 | tests | Only 365 days is accepted |
-| `/performanceServiceConfiguration` | PATCH | 3.7.4.4.3.4 | deviation D5, and one not declared (TB57) | tests | The response holds all attributes, not only the changed ones |
+| `/performanceServiceConfiguration` | PATCH | 3.7.4.4.3.4 | deviation D5 | tests | Only 365 days is accepted. In `perf1`, the response holds all attributes, not only the changed ones (TB57). |
 | `/performanceSubscriptions` | POST | 3.7.4.5.3.1 | deviation D2, D4 | live | Live with NOTIFICATION and SAMPLE at 10 s. The refusals of D4 are in the tests. |
-| `/performanceSubscriptions` | GET | 3.7.4.5.3.2 | deviation, not declared (TB56) | tests | An invalid attribute selector gives no 400 |
+| `/performanceSubscriptions` | GET | 3.7.4.5.3.2 | conforms from `perf2` (TB56) | tests | In `perf1`, an invalid attribute selector gives no 400 |
 | `/performanceSubscriptions/{id}` | GET | 3.7.4.6.3.2 | conforms | tests | - |
 | `/performanceSubscriptions/{id}` | PATCH | 3.7.4.6.3.4 | deviation D2, D4 | tests | The same rules as POST |
 | `/performanceSubscriptions/{id}` | DELETE | 3.7.4.6.3.5 | conforms | live | 204 |
@@ -71,22 +71,24 @@ This is the conformance statement (ICS, ISO/IEC 9646-7) of the deployed API agai
 | Resource | Method | Clause | Status | Proof | Note |
 |---|---|---|---|---|---|
 | `/api_versions`, also below `/v2` | GET | 3.1.8.2 | conforms | live | 2.3.0. The exact form is in ETSI GS NFV-SOL 013, clause 9.3, which was not read (assumed). |
-| `/performanceDictionaries` | GET | 3.2.4.16.3.2 | deviation, not declared (TB56, TB58) | tests | The default attribute selection and the base path |
-| `/performanceDictionaries/{id}` | GET | 3.2.4.15.3.2 | deviation, not declared (TB58) | tests | The base path |
-| `/resourceTypes/{id}/performanceDictionary` | GET | 3.2.4.15.3.2 | deviation, not declared (TB58) | tests | The base path |
+| `/performanceDictionaries` | GET | 3.2.4.16.3.2 | deviation D7 | tests | The base path. In `perf1`, the default attribute selection is not correct (TB56). |
+| `/performanceDictionaries/{id}` | GET | 3.2.4.15.3.2 | deviation D7 | tests | The base path |
+| `/resourceTypes/{id}/performanceDictionary` | GET | 3.2.4.15.3.2 | deviation D7 | tests | The base path |
 
 ### 3.3 Result
 
+The table counts `perf2`.
+
 | Status | Rows | Which |
 |---|---|---|
-| conforms (apart from D1) | 10 | 9 performance rows and `api_versions` |
-| deviation, declared only | 3 | Configuration PUT (D5), subscription POST and PATCH (D2, D4) |
-| deviation, at least one not declared | 6 | TB56, TB57, TB58 |
+| conforms (apart from D1) | 12 | 11 performance rows and `api_versions` |
+| deviation, declared | 7 | Configuration PUT and PATCH (D5), subscription POST and PATCH (D2, D4), the three dictionary routes (D7) |
+| deviation, not declared | 0 | In `perf1`, TB56 and TB57 are open on 4 rows |
 | not implemented | 0 | - |
 
-Every mandatory route exists, and an unsupported method gives 405 (tests). The API is not fully conformant, because of the deviations. Ravi decides for TB56 to TB58: a correction in the fork, or a new declared deviation.
+Every mandatory route exists, and an unsupported method gives 405 (tests). The API is not fully conformant, because of the deviations. Ravi decided on 2026-12-19: correct TB56 and TB57 in the fork, and declare TB58 as D7.
 
-Report delivery has no row in the specification. Clause 3.7.5 defines no notification, and the notes under 3.7.6.2.5 and 3.7.6.2.6 leave the format open. NOTIFICATION delivery was proven live on 2026-12-18: 8 reports, one every 10 s, in the local format `ocloud-perf-report/1.0`.
+Report delivery has no row in the specification. Clause 3.7.5 defines no notification, and the notes under 3.7.6.2.5 and 3.7.6.2.6 leave the format open. NOTIFICATION delivery was proven live on 2026-12-18: 8 reports, one every 10 s, in the local format `ocloud-perf-report/1.0`. The callback authentication deviates from v13 3.1.7: a static bearer token over verified TLS, not mutual TLS and OAuth 2.0 (D8).
 
 Two points were not checked, because ETSI GS NFV-SOL 013 was not read. They are the `Version` request header (its clause 9.4) and the detailed rules for attribute selectors (its clause 5.3).
 

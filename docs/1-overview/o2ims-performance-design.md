@@ -1,7 +1,7 @@
 # O2ims performance extension of pti-o2: design
 
 **Purpose:** the design of the O2ims performance API in our `pti-o2` fork (round R3): base, API, data, report service, dictionary, deployment and tests.
-**Status:** approved by Ravi on 2026-12-18, with his answers to the open questions in section 12. Built on 2026-12-18 (section 11.1), in use on StarlingX since 2026-12-18 13:27:06 UTC (section 11.2): `main` of `~/pti-o2-performance`, commits `473f272`, `95d661a` and `849662d`. The decisions are TD10 and TD88 in [design.md](design.md).
+**Status:** approved by Ravi on 2026-12-18, with his answers to the open questions in section 12. Built on 2026-12-18 (section 11.1), in use on StarlingX since 2026-12-18 13:27:06 UTC (section 11.2): `main` of `~/pti-o2-performance`, commits `473f272`, `95d661a` and `849662d`. The fork changes for R4 (TD91) are built on 2026-12-19 and not deployed: sections 10.12 and 11.3. The decisions are TD10, TD88 and TD91 in [design.md](design.md).
 
 The O2ims specification (O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v13.00) is "v13" in this document. O-RAN.WG6.TS.O2-GA&P-R005-v12.00 is "GA&P". Both are licensed: this document cites clause numbers and copies no text.
 
@@ -61,7 +61,7 @@ Read on 2026-12-18 in public clones outside the repositories of Ravi: `~/researc
 | Dictionary routes | New routes in the inventory namespace (`o2ims/performance/views.py`), entries in `dictionary.py`. The 2.0.4 resource type route stays unchanged (section 12.3). |
 | Tables | SQLAlchemy Core tables in their own metadata (`o2ims/performance/schema.py`), access in `store.py`. The 2.0.4 mappers and unit of work stay unchanged. |
 | PSM | A second cotyledon service in `resource_watcher.py`, beside `WatcherService`. It does not use the 10 s watcher tree, so a failed inventory probe does not stop the reports. The `watcher` container needs one new mount for the Prometheus password (section 12.3). Code: `o2ims/performance/psm.py`, `watcher_service.py`. |
-| Delivery | Our own HTTP call with a timeout, because `SMOClient` has none. It uses the same SMO CA and `[PUBSUB]` OAuth2 settings. |
+| Delivery | Our own HTTP call with a timeout, because `SMOClient` has none. It uses the same SMO CA and `[PUBSUB]` OAuth2 settings. From `c74f3c5`, a callback below the `[CALLBACK]` prefix gets the callback token (section 6.4). |
 
 The fork keeps three facts of 2.0.4 as they are. The process turns off the TLS check of outgoing HTTPS calls (`o2ims/views/authprov.py:33`). The server key is in a ConfigMap (chart `templates/serverkey.yaml`). The service account has `cluster-admin`.
 
@@ -116,13 +116,23 @@ All routes of v13 table 3.7.3-1 are mandatory. Every other method on these paths
 | `/performanceSubscriptions/{performanceSubscriptionId}` | DELETE | none | 204 | 404 | 3.7.4.6.3.5 |
 | `/api_versions` (before `/v2`) and `/v2/api_versions` | GET | none | 200, API versions with 2.3.0 | none | 3.1.8 |
 
+The lists follow these rules from `c74f3c5` (TB56):
+
+- With no selector, or with `exclude_default`, the job list leaves out `measuredResources` and `collectedMeasurements`. The dictionary list leaves out `supportedMeasurements`. A subscription has no default exclusion in v13.
+- `all_fields` gives every attribute.
+- `fields` gives the identifier and the named attributes, as in 2.0.4.
+- An unknown attribute name gives 400. Only the first part of a path (`a/b`) is checked, and the answer holds the full attribute `a`.
+- A GET of one job or one dictionary always gives every attribute.
+
+A PATCH of the configuration returns only the attributes whose value changed (TB57). Its ETag is the ETag of the full configuration.
+
 Errors use the ProblemDetails type of v13 3.1.5. Each job, subscription and the configuration has an ETag. A PATCH or PUT with an `If-Match` that does not match returns 412.
 
 ### 4.3 Dictionary routes
 
 | Path (after the inventory base path) | Method | Success | Clause |
 |---|---|---|---|
-| `/performanceDictionaries` | GET (query `filter`, `fields`) | 200, PerformanceDictionary array | 3.2.4.16 |
+| `/performanceDictionaries` | GET (the same query parameters as the job list) | 200, PerformanceDictionary array | 3.2.4.16 |
 | `/performanceDictionaries/{performanceDictionaryId}` | GET | 200, PerformanceDictionary | 3.2.4.15.2.1 |
 | `/resourceTypes/{resourceTypeId}/performanceDictionary` | GET | 200, PerformanceDictionary; 404 if the type has none | 3.2.4.15.2.2 |
 
@@ -246,6 +256,9 @@ The PSM reads raw samples with an instant query of a range selector, `GET /api/v
 | Case | Behaviour |
 |---|---|
 | Normal | POST of the report JSON to the callback, timeout 5 s. A 2xx moves the `cursor` to the window end and adds 1 to `sequence`. |
+| Callback token (D8, from `c74f3c5`) | The section `[CALLBACK]` of `o2app.conf` has `token_prefix` and `token_file`. Only an `https` callback below the prefix gets the token, as a bearer token. The PSM reads the file at each POST, so a new token needs no restart. The chart default of the prefix is empty, so no callback gets a token. Without a token file, the POST has no token. If `[PUBSUB]` has an `smo_auth_url`, the OAuth2 token replaces the callback token. The live count of that setting was 0 on 2026-12-18. |
+| Redirect (from `c74f3c5`) | A 3xx is a failed delivery. The PSM never follows it. |
+| Log (from `c74f3c5`) | One line for each try, with the subscription ID, the sequence and the HTTP status: `report sent` (INFO), `report refused, will retry` or `report not delivered, will retry` (WARNING). No line holds the callback address or the token. |
 | CONNECTION LOST (callback unreachable or not 2xx) | The `cursor` does not move. The PSM tries again after 10 s, then doubles the wait up to 300 s. The data stays in Prometheus, so the PSM holds no copy. |
 | Recovery | The PSM sends the missed windows in time order, at most 6 reports in each tick. This prevents a data storm (v13 2.1.7.2.6). |
 | Backlog limit | 24 h, the key `backlogLimitSeconds` in the `extensions` of the configuration (Q4). The PSM keeps only the `cursor` (the end of the last sent window) for each subscription, and builds each missed report again from Prometheus. If the `cursor` is older than the limit, the PSM skips to the current window. It sends one report that marks the skipped span as unavailable, reason `backlog_dropped`. |
@@ -701,10 +714,159 @@ sysinv replaces the fork when a StarlingX `oran-o2` bundle with a higher version
 
 ```bash
 ls /usr/local/share/applications/helm/ | grep '^oran-o2-'   # Expected: oran-o2-24.09-25.tgz only
-system application-show oran-o2 | grep -E " app_version | status "   # Expected: app_version 24.09-25.perf1, status applied
+system application-show oran-o2 | grep -E " app_version | status "   # Expected: app_version 24.09-25.perf1, or 24.09-25.perf2 after section 10.12, and status applied
 ```
 
 Before the patch, read the patch contents for a new `oran-o2` bundle. After the patch, a new bundle file or the version 24.09-25 means that StarlingX replaced the fork. Then run step 5 again.
+
+### 10.12 R4 update to 24.09-25.perf2
+
+**Status:** built offline on 2026-12-19 (section 11.3). Nobody ran these steps. The package holds the fork changes F1 to F8 of TD91.
+
+Stop at the first line whose output differs from the expected output. The FOCOM part of the rollout is in the FOCOM receiver design (TD91), section 11. The order of the two parts is free, because the report service sends nothing without a subscription.
+
+| Step | Content | Hosts |
+|---|---|---|
+| 1 | Probe of FOCOM from a worker | KVM |
+| 2 | Image push and public check | KVM, controller-1 |
+| 3 | Secret `oran-o2-focom-callback` | KVM |
+| 4 | L1 before, and the copy of the package | KVM |
+| 5 | Override of the callback prefix | controller-1 |
+| 6 | Application update | controller-1 |
+| 7 | Place of the pod, L0 and L1 after | KVM |
+
+#### Step 1: probe from a worker
+
+The probe of 2026-12-19 ran while the pod was on kepler. The update moves the pod to worker-0 or worker-1 (F8), and nobody proved the path from there. The Prometheus pod already runs on one of the two workers, and its image has `wget`. This step changes nothing.
+
+**KVM**
+
+```bash
+kubectl -n ocloud-telemetry get pod -l app=ocloud-prometheus -o wide   # Expected: Running, NODE worker-0 or worker-1
+kubectl -n ocloud-telemetry exec deploy/ocloud-prometheus -- wget -T 5 -q -O - --no-check-certificate https://192.168.8.69:30502/health   # Expected: JSON with "status": "healthy"
+```
+
+A timeout means that the worker has no path to FOCOM. Do not update: F8 would then stop the reports. The failure table of the FOCOM receiver design, section 3.4, gives the next check. The other worker stays unproven until the pod runs there.
+
+#### Step 2: image
+
+The repository is public since 2026-12-18, so a new tag is public too. The check proves it.
+
+**KVM**
+
+```bash
+docker login bmw.ece.ntust.edu.tw   # asks for the user and the password. Expected: Login Succeeded
+docker push bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:c74f3c5   # Expected last line: c74f3c5: digest: sha256:... size: ...
+docker logout bmw.ece.ntust.edu.tw   # Expected: Removing login credentials for bmw.ece.ntust.edu.tw
+```
+
+**KVM, then controller-1** (the same two lines on each host; on controller-1, run `export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` first)
+
+```bash
+T=$(curl -s -m 10 "https://bmw.ece.ntust.edu.tw/v2/auth?service=bmw.ece.ntust.edu.tw&scope=repository:ravi/pti-o2-performance:pull" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("token") or d.get("access_token"))')   # anonymous pull token. Expected: no output
+curl -s -m 10 -o /dev/null -w '%{http_code}\n' -I -H "Authorization: Bearer $T" -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json' https://bmw.ece.ntust.edu.tw/v2/ravi/pti-o2-performance/manifests/c74f3c5   # Expected: 200
+```
+
+#### Step 3: Secret oran-o2-focom-callback
+
+The same token file later makes the FOCOM Secret `focom-callback-token` (namespace `o2`, key `tokens`) on zhongkui. The token is valid for the callback route only.
+
+**KVM**
+
+```bash
+CB=$HOME/.ocloud-focom-callback-token   # Expected: no output
+[ -e "$CB" ] || (umask 077; openssl rand -hex 32 | tr -d '\n' > "$CB")   # makes the file once. Expected: no output
+stat -c '%a %s' "$CB"   # Expected: 600 64
+kubectl -n oran-o2 create secret generic oran-o2-focom-callback --from-file=token="$CB"   # Expected: secret/oran-o2-focom-callback created
+kubectl -n oran-o2 get secret oran-o2-focom-callback -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'   # key names only. Expected: token
+```
+
+#### Step 4: L1 before, and the package
+
+**KVM** (keep this shell open for step 7)
+
+```bash
+E=~/o2-evidence/o2ims-l1-perf2; mkdir -p "$E"   # Expected: no output
+l1() { for r in health resource-pools resource-types alarms alarm-records; do printf '%s ' "$r"; curl -s -o "$E/$1-$r.json" -w '%{http_code}\n' --cacert ~/smo-pki/smo-ca.crt -H @<(printf 'Authorization: Bearer %s\n' "$(cat ~/smo-pki/focom-token)") "https://192.168.8.69:30502/api/v1/ims/75b9f216-1a49-40be-8973-468cf9b28790/$r"; done; kubectl -n oran-o2 get pvc oran-o2-db-pv -o jsonpath='{.metadata.uid} {.status.phase}{"\n"}' | tee "$E/$1-pvc.txt"; }   # Expected: no output
+l1 before   # Expected: five lines with 200, then the volume UID and Bound
+curl -s -m 5 http://127.0.0.1:8081/lock | grep -o '"held":false'   # ETHOS testbed lock. Expected: "held":false
+curl -s --cacert ~/smo-pki/smo-ca.crt -H @<(printf 'Authorization: Bearer %s\n' "$(cat ~/smo-pki/nfo-token)") -H "O2dms-Deployment-Manager-Id: 3e68fdf5-89f0-3ebb-ad3f-0ac8793d24b2" https://192.168.8.69:30503/o2dms/v1/nfdeployments | python3 -c 'import json,sys; d = json.load(sys.stdin)["items"]; print(len(d), "deployments,", sum(i["phase"] in ("PENDING", "INSTANTIATING", "TERMINATING") for i in d), "in progress")'   # Expected: N deployments, 0 in progress
+md5sum ~/oran-o2-24.09-25.perf2.tgz   # Expected: 20f5cf9419ce73857e21891171aa2b5b  /home/oai-gnb/oran-o2-24.09-25.perf2.tgz
+scp -J root@192.168.8.35 ~/oran-o2-24.09-25.perf2.tgz sysadmin@10.10.10.2:   # Expected: oran-o2-24.09-25.perf2.tgz 100%
+```
+
+#### Step 5: callback prefix
+
+The token goes only to a callback below this prefix. `--reuse-values` is mandatory. Without it, the command deletes all other user overrides, also the site configuration and the certificates (`cgtsclient/v1/helm_shell.py:122-125`). The command prints all overrides with their keys, so the output goes to `/dev/null`. The override has no effect before step 6.
+
+**controller-1**
+
+```bash
+source /etc/platform/openrc   # Expected: no output
+(umask 077; system helm-override-show oran-o2 oran-o2 oran-o2 > ~/oran-o2-overrides-before-perf2.txt)   # backup, holds keys: never print or copy it. Expected: no output
+keys() { system helm-override-show oran-o2 oran-o2 oran-o2 | grep -oE '(applicationconfig|servercrt|serverkey|smocacrt|affinity|nodeHostnames|o2service|tokenPrefix|persistence: false)' | sort | uniq -c; }   # names only. Expected: no output
+keys   # Expected: applicationconfig, servercrt, serverkey and smocacrt, and no other name (assumed, nobody listed the live names)
+system helm-override-update oran-o2 oran-o2 oran-o2 --reuse-values --set o2ims.callback.tokenPrefix=https://192.168.8.69:30502/api/v1/performance > /dev/null; echo $?   # Expected: 0
+keys   # Expected: the same lines, and tokenPrefix
+```
+
+If `affinity` or `nodeHostnames` is in the list, stop: an override replaces the pinning of F8. If `o2service` or `persistence: false` is in the list, stop, for the reasons in section 10.8. If a name is absent after the update, do not run step 6. Restore the missing values from the site files first.
+
+#### Step 6: application update
+
+The update recreates the pod. O2ims does not answer for a short time. The database volume moves with the pod to the worker.
+
+**controller-1**
+
+```bash
+md5sum ~/oran-o2-24.09-25.perf2.tgz   # Expected: 20f5cf9419ce73857e21891171aa2b5b  /home/sysadmin/oran-o2-24.09-25.perf2.tgz
+system application-show oran-o2 | grep -E " app_version | status "   # Expected: app_version 24.09-25.perf1, status applied
+system application-update -n oran-o2 -v 24.09-25.perf2 --reuse-user-overrides true ~/oran-o2-24.09-25.perf2.tgz   # Expected: a table with app_version 24.09-25.perf2 and status updating
+for i in $(seq 1 90); do s=$(system application-list | awk -F'|' '/ oran-o2 /{print $3 "|" $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 10; done   # Expected last line: 24.09-25.perf2 | applied | completed
+```
+
+Rollback to `perf1`. The Secret and the prefix can stay, because `perf1` reads neither.
+
+**controller-1**
+
+```bash
+md5sum ~/oran-o2-24.09-25.perf1.tgz   # Expected: 87d15ebce926e8d846cc6aac68a9bef2  /home/sysadmin/oran-o2-24.09-25.perf1.tgz
+system application-update -n oran-o2 -v 24.09-25.perf1 --reuse-user-overrides true ~/oran-o2-24.09-25.perf1.tgz   # Expected: a table with app_version 24.09-25.perf1 and status updating
+```
+
+Then run the same loop. Expected last line: `24.09-25.perf1 | applied | completed`.
+
+#### Step 7: checks after the update
+
+The probe file is `$HOME/focom-reach.py` on the KVM, from the FOCOM receiver design, section 3.4. It uses no token.
+
+**KVM** (the shell of step 4)
+
+```bash
+kubectl -n oran-o2 get pod -o wide | grep o2api   # Expected: Running, NODE worker-0 or worker-1
+kubectl -n oran-o2 get deploy o2api -o jsonpath='{range .spec.template.spec.containers[*]}{.name}={.image}{"\n"}{end}'   # Expected: postgres and redis unchanged; o2pubsub, watcher and o2api = registry.local:9001/bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:c74f3c5
+kubectl -n oran-o2 exec deploy/o2api -c watcher -- sh -c 'ls /secrets/focom /secrets/prometheus; wc -c < /secrets/focom/token; grep -A1 "^\[CALLBACK\]" /configs/o2app.conf'   # Expected: token, password, 64, [CALLBACK], token_prefix = https://192.168.8.69:30502/api/v1/performance
+kubectl -n oran-o2 exec deploy/o2api -c watcher -- printenv LOGGING_CONFIG_LEVEL   # the report lines need INFO. Expected: INFO
+kubectl -n oran-o2 exec -i deploy/o2api -c watcher -- /.venv/bin/python - 192.168.8.69 30502 < "$HOME/focom-reach.py"   # L0. Expected: tcp ok from <pod address>, trust /configs/smoca.crt, /health 200, /api/v1/ims 401
+l1 after   # Expected: as before. A 502 on the first call can occur while the pod starts. Run it again.
+cmp "$E/before-pvc.txt" "$E/after-pvc.txt" && echo "same volume"   # Expected: same volume
+for r in resource-pools:resource_pools:resourcePoolId resource-types:resource_types:resourceTypeId; do python3 -c 'import json,sys; e,s=sys.argv[1:]; f,k,i=s.split(":"); a,b=({x[i] for x in json.load(open(f"{e}/{p}-{f}.json"))[k]} for p in ("before","after")); print(f, "same" if a==b else "DIFFERENT")' "$E" "$r"; done   # Expected: resource-pools same, resource-types same
+sleep 120; kubectl -n oran-o2 exec deploy/o2api -c postgres -- sh -c 'psql -U "$POSTGRES_USER" -d o2ims -tAc "select consumer_job_id, state, status from perf_job order by 1"'   # Expected: preinstalled-cpu-energy|ACTIVE|RUNNING and preinstalled-server-power|ACTIVE|RUNNING
+```
+
+After FOCOM makes its subscription, the watcher log shows one line for each report:
+
+```bash
+kubectl -n oran-o2 logs deploy/o2api -c watcher --since=5m | grep -E 'report (sent|refused|not delivered)|callback token'   # Expected: "report sent: subscription <id> sequence <n> HTTP 204" every 10 s
+```
+
+| Log text | Meaning |
+|---|---|
+| `report refused, will retry: ... HTTP 401` | The two Secrets hold different tokens, or the prefix does not match the callback |
+| `report refused, will retry: ... HTTP 400` | FOCOM cannot accept the report. The service sends the same report again for up to 24 h, so no later report arrives. Read the FOCOM log. |
+| `report refused, will retry: ... HTTP 302` | A redirect. It is never followed (F3). |
+| `report not delivered, will retry: ... SSLError` | The SMO CA does not match the FOCOM certificate |
+| `callback token not read` | The Secret is absent or empty. The report goes out without a token, and FOCOM answers 401. |
 
 ## 11. Test plan for the code round
 
@@ -797,6 +959,25 @@ L4 checks the recovery of the report service after a callback stop of 2 minutes.
 
 The service tries again after 10 s, 20 s, 40 s and 80 s (section 6.4). With a stop of 2 minutes, the missed reports arrive about 30 s to 40 s after step 5. They are about 16 reports, at most 6 in each tick of 1 s. L4 passes when each sequence number arrives once and in order, and each window starts at the end of the window before it.
 
+### 11.3 Results of the R4 fork build (2026-12-19)
+
+The KVM runs gave all results (verified). The logs are in `~/o2-evidence/pti-o2-performance/`. Nothing is pushed or deployed.
+
+| Item | Result |
+|---|---|
+| Commits | Branch `r4-fork-build` of `~/pti-o2-performance`, from `849662d`: `c74f3c5` (code and tests), `528dac3` (chart patch and package) |
+| Unit and contract tests | 104 pass, of which 66 are for the performance API (R3: 82 and 44). `flake8` has no finding. File `full-suite-20261219T091215Z.txt`. |
+| Local run | `local-run-20261219T090907Z/`: 42 checks pass. The callback uses TLS with a private CA and a token. |
+| F1, SMO CA | Without `/configs/smoca.crt`, each try gives `SSLError`, and the receiver gets no request. With it, the reports arrive. |
+| F2, token | A callback outside the prefix got no token. With no token file the answer was 401. After the file appeared, sequence 1 arrived with no restart. |
+| F3 and Q7, refusals | After a 302 and after a 400, the PSM sent the same sequence again. After the receiver accepted it, the later reports followed in order. The PSM did not follow the redirect. |
+| L4 with a fake receiver | Receiver stop of 2 minutes: 34 reports in sequence, no gap and no duplicate |
+| F4, log | One line for each stored report. The log holds no token and no callback address. |
+| F9, connected state | Not necessary. `OCloud.ServerPduConnected` is in the dictionary since `473f272`, with the metric `ocloud_telemetry_pdu_server_connected` and its own definition ID `fde4ee03-666c-53a2-8060-4e472834b298`. The preinstalled server power job collects it, and the reports of the local run hold it. A server that is not connected for 5 minutes leaves the job, so its reports then have no value 0. |
+| Image | `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:c74f3c5`, local only. The source files in the image match the commit. |
+| Package | `~/oran-o2-24.09-25.perf2.tgz` on the KVM, md5 `20f5cf9419ce73857e21891171aa2b5b`, 12 files with `checksum.md5`. Chart `v2.0.4-perf.2+STX.stx`. Built behind 11 gates with helm v3.14.4. |
+| New gates | The rendered `watcher` mounts the ConfigMap `oran-o2-smocacrt` at `/configs/smoca.crt` (F1). The rendered Deployment has the required node affinity with `worker-0` and `worker-1` (F8). Three bad inputs (no mount, kepler in the list, a site affinity) each stop the build. |
+
 ## 12. Answers to the open questions
 
 ### 12.1 Answers
@@ -818,7 +999,7 @@ Ravi answered on 2026-12-18. Two checks came first, read only:
 | Q8 | The file `pm-dictionary/ocloud-du-pm-dictionary.json` | Kept until the fork dictionary is live | 8.3 |
 | Q9 | Delivery of the Prometheus password to the PSM | A Kubernetes Secret mounted as a file. `o2app.conf` holds only the file path. This needs a chart change. | 2.2, 2.3, 6.3, 10.3 |
 | Q10 | Resource of the CPU package energy | The `pserver` resource, with the socket as a label | 8.2 |
-| Q11 | Authentication of the callback | As the 2.0.4 notifications: SMO CA and the `[PUBSUB]` OAuth2 settings (assumed to work for FOCOM: the FOCOM callback route of R4 settles it) | 2.3 |
+| Q11 | Authentication of the callback | As the 2.0.4 notifications: SMO CA and the `[PUBSUB]` OAuth2 settings Two facts change this for FOCOM (2026-12-19): the `watcher` container had no SMO CA (TB59, fixed by F1), and FOCOM uses a callback token (D8). | 2.3, 6.4 |
 | Q12 | Place of the fork | A new repository `~/pti-o2-performance` from tag `2.0.4` (`6748085`). It keeps the upstream `LICENSE`. Tag `2.0.4` has no NOTICE file. | 2.3 |
 | Q13 | Process of the PSM | A second service in the `watcher` process. Q9 needs a chart change, so the chart changes in one place: a Secret volume and its mount in the `watcher` container. No new container. | 2.3, 10.3 |
 | Units | Unit of the report samples | Joules (and watts) as stored. The dictionary gives the standard unit of `PEE.Energy` (kWh, TS 28.552 5.1.1.19.3) and the factor 3 600 000 (TS 28.554 6.7.3.4.2 note 1). | 8.2 |
@@ -835,10 +1016,12 @@ The code round answers Q14 (V, 2026-12-18): the shipped package `oran-o2-24.09-2
 | D4 | v13 3.7.6.2.5 (`reportDeliveryMechanism`) | FILE and STREAM return 400 | NOTIFICATION covers the FOCOM need (decision 2 of TD10) |
 | D5 | v13 3.7.6.2.4 note 1 (`retentionPeriod`) | Only 365 days is accepted. The note allows a minimum, not a fixed value. | The API never claims a retention that Prometheus does not have (Q6) |
 | D6 | StarlingX application metadata | `upgrades.auto_update: false` and `downgrades.auto_downgrade: "false"` in the fork package | StarlingX must not replace the fork on a platform update. See the limit in section 12.3. |
+| D7 | v13 3.2.2, 3.2.4.15.2 and 3.2.4.16.2 (dictionary routes) | The dictionary routes are below `/o2ims-infrastructureInventory/v1`. v13 sets the major version 2 and the name `O2ims_infrastructureInventory`. | The base `pti-o2` 2.0.4 serves the inventory there, and FOCOM uses that path. A new path breaks FOCOM (TB58). |
+| D8 | v13 3.1.7 (security of notifications) | The report callback uses TLS with a verified server certificate and a static bearer token. v13 asks for mutual TLS and OAuth 2.0. | Keycloak has no HTTPS, and mutual TLS needs a second FOCOM listener. Move to OAuth 2.0 after Keycloak has HTTPS (TD91, Q1). |
 
 The Q7 answer named GA&P for the alarm expectation. That text is in v13 2.1.7.2.6. GA&P 3.9 has no such statement (V, the text of GA&P 3.9 read on 2026-12-18).
 
-The comparison with v13 on 2026-12-19 found three more differences that are not declared here: TB56, TB57 and TB58 in [tracker.md](../tracker.md). The status of each route is in [standards.md](standards.md), section 3.
+The comparison with v13 on 2026-12-19 found three more differences. TB58 is now D7. The fork corrects TB56 and TB57 from `c74f3c5` ([tracker.md](../tracker.md)). The deployed `perf1` still has both until the update of section 10.12. The status of each route is in [standards.md](standards.md), section 3.
 
 ### 12.3 Decisions of the code round
 
