@@ -388,13 +388,13 @@ sequenceDiagram
 
 ### 10.5 Prometheus as the hub
 
-Agreed by Ravi, 2026-12-18 (TD12, TD90). A solid arrow is a call that exists or is agreed. A dashed arrow is a fallback or a later call. The O2ims performance API is not built (R3).
+Agreed by Ravi, 2026-12-18 (TD12, TD90). A solid arrow is a call that exists or is agreed. A dashed arrow is a fallback or a later call. The O2ims performance API runs since 2026-12-18 (R3). The FOCOM and ETHOS calls to it are not built (R4, R5).
 
 ```mermaid
 flowchart LR
   ETHOS["ETHOS rApp (KVM)"]
   FOCOM["FOCOM (SMO)"]
-  O2P["O2ims performance API<br/>pti-o2 fork, to build (TD88)"]
+  O2P["O2ims performance API<br/>pti-o2 fork (TD88)"]
   PROM["Prometheus<br/>worker-0 or worker-1, 1 year"]
   AG["agents on joule and kepler<br/>/metrics and /window :5010"]
   PC["PDU collector (galileo) :5020"]

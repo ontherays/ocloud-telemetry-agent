@@ -1,7 +1,7 @@
 # O2ims performance extension of pti-o2: design
 
 **Purpose:** the design of the O2ims performance API in our `pti-o2` fork (round R3): base, API, data, report service, dictionary, deployment and tests.
-**Status:** approved by Ravi on 2026-12-18, with his answers to the open questions in section 12. Code round done on 2026-12-18 (section 11.1), not deployed: branch `performance-api` of `~/pti-o2-performance`, commits `473f272`, `95d661a` and `849662d`. The decisions are TD10 and TD88 in [design.md](design.md).
+**Status:** approved by Ravi on 2026-12-18, with his answers to the open questions in section 12. Built on 2026-12-18 (section 11.1), in use on StarlingX since 2026-12-18 13:27:06 UTC (section 11.2): `main` of `~/pti-o2-performance`, commits `473f272`, `95d661a` and `849662d`. The decisions are TD10 and TD88 in [design.md](design.md).
 
 The O2ims specification (O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v13.00) is "v13" in this document. O-RAN.WG6.TS.O2-GA&P-R005-v12.00 is "GA&P". Both are licensed: this document cites clause numbers and copies no text.
 
@@ -416,7 +416,7 @@ sequenceDiagram
 
 ## 10. Deployment path
 
-Nobody ran the commands of this section. They are the commands for Ravi, made runnable with the real values on 2026-12-18. The sources are the StarlingX application command guide (stx-docs `admin-application-commands-and-helm-overrides.rst:366`), the sysinv source of `r/stx.10.0` (`08730f8`) and the `o2-focom-nfo` repository at `582687c` (read only).
+Ravi ran steps 1 to 7 on 2026-12-18. The results are in section 11.2. Nobody ran the rollback of section 10.8. The sources are the StarlingX application command guide (stx-docs `admin-application-commands-and-helm-overrides.rst:366`), the sysinv source of `r/stx.10.0` (`08730f8`) and the `o2-focom-nfo` repository at `582687c` (read only).
 
 ### 10.1 Hosts and access
 
@@ -443,12 +443,11 @@ FOCOM runs as the Deployment `focom` in namespace `o2` on zhongkui (`o2-focom-nf
 
 FOCOM has no route for O2ims subscriptions or for the performance API. The script of section 10.2 therefore runs in the FOCOM pod, with FOCOM's own files. It prints identifiers, callbacks, versions and states only. It never prints the token or the secret.
 
-### 10.2 Check script on zhongkui
+### 10.2 Check script for zhongkui
 
-**zhongkui**
+The script is the block below. The KVM extracts it from this document and copies it to zhongkui. A pasted heredoc is not used, because `md5sum` can then prove the copy.
 
-```bash
-cat > "$HOME/o2ims-check.py" <<'PY'
+```python
 import sys, requests
 T = '/etc/focom/tls/'
 IMS = 'https://10.10.10.2:30205'
@@ -481,8 +480,20 @@ elif mode == 'subscribe':
     print(r.status_code, r.json().get('performanceSubscriptionId'))
 elif mode == 'unsubscribe':
     print(s.delete(PERF + '/performanceSubscriptions/' + sys.argv[2], timeout=10).status_code)
-PY
-# Expected: no output
+```
+
+**KVM**
+
+```bash
+sed -n '/^### 10\.2 /,/^### 10\.3 /p' ~/ocloud-telemetry-agent/docs/1-overview/o2ims-performance-design.md | sed -n '/^```python$/,/^```$/p' | sed '1d;$d' > ~/o2ims-check.py   # Expected: no output
+md5sum ~/o2ims-check.py   # Expected: 6fc83ce70ab5e17d4b72a1834bf618be  /home/oai-gnb/o2ims-check.py
+scp ~/o2ims-check.py ubuntu@192.168.8.69:   # Expected: o2ims-check.py 100%
+```
+
+**zhongkui**
+
+```bash
+md5sum "$HOME/o2ims-check.py"   # Expected: 6fc83ce70ab5e17d4b72a1834bf618be and the file path
 ```
 
 `29be8430-3ba3-5ab5-ae38-a2d5f251c878` is the id of `OCloud.ServerEnergy` (uuid5 in `o2ims/performance/dictionary.py`, the same on every build).
@@ -503,16 +514,17 @@ Stop at the first line whose output differs from the expected output.
 
 ### 10.4 Step 1: L1 before
 
-The KVM block saves the FOCOM answers, the Postgres volume and two counts from `o2app.conf`. The site `o2app.conf` record of 2026-11-02 shows no `[PUBSUB]` section (`o2-focom-nfo` `docs/3-reports/2026-11-02-integration-investigation.md:860`), so delivery uses a plain session (assumed; the count below settles it). The zhongkui block saves the O2ims inventory and alarm subscriptions.
+The KVM block saves the FOCOM answers and the Postgres volume, and it counts lines of `o2app.conf`. The section count comes first: it proves that the ConfigMap read works, so that a 0 in the next two lines is a real 0. The token goes to `curl` with `-H @<(...)`, so it is not in the process list. The site `o2app.conf` record of 2026-11-02 shows no `[PUBSUB]` section (`o2-focom-nfo` `docs/3-reports/2026-11-02-integration-investigation.md:860`). The count below was 0 on 2026-12-18 (verified, Ravi), so delivery uses a plain session. The zhongkui block saves the O2ims inventory and alarm subscriptions.
 
 **KVM**
 
 ```bash
 P=before; E=~/o2-evidence/o2ims-l1; mkdir -p "$E"   # Expected: no output
-for r in health resource-pools resource-types alarms alarm-records; do printf '%s ' "$r"; curl -s -o "$E/$P-$r.json" -w '%{http_code}\n' --cacert ~/smo-pki/smo-ca.crt -H "Authorization: Bearer $(cat ~/smo-pki/focom-token)" "https://192.168.8.69:30502/api/v1/ims/75b9f216-1a49-40be-8973-468cf9b28790/$r"; done   # Expected: health 200, resource-pools 200, resource-types 200, alarms 200, alarm-records 200
+for r in health resource-pools resource-types alarms alarm-records; do printf '%s ' "$r"; curl -s -o "$E/$P-$r.json" -w '%{http_code}\n' --cacert ~/smo-pki/smo-ca.crt -H @<(printf 'Authorization: Bearer %s\n' "$(cat ~/smo-pki/focom-token)") "https://192.168.8.69:30502/api/v1/ims/75b9f216-1a49-40be-8973-468cf9b28790/$r"; done   # Expected: health 200, resource-pools 200, resource-types 200, alarms 200, alarm-records 200
 python3 -c 'import json,sys; d = json.load(open(sys.argv[1])); print(d["healthy"], d["ims_id"])' "$E/$P-health.json"   # Expected: True 75b9f216-1a49-40be-8973-468cf9b28790
-curl -s --cacert ~/smo-pki/smo-ca.crt -H "Authorization: Bearer $(cat ~/smo-pki/focom-token)" https://192.168.8.69:30502/api/v1/deployment-managers/3e68fdf5-89f0-3ebb-ad3f-0ac8793d24b2/verify | python3 -c 'import json,sys; d = json.load(sys.stdin); print(d["result"], d["failedFields"])'   # Expected: match []
+curl -s --cacert ~/smo-pki/smo-ca.crt -H @<(printf 'Authorization: Bearer %s\n' "$(cat ~/smo-pki/focom-token)") https://192.168.8.69:30502/api/v1/deployment-managers/3e68fdf5-89f0-3ebb-ad3f-0ac8793d24b2/verify | python3 -c 'import json,sys; d = json.load(sys.stdin); print(d["result"], d["failedFields"])'   # Expected: match []
 kubectl -n oran-o2 get pvc oran-o2-db-pv -o jsonpath='{.metadata.uid} {.status.phase} {.spec.storageClassName} {.status.capacity.storage}{"\n"}' | tee "$E/$P-pvc.txt"   # Expected: a UID, Bound general 10Gi
+kubectl -n oran-o2 get configmap oran-o2-application-config -o jsonpath='{.binaryData.config\.json}' | base64 -d | grep -c '^\['   # sections of o2app.conf. Expected: 6
 kubectl -n oran-o2 get configmap oran-o2-application-config -o jsonpath='{.binaryData.config\.json}' | base64 -d | grep -c -E '^\s*smo_auth_url\s*=\s*\S'   # counts only. Expected: 0
 kubectl -n oran-o2 get configmap oran-o2-application-config -o jsonpath='{.binaryData.config\.json}' | base64 -d | grep -c '^\[PROMETHEUS\]'   # Expected: 0
 ```
@@ -555,7 +567,7 @@ On controller-1, run `export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` f
 
 ### 10.6 Step 3: set 2, Prometheus user o2ims
 
-The web config holds bcrypt hashes only. The script reads both password files and prints neither. Prometheus reads the web config file at each request (assumed; the 200 check settles it).
+The web config holds bcrypt hashes only. The script reads both password files and prints neither. Prometheus reads the changed web config file without a restart (verified on 2026-12-18 by the 200 of the new user).
 
 **KVM**
 
@@ -590,7 +602,7 @@ The Postgres data survives the pod recreate. It is on the PersistentVolumeClaim 
 
 ```bash
 curl -s -m 5 http://127.0.0.1:8081/lock | grep -o '"held":false'   # ETHOS testbed lock (ravi-ethos-rApp api/routers/platform.py). Expected: "held":false
-curl -s --cacert ~/smo-pki/smo-ca.crt -H "Authorization: Bearer $(cat ~/smo-pki/nfo-token)" -H "O2dms-Deployment-Manager-Id: 3e68fdf5-89f0-3ebb-ad3f-0ac8793d24b2" https://192.168.8.69:30503/o2dms/v1/nfdeployments | python3 -c 'import json,sys; d = json.load(sys.stdin)["items"]; print(len(d), "deployments,", sum(i["phase"] in ("PENDING", "INSTANTIATING", "TERMINATING") for i in d), "in progress")'   # Expected: N deployments, 0 in progress
+curl -s --cacert ~/smo-pki/smo-ca.crt -H @<(printf 'Authorization: Bearer %s\n' "$(cat ~/smo-pki/nfo-token)") -H "O2dms-Deployment-Manager-Id: 3e68fdf5-89f0-3ebb-ad3f-0ac8793d24b2" https://192.168.8.69:30503/o2dms/v1/nfdeployments | python3 -c 'import json,sys; d = json.load(sys.stdin)["items"]; print(len(d), "deployments,", sum(i["phase"] in ("PENDING", "INSTANTIATING", "TERMINATING") for i in d), "in progress")'   # Expected: N deployments, 0 in progress
 md5sum ~/oran-o2-24.09-25.perf1.tgz   # Expected: 87d15ebce926e8d846cc6aac68a9bef2  /home/oai-gnb/oran-o2-24.09-25.perf1.tgz
 scp -J root@192.168.8.35 ~/oran-o2-24.09-25.perf1.tgz sysadmin@10.10.10.2:   # Expected: oran-o2-24.09-25.perf1.tgz 100%
 ```
@@ -624,7 +636,7 @@ Then run the same loop. Expected last line: `24.09-25 | applied | completed`. Th
 
 ### 10.9 Step 6: L1 after
 
-**KVM:** run the KVM block of section 10.4 again with `P=after`. Expected: the same outputs, except the `[PROMETHEUS]` count, which is now 1. Then compare:
+**KVM:** run the KVM block of section 10.4 again with `P=after`. Expected: the same outputs, except the section count, which is now 7, and the `[PROMETHEUS]` count, which is now 1. A 502 on the first call can occur while the new pod starts. Run the block again. Then compare:
 
 ```bash
 cmp ~/o2-evidence/o2ims-l1/before-pvc.txt ~/o2-evidence/o2ims-l1/after-pvc.txt && echo "same volume"   # Expected: same volume
@@ -666,15 +678,15 @@ sleep 120; kubectl -n oran-o2 exec deploy/o2api -c postgres -- sh -c 'psql -U "$
 kubectl -n o2 exec -i deploy/focom -- python - perf < "$HOME/o2ims-check.py"   # Expected: [{'version': '2.3.0'}], then preinstalled-cpu-energy ACTIVE RUNNING and preinstalled-server-power ACTIVE RUNNING
 ```
 
-The test receiver runs in the `o2api` container. The `watcher` container is in the same pod, so it reaches the receiver at `127.0.0.1:18080`. Start the receiver first. It stops after 90 s.
+The test receiver runs in the `o2api` container. The `watcher` container is in the same pod, so it reaches the receiver at `127.0.0.1:18080`. Start the receiver first. It stops after 240 s. The first report arrives 10 s to 20 s after the subscription: the end of the current window, then the lag of 10 s.
 
 **KVM**
 
 ```bash
-kubectl -n oran-o2 exec deploy/o2api -c o2api -- timeout 90 /.venv/bin/python -c 'import http.server as h; exec("class R(h.BaseHTTPRequestHandler):\n def do_POST(s):\n  b = s.rfile.read(int(s.headers[\"Content-Length\"])); print(b[:300].decode(), flush=True); s.send_response(204); s.end_headers()"); h.HTTPServer(("127.0.0.1", 18080), R).serve_forever()'   # Expected: a JSON line about every 10 s, with "sequence" 1, 2, 3 and a "window"
+kubectl -n oran-o2 exec deploy/o2api -c o2api -- timeout 240 /.venv/bin/python -c 'import http.server as h, time; exec("class R(h.BaseHTTPRequestHandler):\n def do_POST(s):\n  b = s.rfile.read(int(s.headers[\"Content-Length\"])); print(time.strftime(\"%H:%M:%S\"), b[:300].decode(), flush=True); s.send_response(204); s.end_headers()"); h.HTTPServer(("127.0.0.1", 18080), R).serve_forever()'   # Expected: every 10 s one line with the time and the JSON, with "sequence" 1, 2, 3 and a "window"
 ```
 
-**zhongkui**, within the 90 s, and the second line after the receiver stops, in the same shell:
+**zhongkui**, the first line directly after the receiver starts, and the second line after the last report you need, in the same shell:
 
 ```bash
 SUB=$(kubectl -n o2 exec -i deploy/focom -- python - subscribe < "$HOME/o2ims-check.py" | awk '$1 == 201 {print $2}'); echo "$SUB"   # Expected: a UUID
@@ -729,10 +741,50 @@ The KVM runs gave all results (verified). The logs are in `~/o2-evidence/pti-o2-
 | C4 | The 38 upstream unit tests pass without change. Full suite: 82 pass (`full-suite-*.txt`). |
 | C5 | helm v3.14.4 (the StarlingX version, sha256 checked): `helm lint` and `helm template` pass with the chart default values. Only three paths differ from the shipped render: the ConfigMap `config.json`, the `watcher` mounts and the pod volumes. |
 | Local run (U8, L2 and L4 with fakes) | `tests/local/run_all.sh`: Postgres 9.6, Redis 7.0.5, Prometheus v3.13.7 with basic auth, a stamped fake exporter, a fake receiver. 21 checks pass (`local-run-20261218T121529Z/`). Without the password file: the API answers, both jobs FAILED. With it: both jobs RUNNING, reports valid, samples equal to a direct Prometheus query (7 series), 16 reports in sequence after a 40 s receiver stop, each PDU sample in one report only (32 samples). |
-| Image | `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272`, built from the 2.0.4 Dockerfile, not pushed. The source files in the image match the commit by md5. |
+| Image | `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272`, built from the 2.0.4 Dockerfile. The source files in the image match the commit by md5. |
 | Package | `~/oran-o2-24.09-25.perf1.tgz` on the KVM, md5 `87d15ebce926e8d846cc6aac68a9bef2`, 11 files. Built by `stx-app/tools/build_stx_app.sh` behind 9 gates. Three bad inputs (tag `latest`, an added password, a change after the "+" only) each stop the build. |
 
 The local run found two faults that the unit tests missed: a wrong config import and the CA path call of the delivery client. The fork fixes both, and two new unit tests cover them.
+
+### 11.2 Live results (2026-12-18)
+
+Ravi ran section 10 on the live system (verified, Ravi). All times are UTC. The FOCOM answers before and after the update are in `~/o2-evidence/o2ims-l1/` on the KVM.
+
+| Item | Result |
+|---|---|
+| Fork | `main` of `~/pti-o2-performance` is at `849662d` (`473f272`, `95d661a`, `849662d` on tag 2.0.4). The push to `upstream` is disabled. There is no other remote. |
+| Image | Pushed, digest `sha256:4917c6411e4688abb1ca3d63c77f8249716547dda6926bc79ae5a3302c4bf987`. The repository is public. The anonymous manifest check gives 200 from the KVM and from controller-1. |
+| Prometheus login | No login 401, `o2ims` 200, `ethos` 200. ETHOS is not affected. The Secret `oran-o2-prometheus` in namespace `oran-o2` has the key `password`. |
+| State before the update | Testbed lock free, 0 NF deployments in progress. Tarball md5 `87d15ebce926e8d846cc6aac68a9bef2` on both hosts. Override counts: `o2service` 0, `persistence: false` 0. |
+| Application update | 24.09-25 to `24.09-25.perf1`: started 13:25:02, applied 13:27:06 |
+| Containers | `postgres` 9.6 and `redis` 7.0.5-alpine3.16 are unchanged. `o2pubsub`, `watcher` and `o2api` run `registry.local:9001/bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272`. The password file is in the `watcher`. |
+| L1, FOCOM paths | Health, resource pools, resource types, alarms and alarm records give 200 before and after. Pools and types are the same. Alarms 30 and 30, alarm records 30 and 30. Before the update, health is True and the Deployment Manager check gives `match []`. |
+| L1, one 502 | The first alarms call directly after the pod restart gave 502, and the next call gave 200. It occurred once, during the start. It is not a fault. |
+| L1, database and settings | The same volume `oran-o2-db-pv` before and after (UID `e8647cf0-135f-415b-b99d-12eb83c31b8e`, Bound, `general`, 10Gi). `o2app.conf` has 6 sections before and 7 after. `[PROMETHEUS]` 0 and 1, `smo_auth_url` 0. |
+| L1, subscriptions | No O2ims inventory or alarm subscription before, and none after |
+| Performance API | With FOCOM's identity (mTLS and OAuth2, in the FOCOM pod): `api_versions` gives 2.3.0. `preinstalled-cpu-energy` and `preinstalled-server-power` are ACTIVE and RUNNING, the same as in the database. |
+| Bundle baseline (TB52) | `/usr/local/share/applications/helm` has only `oran-o2-24.09-25.tgz`. The applied version is `24.09-25.perf1`. |
+
+Report delivery: subscription `6545e1dc-5d2b-48fa-a297-f60bbca77fd2` for `OCloud.ServerEnergy`, with NOTIFICATION, SAMPLE, 10 s and the callback `127.0.0.1:18080` in the `o2api` pod.
+
+| Time | Event |
+|---|---|
+| 13:35:53 | Subscription created |
+| 13:35:50 to 13:36:00 | Window of report 1 |
+| 13:36:10 | Report 1 received, 10 s after the end of its window |
+| 13:36:20 to 13:37:20 | Reports 2 to 8 received, one every 10 s. The windows of 10 s follow each other with no gap. |
+| After 13:37:20 | Subscription deleted (204) |
+
+Each report has the format `ocloud-perf-report/1.0`, with the sequence 1 to 8.
+
+An earlier test subscription (`676cbc49-abd0-4d6b-a08d-60062f0f2883`) received nothing, because its receiver stopped after 90 s, before the first report. With a receiver of 240 s, all reports arrived.
+
+| Live test | State |
+|---|---|
+| L1, L5 | Pass |
+| L2 | The delivery part passes: one report every 10 s. The comparison of the samples with a direct Prometheus query is done in the local run only (section 11.1). |
+| L3 | Open. It is part of R4, with the comparison to `/window`. |
+| L4 | Open on the live system. The local run covers a receiver stop of 40 s. |
 
 ## 12. Answers to the open questions
 
@@ -792,7 +844,7 @@ The code round made these decisions from the design (V, in the commits named).
 | Preinstalled jobs | `PATCH`, `DELETE`, suspend and resume give 403. `PATCH` of a DEPRECATED job gives 409. | `test_performance_api.py` |
 | Measured resources and collected measurements | v13 does not define these types. The fork gives `{resourceId, resourceTypeId, addedTime, removedTime}` and `{performanceMeasurementDefinitionId, addedTime, removedTime}`. | `o2ims/performance/service.py` |
 | `performanceDictionaryId` of a resource type | Not added to the 2.0.4 inventory route (0..1 in v13), so the existing routes stay unchanged | `o2ims/views/__init__.py` |
-| First report window | Starts at the first 10 s boundary after the subscription. No report covers time before it. | `first_cursor` in `o2ims/performance/service.py` |
+| First report window | The 10 s window that contains the subscription time, so report 1 can cover up to 10 s before it (live: created 13:35:53, first window 13:35:50 to 13:36:00). | `first_cursor` in `o2ims/performance/service.py` |
 | Server presence | A server with no Prometheus series for 5 minutes leaves the measured resources. If Prometheus does not answer, the inventory scope stays. | Local run 2: no series gave FAILED and no resources |
 
 ## 13. References
@@ -800,5 +852,5 @@ The code round made these decisions from the design (V, in the commits named).
 - O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v13.00: 2.1.7 (performance service operations), 3.1.2, 3.1.5, 3.1.7, 3.1.8, 3.2.4.15, 3.2.4.16, 3.2.6.2.2, 3.2.6.2.12 to 3.2.6.2.15, 3.7.
 - O-RAN.WG6.TS.O2-GA&P-R005-v12.00: 3.9 (3.9.5 PM job, 3.9.6 source of truth, 3.9.8 dictionary, 3.9.9 example, 3.9.11 retention), 3.11 (energy management).
 - 3GPP TS 28.552 V20.4.0 (2026-09), 5.1.1.19. TS 28.310 V20.1.0 (2026-09), 4.1, 6.3. TS 28.554 V20.3.0 (2026-09), 6.7.3. TS 32.404, 3.3 (template). Copies: `~/research/3gpp/`.
-- `pti-o2`: tag `2.0.4` (`6748085`), chart `012ba01`; the fork `~/pti-o2-performance`, branch `performance-api`, commits `473f272`, `95d661a`, `849662d`; later performance code at master `afc3042` (`o2ims/views/performance_*.py`), for comparison only. StarlingX app-oran-o2 branch `r/stx.10.0`. StarlingX `config` (sysinv) branch `r/stx.10.0` at `08730f8`, in `~/research/stx-config`.
+- `pti-o2`: tag `2.0.4` (`6748085`), chart `012ba01`; the fork `~/pti-o2-performance`, `main`, commits `473f272`, `95d661a`, `849662d`; later performance code at master `afc3042` (`o2ims/views/performance_*.py`), for comparison only. StarlingX app-oran-o2 branch `r/stx.10.0`. StarlingX `config` (sysinv) branch `r/stx.10.0` at `08730f8`, in `~/research/stx-config`.
 - This repository: decisions TD10, TD12, TD88, TD89, TD90 in [design.md](design.md); [standards.md](standards.md), section 2; [prometheus-app.md](../3-operations/prometheus-app.md), sections 9 to 11; [metrics-catalog.md](../2-interfaces/metrics-catalog.md), section 9; [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3.

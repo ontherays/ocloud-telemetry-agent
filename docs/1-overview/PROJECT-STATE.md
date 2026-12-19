@@ -1,13 +1,13 @@
 # Project state
 
 **Purpose:** what exists and works now, where it runs, and what is unknown.
-**Status:** 2026-12-18, after the rounds R0, R1a, R1b, R6a and R2 (merged and deployed; one R2 item open: the old unit on joule). R3 is a `pti-o2` fork (TD88); its design and TD10 are approved by Ravi (2026-12-18), and its code round is done but not deployed (2026-12-18). Agent `2f030d1` (with `/metrics`) runs on joule and kepler in the StarlingX application since 2026-12-17 10:56 UTC, and the new shipper on galileo since 2026-12-15. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
+**Status:** 2026-12-18, after the rounds R0, R1a, R1b, R6a and R2 (merged and deployed; one R2 item open: the old unit on joule). R3 is a `pti-o2` fork (TD88); its design and TD10 are approved by Ravi (2026-12-18), and it is built, deployed and checked live (2026-12-18). Next: R4, the FOCOM receiver. Agent `2f030d1` (with `/metrics`) runs on joule and kepler in the StarlingX application since 2026-12-17 10:56 UTC, and the new shipper on galileo since 2026-12-15. Facts only. Plans are in [plan.md](plan.md), bugs in [tracker.md](../tracker.md).
 
 **V** means verified in the code or by a command on 2026-12-14. **R** means recorded in an older document of this repository, not checked again. **L** means that Ravi read it on the live system on 2026-12-14.
 
 ## 1. Summary
 
-The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule and kepler as a DaemonSet of the StarlingX application `ocloud-telemetry`, version `2f030d1`. It keeps 6 h of energy data in memory and answers window queries. The agent writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB, with the ETHOS run ID and job ID as tags when the run has them (TD63). The agent limits the size of the run folder. It can also compress old runs, but this is off at the start. Prometheus (application `ocloud-prometheus`, on a worker) scrapes the agent `/metrics` and the PDU collector. No O2 interface exists yet.
+The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs on joule and kepler as a DaemonSet of the StarlingX application `ocloud-telemetry`, version `2f030d1`. It keeps 6 h of energy data in memory and answers window queries. The agent writes one folder of CSV and JSON files per run. A shipper copies the runs to InfluxDB, with the ETHOS run ID and job ID as tags when the run has them (TD63). The agent limits the size of the run folder. It can also compress old runs, but this is off at the start. Prometheus (application `ocloud-prometheus`, on a worker) scrapes the agent `/metrics` and the PDU collector. The O2ims performance API of the `pti-o2` fork reads this Prometheus and sends reports every 10 s. No SMO function receives them yet (R4).
 
 ## 2. Repository state
 
@@ -33,7 +33,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Branch `prometheus-hub` | From `main`. Prometheus as the hub (R2b): TD12 rewritten, TD90; retention 365 days, agent scrape 1 s, NodePort 30909 with basic auth from a hand-made Secret. Guide sections 9 and 10. TB50 fixed. Merged as `03751fa`; applied on 2026-12-18 (Ravi). | V |
 | Branch `pdu-poll-timestamps` | From `main` (`93ac0cb`). The PDU collector gives each reading in `/metrics` its poll time; the record of the agreement with Prometheus. Merged as `8a5a19a` and pushed. The deploy on galileo is not recorded here. | V |
 | Branch `o2ims-performance-design` | From `main` (`8a5a19a`). Documents only: TD10 decided (O2ims v13, API 2.3.0, GA&P v12 3.9), design of the `pti-o2` extension ([o2ims-performance-design.md](o2ims-performance-design.md)), approved with the answers of Ravi to Q1 to Q13 and five declared deviations. Merged as `6f57359` and pushed. | V |
-| Branch `o2ims-performance-code-round` | From `main` (`6f57359`). Documents only: the R3 code round results, D6, the deployment path as built (design sections 10, 11.1, 12.3), TB51, TB52. Not merged. | V |
+| Branch `o2ims-performance-code-round` | From `main` (`6f57359`). Documents only: the R3 code round results, D6, the deployment path as built (design sections 10, 11.1, 12.3), TB51 to TB55, the runnable deploy steps and the live results (section 11.2). Not merged. | V |
 | Agent version | The short commit, written into the image at the build | V |
 | Licence | Apache-2.0, copyright holder NTUST (`LICENSE`, `NOTICE`) | V |
 | Tests | `python3 -m tests.test_correctness` passes, and 164 unit tests pass on Python 3.12 (2026-12-18). In the Python 3.9 image, 147 pass and 17 are skipped: the helm, rsync and PyYAML tests (TB50). `tools/test_classify.sh`: 9 pass. | V |
@@ -62,7 +62,7 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | PM dictionary | Proposal, version 0.2.0. A test compares it with the catalog. | - | V |
 | O2 performance data model (`o2/`) | Data model only, no service | - | V |
 | Agent CPUs | Both agent pods carry `app.starlingx.io/component: platform`, `Cpus_allowed_list` 0-1,4,8,12, the platform cores of `system host-cpu-list` (2026-12-18) | joule, kepler | L |
-| O2ims performance API (`pti-o2` fork, TD88): `~/pti-o2-performance`, branch `performance-api` (`473f272`, `95d661a`, `849662d`). Image `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272`, chart `v2.0.4-perf.1+STX.stx`, application `24.09-25.perf1` (`~/oran-o2-24.09-25.perf1.tgz`, md5 `87d15ebce926e8d846cc6aac68a9bef2`) | Built and tested on the KVM: 82 unit tests and 21 local checks pass. Not pushed, not deployed. Next: design section 10 (Ravi). | KVM | V |
+| O2ims performance API (`pti-o2` fork, TD88): `~/pti-o2-performance`, `main` at `849662d` (`473f272`, `95d661a`, `849662d` on tag 2.0.4; push to `upstream` disabled, no other remote). Image `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272`, chart `v2.0.4-perf.1+STX.stx`, application `24.09-25.perf1` (`~/oran-o2-24.09-25.perf1.tgz`, md5 `87d15ebce926e8d846cc6aac68a9bef2`) | In use since 2026-12-18 13:27:06 UTC (Ravi). Both preinstalled jobs RUNNING. Reports every 10 s, sequence 1 to 8 with no gap. The FOCOM inventory and alarm paths are unchanged (design section 11.2). Built with 82 unit tests and 21 local checks. | StarlingX, pod `o2api` in `oran-o2` | V |
 
 ## 4. Energy source
 
@@ -116,7 +116,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | Retention of the InfluxDB buckets `infra-telemetry` and `ethos-results` | Ravi reads it in the InfluxDB UI |
 | Cause of the DRAM power difference between joule and kepler | tracker, section 3 |
 | kepler second power cord, if any | Ravi checks. Until then kepler server power is PDU outlet 6 only. |
-| The lab registry gives the fork image without a login after the repository is made public; the `o2api` pod reaches the Prometheus ClusterIP name; the site `o2app.conf` has no `smo_auth_url` | design sections 10.4 and 10.5 |
+| Energy of a run window from the report samples against `/window` (L3), and the recovery after a receiver stop on the live system (L4) | R4; design section 11.2 |
 
 ## 8. Change log
 
@@ -160,6 +160,7 @@ Addresses and paths are in [lab-parameters.md](../3-operations/lab-parameters.md
 | 2026-12-18 | Branch `o2ims-performance-design`: Ravi answered Q1 to Q13; design approved. Path `/o2ims-infrastructurePerformance/v2` (v13 3.1.2, 3.7.2). The 24.09 chart puts `o2app.conf` in a ConfigMap, so the Prometheus password is a Secret mounted in `watcher` by one chart change (application update). Deviations D1 to D5 declared. Open: Q14, the build of the application tarball. Next step: Ravi merges; then the R3 code round. |
 | 2026-12-18 | R3 code round (fork `~/pti-o2-performance`, branch `performance-api`): performance API 2.3.0, dictionary routes, tables, two preinstalled jobs, report service in `watcher`; 82 unit tests and 21 local checks pass. Shipped package repacked as `24.09-25.perf1` with chart `v2.0.4-perf.1+STX.stx` and image `473f272`; D6 added. Nothing pushed or deployed. Next: Ravi runs design section 10. |
 | 2026-12-18 | R3 review (Ravi): `auto_downgrade: "false"` kept; TB52 check before and after each platform patch; TB51 to a later chart round. Deploy steps made runnable (design section 10): FOCOM's O2ims material is only in its pod on zhongkui, so the O2ims checks run there; L1 compares the IMS subscriptions; ETHOS lock and NFO checks before the update. Postgres data is on the volume `oran-o2-db-pv` and survives the pod recreate. New TB53 (server certificate to 2027-01-15, as read on 2026-11-02) and TB54. |
+| 2026-12-18 | R3 deployed (Ravi): image pushed and public, Prometheus user `o2ims`, `oran-o2` updated to `24.09-25.perf1` (13:25:02 to 13:27:06 UTC). L1 and L5 pass, both jobs RUNNING, 8 reports in sequence every 10 s (design section 11.2). TB52 baseline recorded, TB53 open (high), new TB55 (no log line for a sent report). Next: R4, the FOCOM receiver, with the live check L3 against `/window`. |
 
 ## 9. References
 
