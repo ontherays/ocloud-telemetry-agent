@@ -918,7 +918,7 @@ Ravi ran section 10 on the live system (verified, Ravi). All times are UTC. The 
 
 | Item | Result |
 |---|---|
-| Fork | `main` of `~/pti-o2-performance` is at `849662d` (`473f272`, `95d661a`, `849662d` on tag 2.0.4). The push to `upstream` is disabled. There is no other remote. |
+| Fork | `main` of `~/pti-o2-performance` is at `849662d` (`473f272`, `95d661a`, `849662d` on tag 2.0.4). The push to `upstream` is disabled. Since 2026-12-19, the fork is published at https://github.com/ontherays/pti-o2-performance (remote `origin`), with `main` at `528dac3`. |
 | Image | Pushed, digest `sha256:4917c6411e4688abb1ca3d63c77f8249716547dda6926bc79ae5a3302c4bf987`. The repository is public. The anonymous manifest check gives 200 from the KVM and from controller-1. |
 | Prometheus login | No login 401, `o2ims` 200, `ethos` 200. ETHOS is not affected. The Secret `oran-o2-prometheus` in namespace `oran-o2` has the key `password`. |
 | State before the update | Testbed lock free, 0 NF deployments in progress. Tarball md5 `87d15ebce926e8d846cc6aac68a9bef2` on both hosts. Override counts: `o2service` 0, `persistence: false` 0. |
@@ -948,9 +948,9 @@ An earlier test subscription (`676cbc49-abd0-4d6b-a08d-60062f0f2883`) received n
 | Live test | State |
 |---|---|
 | L1, L5 | Pass |
-| L2 | The delivery part passes: one report every 10 s. The comparison of the samples with a direct Prometheus query is done in the local run only (section 11.1). The live comparison passed in R4 (section 11.4). |
-| L3 | Not run in R3. Passed in R4 (section 11.4). |
-| L4 | Not run in R3. The local run covers a receiver stop of 40 s. Passed in R4 (section 11.4). |
+| L2 | The delivery part passes: one report every 10 s. The comparison of the samples with a direct Prometheus query is done in the local run only (section 11.1). The live comparison passed in R4 (section 11.4; recorded in the session report; raw output not kept). |
+| L3 | Not run in R3. Passed in R4 at idle (section 11.4; recorded in the session report; raw output not kept). |
+| L4 | Not run in R3. The local run covers a receiver stop of 40 s. Passed in R4 (section 11.4; recorded in the session report; raw output not kept). |
 
 ### 11.3 Results of the R4 fork build (2026-12-19)
 
@@ -996,11 +996,11 @@ FOCOM made the subscription `f7f07521-3102-4a0f-815c-e38abb8978ce` at 13:15:11. 
 
 | Test | Result |
 |---|---|
-| L2 | Pass: the samples in FOCOM equal a direct Prometheus query in 10 windows of 10 s, with no run active |
-| L3 | Pass on kepler at idle, for three windows: 60 s, 120 s and 300 s. The pass limits were set before the check: 1.000 against Prometheus, 0.999 to 1.001 against `/window`. FOCOM against Prometheus: ratio 1.000000. FOCOM against `/window`: 0.999981 to 1.000174. |
-| L4 | Pass, one stop: after a FOCOM stop of 2 minutes, no report is missing and there is no hole |
+| L2 | Pass: the samples in FOCOM equal a direct Prometheus query in 10 windows of 10 s, with no run active (recorded in the session report; raw output not kept) |
+| L3 | Pass on kepler at idle, for three windows: 60 s, 120 s and 300 s. The pass limits were set before the check: 1.000 against Prometheus, 0.999 to 1.001 against `/window`. FOCOM against Prometheus: ratio 1.000000. FOCOM against `/window`: 0.999981 to 1.000174 (recorded in the session report; raw output not kept). |
+| L4 | Pass, one stop: after a FOCOM stop of 2 minutes, no report is missing and there is no hole (recorded in the session report; raw output not kept) |
 | L6 | Pass: the callback refuses a request without the callback token, and the callback token opens no other route |
-| L7 | Pass, one restart: after a restart of the `o2api` pod, no report is missing and there is no hole |
+| L7 | Pass, one restart: after a restart of the `o2api` pod, no report is missing and there is no hole (recorded in the session report; raw output not kept) |
 | L8 | Open: the size of the FOCOM store after 24 h |
 
 | Open item | Settlement |
@@ -1011,7 +1011,7 @@ FOCOM made the subscription `f7f07521-3102-4a0f-815c-e38abb8978ce` at 13:15:11. 
 
 ### 11.5 Consumer side (2026-12-19)
 
-Every part of the path is in use. ETHOS `9b257ee` reads the CPU and server energy of a run from FOCOM first, then from Prometheus, then from `/window`. A level uses a source only when that source is usable for every window of the run. The receiver, its store and its window route are in the FOCOM receiver design (`o2-focom-nfo`, `docs/1-overview/focom-performance-design.md`).
+Every part of the path is in use. ETHOS (since `9b257ee`, now `5b2a4cb`) reads the CPU and server energy of a run from FOCOM first, then from Prometheus, then from `/window`. A level uses a source only when that source is usable for every window of the run. The receiver, its store and its window route are in the FOCOM receiver design (`o2-focom-nfo`, `docs/1-overview/focom-performance-design.md`).
 
 Evidence: one production run, job `j-20261219T151558Z`, run `20261219T1517Z-oai-cudu_swphy_pega_samsung_o5gs_kepler-DL1200M-023` (verified, live). The load was DL UDP at 1200 Mbit/s for 60 s, on kepler with the OAI CU and DU split and RU-B. The evidence is in `~/o2-evidence/2026-12-19-ethos-focom-production-run/`.
 
@@ -1026,6 +1026,7 @@ Evidence: one production run, job `j-20261219T151558Z`, run `20261219T1517Z-oai-
 | Later report | At a later read, the traffic window also named report 746. It held only samples after the window end, so the energy did not change. |
 | Delay | FOCOM had the complete traffic window 22.4 s after its end. ETHOS left the traffic step about 23 s after the traffic end, against about 5 s in the earlier run below, which did not read FOCOM. |
 | DRAM energy | From Prometheus, with its own source label. No EE KPI uses it. |
+| Wait limit of ETHOS for FOCOM | 40 s, live since 2026-12-19 (ETHOS `5b2a4cb`). This run used `9b257ee` with 30 s. No production run has used 40 s yet. |
 
 Ten more idle windows of 60 s used the ETHOS read functions on 2026-12-19, five on each node (verified, `~/o2-evidence/2026-12-19-ethos-focom-energy-source/windows.txt`). FOCOM against Prometheus was 1.000000 in all of them. Against `/window`, kepler gave 0.999953 to 1.000033 for the CPU and the server. joule gave 0.999950 to 1.000031 for the CPU.
 

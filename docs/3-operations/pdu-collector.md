@@ -184,7 +184,7 @@ After the first hour, open the PDU event log in the web interface (Maintenance, 
 | Failed polls | 0 |
 | `newest_sample_age_s` | 0.29 s |
 
-The energy ratio after 24 h is the integrated energy divided by the PDU Wh counter, over spans without a gap ([pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3). This is one period of 24 h. All values are inside the target of 0.99 to 1.01, which was set before the check. Both values come from the same PDU sensors. So the ratio checks the integration, not the accuracy of the meter.
+The energy ratio after 24 h is the integrated energy divided by the PDU Wh counter, over spans without a gap ([pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3). This is one period of 24 h. All values are inside the target of 0.99 to 1.01, which was set before the check. Both values come from the same PDU sensors. So the ratio checks the integration, not the accuracy of the meter. The four ratios are recorded in the session report; raw output not kept.
 
 | Outlet | Device | `outlet_meter_energy_ratio` |
 |---|---|---|

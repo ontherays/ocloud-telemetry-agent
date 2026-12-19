@@ -174,7 +174,7 @@ Results, 2026-12-17 (Ravi, UTC):
 - The DaemonSet is managed by Helm (release `ocloud-telemetry-agent`), 2/2. The HelmRelease is READY True: "Helm install succeeded for release ocloud-telemetry/ocloud-telemetry-agent.v1 with chart ocloud-telemetry-agent@0.1.0".
 - `/healthz`: version `2f030d1`, `auth_required` true on both nodes. `/catalog`: 401 without the token, 200 with it, on both nodes.
 - ETHOS `/telemetry/catalog`: joule True None, kepler True None.
-- `/metrics` check over 60 s: joule 7842.76 J on both sides, kepler 7657.11 J on both sides. Ratio 1.0000 and coverage 1.0 on both nodes.
+- `/metrics` check over 60 s: joule 7842.76 J on both sides, kepler 7657.11 J on both sides. Ratio 1.0000 and coverage 1.0 on both nodes (recorded in the session report; raw output not kept).
 
 A new image tag later goes through a user override, which the application keeps across an update (`maintain_user_overrides`). First push the new image to the same public repository `ravi/ocloud-telemetry-agent`. Then run the pull check of section 2 with the new tag in place of `2f030d1`. Expected: 200. The apply copies the new tag from the public lab repository into `registry.local:9001`, and the pods then run from there.
 

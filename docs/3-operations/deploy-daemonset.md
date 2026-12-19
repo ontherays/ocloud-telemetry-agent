@@ -417,7 +417,7 @@ Ravi updated joule and kepler from `f345716` to the image with `/metrics` on 202
 | `/metrics` without the token | 401 on both nodes |
 | `/metrics` with the token | 4 lines of `ocloud_telemetry_rapl_energy_joules_total` on each node |
 
-Section 5.2 check, package energy over a 60 s span from two `/metrics` scrapes, against `/window` for the same span:
+Section 5.2 check, package energy over a 60 s span from two `/metrics` scrapes, against `/window` for the same span. Recorded in the session report; raw output not kept.
 
 | Node | Address | Span | `/metrics` | `/window` | Ratio | Coverage |
 |---|---|---|---|---|---|---|

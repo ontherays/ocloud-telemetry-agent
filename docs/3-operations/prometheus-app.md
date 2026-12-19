@@ -220,7 +220,7 @@ Results, 2026-12-17 (Ravi):
 | Recovery, section 8.1 | Abort, remove (`uploaded` at 15:54:49), volume ID check: PV `pvc-907776f2-d056-4018-a168-8098e56557e8`, handle ending in `7647ee91-9fb0-4c00-9c1c-5fa7de100743`, equal to the entry of controller-0. Claim deleted; it held no data, because Prometheus never started. The old PV stays `Released`, held by controller-0, 20 GiB of Ceph (TB49) (verified) |
 | Apply without a new upload | `applying` at 15:54:39 UTC, `applied | completed` at 15:57:48 UTC (verified) |
 | Targets | Three targets `up`, no error: `ocloud-agent` joule `http://192.168.206.82:5010/metrics`, `ocloud-agent` kepler `http://192.168.206.238:5010/metrics`, `pdu-collector` `http://192.168.206.200:5020/metrics` (verified) |
-| `increase()` over 60 s against `/window`, one idle window on each node | joule 7842.6 J against 7841.6 J; kepler 7660.8 J against 7660.1 J; ratio 1.0001 on both (verified) |
+| `increase()` over 60 s against `/window`, one idle window on each node | joule 7842.6 J against 7841.6 J; kepler 7660.8 J against 7660.1 J; ratio 1.0001 on both (recorded in the session report; raw output not kept) |
 | Restart (`rollout restart`) | The new pod read 8 series from the 60 s before the restart, from the volume (verified) |
 
 ## 7. Controller switchover and worker failure
@@ -389,7 +389,7 @@ Results, 2026-12-18 (Ravi, times in UTC as the controller printed them):
 | Data from before the change | `count(up{job="ocloud-agent"})` one hour before the change: 2 (verified) |
 | Gap in the data | About 2 minutes, from 07:25:51 to about 07:27:54. A run in that gap uses `/window` (verified) |
 | First comparison, 33 s after the pod started | Ratios 0.93 and 0.91. The 60 s window began before the first scrape of the new pod (verified) |
-| Comparison, `increase()` over 60 s against the agent `/window`, a few minutes later | Six windows, 3 for each node, all ratio 1.0000. 60 samples in each window. Slowest agent scrape 0.002 s. Clock difference from the KVM to Prometheus 0.0 s. joule about 7836 J, kepler about 7655 J for each 60 s (verified) |
+| Comparison, `increase()` over 60 s against the agent `/window`, a few minutes later | Six windows, 3 for each node, all ratio 1.0000. 60 samples in each window. Slowest agent scrape 0.002 s. Clock difference from the KVM to Prometheus 0.0 s. joule about 7836 J, kepler about 7655 J for each 60 s (recorded in the session report; raw output not kept) |
 
 ## 10. View the data in the Prometheus web page
 
@@ -460,15 +460,15 @@ On 2026-12-18 at idle, the first two queries showed these values (Ravi):
 | joule | about 64 W and about 66 W | about 130 W |
 | kepler | about 64 W on each socket | about 128 W |
 
-The `/window` check of 2026-12-17 (section 6 results) gave 7841.6 J for joule and 7660.1 J for kepler over 60 s. That is 131 W and 128 W. The page values are rounded and come from another day, so they do not check the `/window` values.
+The `/window` check of 2026-12-17 (section 6 results) gave 7841.6 J for joule and 7660.1 J for kepler over 60 s. Recorded in the session report; raw output not kept. That is 131 W and 128 W. The page values are rounded and come from another day, so they do not check the `/window` values.
 
 ## 11. Comparison with the PDU collector
 
-This section compares the server power in Prometheus with the PDU collector `/window`. Both come from the same PDU readings, so the ratio checks the sample times, not the meter. Results before collector version `8a5a19a`, 2026-12-18 (Ravi, verified):
+This section compares the server power in Prometheus with the PDU collector `/window`. Both come from the same PDU readings, so the ratio checks the sample times, not the meter. Results before collector version `8a5a19a`, 2026-12-18 (Ravi; the two run rows are verified in the run record):
 
 | Case | Ratio Prometheus to collector `/window` |
 |---|---|
-| Server power at idle, 60 s windows (number not recorded) | 0.9999 to 1.0001 |
+| Server power at idle, 60 s windows (number of windows not recorded; recorded in the session report; raw output not kept) | 0.9999 to 1.0001 |
 | kepler server power, one run, load step of about 10 W at the start of the traffic window | 0.99765 (259.773 W against 260.385 W) |
 | CPU power from the agent, same run, baseline and traffic windows | 0.99967 to 1.00001 |
 
