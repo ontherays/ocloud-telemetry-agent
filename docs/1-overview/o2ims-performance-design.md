@@ -126,7 +126,7 @@ Errors use the ProblemDetails type of v13 3.1.5. Each job, subscription and the 
 | `/performanceDictionaries/{performanceDictionaryId}` | GET | 200, PerformanceDictionary | 3.2.4.15.2.1 |
 | `/resourceTypes/{resourceTypeId}/performanceDictionary` | GET | 200, PerformanceDictionary; 404 if the type has none | 3.2.4.15.2.2 |
 
-POST, PUT, PATCH and DELETE on these paths return 405 (v13 3.2.4.15.3). The ResourceTypeInfo of a type with a dictionary gets the attribute `performanceDictionaryId` (v13 3.2.6.2.2).
+POST, PUT, PATCH and DELETE on these paths return 405 (v13 3.2.4.15.3). The ResourceTypeInfo does not get the attribute `performanceDictionaryId` (0..1 in v13 3.2.6.2.2), see section 12.3.
 
 ### 4.4 Request rules
 
@@ -782,9 +782,20 @@ An earlier test subscription (`676cbc49-abd0-4d6b-a08d-60062f0f2883`) received n
 | Live test | State |
 |---|---|
 | L1, L5 | Pass |
-| L2 | The delivery part passes: one report every 10 s. The comparison of the samples with a direct Prometheus query is done in the local run only (section 11.1). |
+| L2 | The delivery part passes: one report every 10 s. The comparison of the samples with a direct Prometheus query is done in the local run only (section 11.1). The live comparison is part of R4. |
 | L3 | Open. It is part of R4, with the comparison to `/window`. |
-| L4 | Open on the live system. The local run covers a receiver stop of 40 s. |
+| L4 | Open on the live system. The local run covers a receiver stop of 40 s. It can run before R4: see below. |
+
+L4 checks the recovery of the report service after a callback stop of 2 minutes. It needs only the script of section 10.2 and the test receiver of section 10.10. It needs no FOCOM, no code change and no application update. The steps are:
+
+1. Start the receiver of section 10.10 with `timeout 60` in place of `timeout 240`.
+2. Create the subscription directly after it.
+3. Let the receiver stop by itself. A manual stop of `kubectl exec` can leave the process on port 18080 in the pod.
+4. Wait 2 minutes.
+5. Start the receiver again with `timeout 240`.
+6. Delete the subscription after the receiver stops.
+
+The service tries again after 10 s, 20 s, 40 s and 80 s (section 6.4). With a stop of 2 minutes, the missed reports arrive about 30 s to 40 s after step 5. They are about 16 reports, at most 6 in each tick of 1 s. L4 passes when each sequence number arrives once and in order, and each window starts at the end of the window before it.
 
 ## 12. Answers to the open questions
 
@@ -826,6 +837,8 @@ The code round answers Q14 (V, 2026-12-18): the shipped package `oran-o2-24.09-2
 | D6 | StarlingX application metadata | `upgrades.auto_update: false` and `downgrades.auto_downgrade: "false"` in the fork package | StarlingX must not replace the fork on a platform update. See the limit in section 12.3. |
 
 The Q7 answer named GA&P for the alarm expectation. That text is in v13 2.1.7.2.6. GA&P 3.9 has no such statement (V, the text of GA&P 3.9 read on 2026-12-18).
+
+The comparison with v13 on 2026-12-19 found three more differences that are not declared here: TB56, TB57 and TB58 in [tracker.md](../tracker.md). The status of each route is in [standards.md](standards.md), section 3.
 
 ### 12.3 Decisions of the code round
 

@@ -1,7 +1,7 @@
 # Architecture
 
 **Purpose:** the parts of the system, where each part runs and who manages it.
-**Status:** current on 2026-12-18. Each part is marked "in use" or "target (not built)".
+**Status:** sections 2 and 3 are current on 2026-12-19, the other sections on 2026-12-18. Each part is marked "in use" or "planned".
 
 Addresses and node facts are in [lab-parameters.md](../3-operations/lab-parameters.md). Decisions (TD) are in [design.md](design.md).
 
@@ -40,31 +40,37 @@ flowchart LR
 
 | Part | State | Runs on | Managed by |
 |---|---|---|---|
-| Collector agent (`agent/`) | In use since 2026-12-14 on joule and since 2026-12-15 on kepler | joule and kepler, as a DaemonSet (TD58): see [deploy-daemonset.md](../3-operations/deploy-daemonset.md) | StarlingX Kubernetes, with `kubectl` from the KVM |
+| Collector agent (`agent/`), with `/window` and `/metrics` | In use since 2026-12-14 on joule and since 2026-12-15 on kepler | joule and kepler, as a DaemonSet on platform cores | StarlingX application `ocloud-telemetry` since 2026-12-17: see [starlingx-app.md](../3-operations/starlingx-app.md) |
 | Old agent | Disabled, kept as the rollback | joule: see [host-service.md](../3-operations/host-service.md) | systemd on joule |
 | Run files | In use | joule, on a host path | Agent |
 | Capture scripts (`scripts/`, `tools/`) | In use | joule | Operator |
 | Viewer (`toolview/`) and loader (`analysis/`) | In use | joule or any host with the run files | Operator |
 | Redfish probe (`tools/redfish_probe.py`) | In use | a host that reaches the BMC | Operator |
 | InfluxDB shipper (`influxDB/`) | In use | galileo | systemd on galileo |
+| PDU collector (`pdu_collector/`) | In use since 2026-12-16 | galileo: see [pdu-collector.md](../3-operations/pdu-collector.md) | systemd on galileo |
+| Prometheus | In use since 2026-12-17, with 365 days and the NodePort since 2026-12-18 | worker-0 or worker-1: see [prometheus-app.md](../3-operations/prometheus-app.md) | StarlingX application `ocloud-prometheus` |
+| O2ims performance API (`pti-o2` fork) | In use since 2026-12-18 | the `o2api` pod in namespace `oran-o2` | StarlingX application `oran-o2` `24.09-25.perf1` (TD88) |
 | O2 data model (`o2/`) | Data model only, no service | nowhere | - |
 
 The shipper runs on galileo because joule cannot reach the SMO. It stays the path to the analysis store (TD12). The agent limits the size of the run folder (TD61). Compression of old runs is off.
 
+Prometheus holds 365 days of data. Its NodePort 30909 serves the readers outside the cluster, with the users `ethos` and `o2ims` (TD90). The O2ims API reads it inside the cluster, on the ClusterIP Service, port 9090. ETHOS reads the CPU and server energy from Prometheus first. It reads `/window` for the comparison and as the last resort (TD12).
+
 ### 2.1 Machines and data paths
 
-Machines, services and data paths of the test bed. Legend: solid lines exist today, dashed lines are planned.
+Machines, services and data paths of the test bed. Legend: solid lines exist today, dashed lines are planned (R4 and R5).
 
 ```mermaid
 flowchart LR
   subgraph KVM["KVM"]
     CON["Testbed Console"]
     ETHOS["ETHOS rApp<br/>run records: pkg0_w, pkg1_w, EE KPI"]
-    KCTL["kubectl<br/>agent token file"]
+    KCTL["kubectl<br/>agent token and Prometheus password files"]
   end
 
   subgraph GAL["galileo"]
-    VMS["controller-0 and controller-1 VMs<br/>StarlingX control plane, OAM network"]
+    VMS["controller-0 and controller-1 VMs<br/>StarlingX control plane, OAM network<br/>applications ocloud-telemetry, ocloud-prometheus, oran-o2"]
+    PC["PDU collector :5020<br/>server and RU outlets"]
     SHIP["ocloud-shipper service<br/>rsync over SSH"]
     MIR[("runs-mirror<br/>copy of closed runs")]
   end
@@ -79,8 +85,8 @@ flowchart LR
     subgraph KEP["kepler worker"]
       AG2["telemetry agent pod, DaemonSet<br/>host network port 5010, platform CPUs"]
     end
-    PROM["Prometheus, planned R2"]
-    ADP["O2ims Performance adapter<br/>planned R3"]
+    PROM[("Prometheus, 365 days<br/>NodePort 30909, users ethos and o2ims")]
+    ADP["O2ims with the performance API<br/>oran-o2 24.09-25.perf1<br/>a report every 10 s for each subscription"]
   end
 
   subgraph SMO["SMO"]
@@ -95,22 +101,28 @@ flowchart LR
   AG -->|"read every 1 s"| HW
   AG --> BUF
   AG -->|"write run files"| RUNS
-  KCTL -->|"apply DaemonSet, label node"| VMS
-  VMS -->|"schedule pod"| AG
-  REG -->|"image pull with regcred"| AG
+  KCTL -->|"Secrets, node label, checks"| VMS
+  VMS -->|"deploy the pods"| AG
+  VMS -->|"deploy"| PROM
+  VMS -->|"deploy"| ADP
+  REG -->|"images, at the application apply"| VMS
   SHIP -->|"rsync pull of closed runs"| RUNS
   SHIP --> MIR
   MIR -->|"line protocol, node tag"| INFLUX
   ETHOS -->|"GET /window, /catalog<br/>POST /experiment/start, stop"| AG2
-  AG -.-> PROM
-  PROM -.-> ADP
-  ADP -.->|"O2ims, R3 and R4"| FOCOM
-  FOCOM -.->|"R5"| ETHOS
+  AG -->|"/metrics every 1 s"| PROM
+  AG2 -->|"/metrics every 1 s"| PROM
+  PC -->|"/metrics every 5 s"| PROM
+  PC -->|"/window, RU energy"| ETHOS
+  PROM -->|"CPU and server energy"| ETHOS
+  PROM -->|"energy samples"| ADP
+  ADP -.->|"energy reports every 10 s, FOCOM receiver planned (R4)"| FOCOM
+  FOCOM -.->|"run energy (R5)"| ETHOS
 ```
 
 ### 2.2 One test run
 
-One test run from the test plan to InfluxDB. Legend: every step is in use today: the Console and ETHOS calls, and the agent, run folder and shipper steps.
+One test run from the test plan to InfluxDB. Legend: every step is in use today: the Console and ETHOS calls, and the agent, run folder and shipper steps. Not in this diagram: after the run, ETHOS also reads the energy of the windows from Prometheus, its first source since 2026-12-18 (TD12).
 
 ```mermaid
 sequenceDiagram
@@ -139,9 +151,9 @@ sequenceDiagram
 
 The request fields of `POST /experiment/start` come from `agent/api/server.py:6` and [telemetry-contract.md](../2-interfaces/telemetry-contract.md).
 
-## 3. Target architecture (not built)
+## 3. O2 energy path (O-Cloud side in use, SMO side planned)
 
-Arrows in this section follow the data. For the call direction, see section 10.
+A solid line is in use, a dashed line is planned. The label of each line names the call. For the call direction of each part, see section 10.
 
 ```mermaid
 flowchart LR
@@ -150,38 +162,44 @@ flowchart LR
       AJ["agent on joule"]
       AK["agent on kepler"]
     end
-    PROM[("Prometheus")]
-    ADAPTER["o2ims-perf adapter"]
-    ORANO2["oran-o2 (inventory, alarms)"]
+    PROM[("Prometheus, 365 days<br/>NodePort 30909, users ethos and o2ims")]
+    ORANO2["oran-o2 24.09-25.perf1<br/>inventory, alarms, performance"]
     KAPI["kube-apiserver"]
     PODS["gNB pods with label o2dms.nfDeploymentId"]
     PROM -- "scrape /metrics" --> AJ
     PROM -- "scrape /metrics" --> AK
-    ADAPTER -- "increase() over a window" --> PROM
+    PROM -- "scrape /metrics" --> PC
+    ORANO2 -- "query, raw energy samples" --> PROM
     KAPI --> PODS
     AJ -. "resolve label on own node" .-> PODS
     AK -. "resolve label on own node" .-> PODS
   end
+  PC["PDU collector (galileo)"]
   subgraph SMO["SMO"]
     FOCOM["FOCOM"]
     NFO["NFO"]
     ETHOS["ETHOS"]
   end
-  FOCOM -- "O2ims performance" --> ADAPTER
   FOCOM -- "O2ims inventory, alarms" --> ORANO2
-  ETHOS -- "energy report" --> FOCOM
+  FOCOM -. "O2ims performance subscription (R4)" .-> ORANO2
+  ORANO2 -. "energy report every 10 s, receiver planned (R4)" .-> FOCOM
+  ETHOS -- "query, CPU and server energy" --> PROM
+  ETHOS -. "energy of a run window (R5)" .-> FOCOM
   ETHOS -- "deploy" --> NFO
   NFO -- "O2dms" --> KAPI
 ```
 
 | Part | State | Runs on | Managed by | Decision |
 |---|---|---|---|---|
-| Agent with a `/metrics` endpoint | Target (not built) | joule and kepler, on platform cores | StarlingX application, from the active controller | TD4, TD5, TD7 |
-| Prometheus | Target (not built) | worker-0 or worker-1 | StarlingX application `ocloud-prometheus` | TD11, TD87 |
-| `o2ims-perf` adapter | Target (not built) | O-Cloud, beside `oran-o2` | open | TD8 |
-| FOCOM performance client | Target (not built) | SMO | `o2-focom-nfo` repository | TD1 |
-| ETHOS run fields | Target (not built) | ETHOS host | ETHOS repository | TD1 |
-| `oran-o2`, FOCOM, NFO, ETHOS | In use, without performance data | StarlingX, SMO and the ETHOS host | their own repositories | - |
+| Agent with a `/metrics` endpoint | In use since 2026-12-17 | joule and kepler, on platform cores | StarlingX application `ocloud-telemetry`, from the active controller | TD4, TD5, TD7, TD81 |
+| Prometheus | In use since 2026-12-17 | worker-0 or worker-1 | StarlingX application `ocloud-prometheus` | TD12, TD87, TD90 |
+| O2ims performance extension of `pti-o2` | In use since 2026-12-18 | the `o2api` pod of `oran-o2` | StarlingX application `oran-o2` `24.09-25.perf1` | TD10, TD88 |
+| FOCOM report receiver and performance client | Planned (R4) | SMO | `o2-focom-nfo` repository | TD1 |
+| ETHOS run energy from Prometheus | In use since 2026-12-18 | ETHOS host | ETHOS repository | TD12 |
+| ETHOS run energy from FOCOM | Planned (R5) | ETHOS host | ETHOS repository | TD12, TD49 |
+| FOCOM (inventory, alarms), NFO | In use, without performance data | SMO | `o2-focom-nfo` repository | - |
+
+The performance API delivers a report every 10 s to each subscriber. A test receiver in the `o2api` pod proved it on 2026-12-18 ([o2ims-performance-design.md](o2ims-performance-design.md), section 11.2). No SMO function subscribes yet. The join of the energy with a deployment on the node is proposed only (TD9).
 
 FOCOM is the SMO client of O2ims. The NFO is the SMO function that deploys network functions over O2dms. ETHOS is the test application that runs the energy campaigns.
 

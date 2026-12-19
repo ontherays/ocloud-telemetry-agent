@@ -1,7 +1,7 @@
 # Standards and related work
 
 **Purpose:** the specifications and the related work that this repository depends on, and how far each source was read.
-**Status:** current on 2026-12-14; the `pti-o2` performance rows and the O2ims, GA&P and 3GPP rows on 2026-12-18.
+**Status:** current on 2026-12-14; the `pti-o2` performance rows and the O2ims, GA&P and 3GPP rows on 2026-12-18; the conformance statement (section 3) on 2026-12-19.
 
 **Read** means that the source was read for the planning chat. **Assumed** means that it was not read yet: the last column says what settles it.
 
@@ -29,41 +29,81 @@ The findings about these specifications are S1 to S8 in [findings-ledger.md](../
 | `pti-o2` performance API, versions | First commit `1b8d34e` (2024-12-25). First tag with it: 2.2.0 (2025-06-26). The route file is the same from 2.2.0 to master `afc3042` (2.5.0). StarlingX 11 `oran-o2` uses image 2.2.1 from `08e7fc6`. 2.3.0 moves Postgres 9.6 to 18 and Redis to Valkey (`docs/release-notes.rst:44-98`). | V, research note of 2026-12-17, `git tag --contains 1b8d34e` |
 | `pti-o2` performance API, routes | Base `/o2ims-infrastructurePerformance` (`o2common/config/config.py:154-155`). GET only: `api_version`, `v1/api_versions`, `v1/measurementJobs` (filter, paging), `v1/measurementJobs/{measurementJobId}` (`o2ims/views/performance_route.py:36,52,81`). API version 1.0.0. `docs/swagger.yaml` has no performance path. | V, at tags 2.2.0 to master |
 | `pti-o2` performance API, content and backend | Job definitions only, no values, no reports (`o2ims/views/performance_dto.py:38-110`). The O-Cloud makes one preinstalled job for each Elasticsearch `event.dataset`, interval fixed at 60 s (`o2ims/adapter/clients/pm_client.py:184-216`). Backend: Elasticsearch with Metricbeat `system` documents, not Prometheus (`pm_client.py:135-181`). Our 2.0.4 has no performance route (`o2ims/views/api_ns.py` at 2.0.4). | V, at tags 2.2.0 to master |
-| StarlingX | StarlingX 10.0 (our 24.09) ships `oran-o2` 2.0.4. A later StarlingX lists `oran-o2` v2.2.1. The application version on our system is 24.09-25. It serves Inventory and Monitoring (alarms) only. | Read |
+| StarlingX | StarlingX 10.0 (our 24.09) ships `oran-o2` 2.0.4. A later StarlingX lists `oran-o2` v2.2.1. The shipped application version 24.09-25 serves Inventory and Monitoring (alarms) only. Our system runs `24.09-25.perf1` since 2026-12-18, with our performance extension (section 3). | Read |
 | `pti-o2` source structure | An older note of this repository says that the API uses Flask and has the parts O2API, Database and Watcher. | Assumed: the source in the applied application settles it |
 | StarlingX `power-metrics` application | Technology Preview. It uses cAdvisor and Telegraf. It works at node and core level only, with no energy per pod. The default interval is 10 s. perf and MSR reads raise the scheduling latency. | Read |
 | `openshift-kni/oran-o2ims` PR #5313 | A proposal for `O2ims_InfrastructurePerformance` (O2IMS v13, clause 3.7) over Prometheus or Thanos, with virtual PM jobs and a catalog that maps the metrics. | Assumed: only a search summary was read. The merge status is unknown. Reading the PR settles it. |
 
 ## 3. Conformance to O2ims_InfrastructurePerformance
 
-Nothing in this repository serves an O2 endpoint. `o2/measurement_job.py` holds only a data model. The table is the conformance statement (ICS, ISO/IEC 9646-7) of July 2026 against O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v12.00, clause 3.7, API version 2.2.0. The status column comes from that statement. TD8 changes the implementation from a `pti-o2` extension to our own adapter. TD10 decides the version.
+This is the conformance statement (ICS, ISO/IEC 9646-7) of the deployed API against O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v13.00, clause 3.7, API version 2.3.0. It comes from a comparison of the specification text with the fork code and its tests on 2026-12-19.
 
-The statement below is the old one against v12. TD10 selects v13, API 2.3.0, with all mandatory routes and NOTIFICATION delivery ([o2ims-performance-design.md](o2ims-performance-design.md), section 4). R3 rewrites the table for v13.
+| Item | Value |
+|---|---|
+| Implementation | `pti-o2` fork, commit `849662d`, image `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:473f272`, application `oran-o2` `24.09-25.perf1`, in use since 2026-12-18 |
+| Performance base path | `/o2ims-infrastructurePerformance/v2`. The name form is deviation D1. It applies to every row of section 3.1, so the status column leaves it out. |
+| Dictionary base path | `/o2ims-infrastructureInventory/v1`, the path of `pti-o2` 2.0.4 |
+| Proof "live" | Ravi called it on the deployed system on 2026-12-18 ([o2ims-performance-design.md](o2ims-performance-design.md), section 11.2) |
+| Proof "tests" | Unit and contract tests only (`tests/unit/test_performance_api.py`, `test_performance_contract.py`) |
 
-The path prefix of this old statement is `/o2ims-infrastructurePerformance/v1`. The fork uses `/o2ims-infrastructurePerformance/v2` (design section 4.1). The deviations of the fork are in design section 12.2.
+### 3.1 Performance routes (table 3.7.3-1, all mandatory)
 
-| Resource | Method | In the specification | Status |
-|---|---|---|---|
-| `/measurementJobs` | POST, GET | mandatory | planned |
-| `/measurementJobs/{id}` | GET, DELETE | mandatory | planned |
-| `/measurementJobs/{id}` | PATCH | mandatory | not implemented |
-| `/measurementJobs/{id}/suspend` and `/resume` | POST | mandatory | not implemented |
-| `/performanceServiceConfiguration` | GET, PUT, PATCH | mandatory | not implemented |
-| `/performanceSubscriptions` | POST (file delivery only), GET | mandatory | planned |
-| `/performanceSubscriptions/{id}` | GET, DELETE | mandatory | planned |
+| Resource | Method | Clause | Status | Proof | Note |
+|---|---|---|---|---|---|
+| `/measurementJobs` | POST | 3.7.4.2.3.1 | conforms | tests | 400 when the interval is not a multiple of the source interval |
+| `/measurementJobs` | GET | 3.7.4.2.3.2 | deviation, not declared (TB56) | live | The list is correct. The default attribute selection is not. |
+| `/measurementJobs/{id}` | GET | 3.7.4.3.3.2 | conforms | tests | - |
+| `/measurementJobs/{id}` | PATCH | 3.7.4.3.3.4 | conforms | tests | 403 for a preinstalled job, 412 for a wrong ETag |
+| `/measurementJobs/{id}` | DELETE | 3.7.4.3.3.5 | conforms | tests | 403 for a preinstalled job, 409 for a job that is not suspended |
+| `/measurementJobs/{id}/suspend` | POST | 3.7.4.7.3.1 | conforms | tests | With or without a time window. 403 for a preinstalled job (2.1.7.2.9, note). |
+| `/measurementJobs/{id}/resume` | POST | 3.7.4.8.3.1 | conforms | tests | - |
+| `/performanceServiceConfiguration` | GET | 3.7.4.4.3.2 | conforms | tests | - |
+| `/performanceServiceConfiguration` | PUT | 3.7.4.4.3.3 | deviation D5 | tests | Only 365 days is accepted |
+| `/performanceServiceConfiguration` | PATCH | 3.7.4.4.3.4 | deviation D5, and one not declared (TB57) | tests | The response holds all attributes, not only the changed ones |
+| `/performanceSubscriptions` | POST | 3.7.4.5.3.1 | deviation D2, D4 | live | Live with NOTIFICATION and SAMPLE at 10 s. The refusals of D4 are in the tests. |
+| `/performanceSubscriptions` | GET | 3.7.4.5.3.2 | deviation, not declared (TB56) | tests | An invalid attribute selector gives no 400 |
+| `/performanceSubscriptions/{id}` | GET | 3.7.4.6.3.2 | conforms | tests | - |
+| `/performanceSubscriptions/{id}` | PATCH | 3.7.4.6.3.4 | deviation D2, D4 | tests | The same rules as POST |
+| `/performanceSubscriptions/{id}` | DELETE | 3.7.4.6.3.5 | conforms | live | 204 |
 
-A partial implementation does not conform, because every resource is mandatory. The declared deviations are:
+### 3.2 API versions and dictionary routes
 
-| ID | Deviation | Reason |
+| Resource | Method | Clause | Status | Proof | Note |
+|---|---|---|---|---|---|
+| `/api_versions`, also below `/v2` | GET | 3.1.8.2 | conforms | live | 2.3.0. The exact form is in ETSI GS NFV-SOL 013, clause 9.3, which was not read (assumed). |
+| `/performanceDictionaries` | GET | 3.2.4.16.3.2 | deviation, not declared (TB56, TB58) | tests | The default attribute selection and the base path |
+| `/performanceDictionaries/{id}` | GET | 3.2.4.15.3.2 | deviation, not declared (TB58) | tests | The base path |
+| `/resourceTypes/{id}/performanceDictionary` | GET | 3.2.4.15.3.2 | deviation, not declared (TB58) | tests | The base path |
+
+### 3.3 Result
+
+| Status | Rows | Which |
 |---|---|---|
-| D1 | Reports are delivered as files only, not as notifications or streams. | Clause 3.7.5 says that the API specifies no notifications, but the delivery type NOTIFICATION is mandatory. Its structure is undefined. |
-| D2 | The report format is a local profile. | Clause 3.7.6.2.5 does not specify the formats. |
-| D3 | The PM dictionary is written by us. | O-Cloud-ES clause 6.2.2.1 leaves the dictionary to the vendor of the resource type. None exists for this type. |
-| D4 | `collectionInterval` is 1 s for research. | The default is 300 s. An export for O2 condenses the samples to average, minimum and maximum (O2 GA&P, clause 3.9.10). |
-| D5 | `EC_node,core` and `EC_node,uncore` are not reported. | joule has no such RAPL domain. |
-| D6 | `EC_node,platform` is read from another host. | joule has no route to its own BMC. |
+| conforms (apart from D1) | 10 | 9 performance rows and `api_versions` |
+| deviation, declared only | 3 | Configuration PUT (D5), subscription POST and PATCH (D2, D4) |
+| deviation, at least one not declared | 6 | TB56, TB57, TB58 |
+| not implemented | 0 | - |
 
-The measurement group `PollModeWorkload` is carried in `MeasurementJobRequest.extensions`. The O-Cloud IM allows extensions only when `preInstalledJob` is false.
+Every mandatory route exists, and an unsupported method gives 405 (tests). The API is not fully conformant, because of the deviations. Ravi decides for TB56 to TB58: a correction in the fork, or a new declared deviation.
+
+Report delivery has no row in the specification. Clause 3.7.5 defines no notification, and the notes under 3.7.6.2.5 and 3.7.6.2.6 leave the format open. NOTIFICATION delivery was proven live on 2026-12-18: 8 reports, one every 10 s, in the local format `ocloud-perf-report/1.0`.
+
+Two points were not checked, because ETSI GS NFV-SOL 013 was not read. They are the `Version` request header (its clause 9.4) and the detailed rules for attribute selectors (its clause 5.3).
+
+### 3.4 Declared deviations
+
+The reasons are in [o2ims-performance-design.md](o2ims-performance-design.md), section 12.2.
+
+| ID | Clause | Deviation |
+|---|---|---|
+| D1 | v13 3.7.3 | The path uses `o2ims-infrastructurePerformance`, not `O2ims_infrastructurePerformance` |
+| D2 | v13 3.7.6.2.5, 3.7.6.2.8 | `subscriptionMode` ON_CHANGE acts as SAMPLE at the report interval |
+| D3 | v13 2.1.7.2.6, third exception case | A failed or degraded job raises no alarm. Only the job status shows it. |
+| D4 | v13 3.7.6.2.5 | `reportDeliveryMechanism` FILE and STREAM give 400 |
+| D5 | v13 3.7.6.2.4, note 1 | `retentionPeriod` accepts only 365 days. The note allows a minimum, not a fixed value. |
+| D6 | none (StarlingX application metadata) | The package turns off the automatic update and downgrade. It is not a deviation from O-RAN. |
+
+`o2/measurement_job.py` in this repository is an older data model against v12. No service uses it. It carries the measurement group `PollModeWorkload` in `MeasurementJobRequest.extensions`.
 
 ## 4. Operator requirements
 
