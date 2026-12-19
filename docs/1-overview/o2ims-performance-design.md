@@ -996,24 +996,24 @@ FOCOM made the subscription `f7f07521-3102-4a0f-815c-e38abb8978ce` at 13:15:11. 
 
 | Test | Result |
 |---|---|
-| L2 | Pass: the samples in FOCOM equal a direct Prometheus query in 10 windows of 10 s |
-| L3 | Pass on kepler, for windows of 60 s, 120 s and 300 s. FOCOM against Prometheus: ratio 1.000000. FOCOM against `/window`: 0.999981 to 1.000174. |
-| L4 | Pass: after a FOCOM stop of 2 minutes, no report is missing and there is no hole |
+| L2 | Pass: the samples in FOCOM equal a direct Prometheus query in 10 windows of 10 s, with no run active |
+| L3 | Pass on kepler at idle, for three windows: 60 s, 120 s and 300 s. The pass limits were set before the check: 1.000 against Prometheus, 0.999 to 1.001 against `/window`. FOCOM against Prometheus: ratio 1.000000. FOCOM against `/window`: 0.999981 to 1.000174. |
+| L4 | Pass, one stop: after a FOCOM stop of 2 minutes, no report is missing and there is no hole |
 | L6 | Pass: the callback refuses a request without the callback token, and the callback token opens no other route |
-| L7 | Pass: after a restart of the `o2api` pod, no report is missing and there is no hole |
+| L7 | Pass, one restart: after a restart of the `o2api` pod, no report is missing and there is no hole |
 | L8 | Open: the size of the FOCOM store after 24 h |
 
 | Open item | Settlement |
 |---|---|
 | Path from worker-0 to FOCOM | L0 when the pod runs on worker-0 |
 | L2 and L3 at a PDU interval of 1 s | Repeat both after the change, planned on 2026-12-23. The results above are for 5 s. |
-| L3 with the window of a live ETHOS run | Done on 2026-12-19: section 11.5 |
+| L3 with the window of a live ETHOS run | Done on 2026-12-19 with one run: section 11.5 |
 
 ### 11.5 Consumer side (2026-12-19)
 
-The path is complete end to end. ETHOS `9b257ee` reads the CPU and server energy of a run from FOCOM first, then from Prometheus, then from `/window`. A level uses a source only when that source is usable for every window of the run. The receiver, its store and its window route are in the FOCOM receiver design (`o2-focom-nfo`, `docs/1-overview/focom-performance-design.md`).
+Every part of the path is in use. ETHOS `9b257ee` reads the CPU and server energy of a run from FOCOM first, then from Prometheus, then from `/window`. A level uses a source only when that source is usable for every window of the run. The receiver, its store and its window route are in the FOCOM receiver design (`o2-focom-nfo`, `docs/1-overview/focom-performance-design.md`).
 
-Proof: production job `j-20261219T151558Z`, run `20261219T1517Z-oai-cudu_swphy_pega_samsung_o5gs_kepler-DL1200M-023` on kepler (verified, live). The evidence is in `~/o2-evidence/2026-12-19-ethos-focom-production-run/`.
+Evidence: one production run, job `j-20261219T151558Z`, run `20261219T1517Z-oai-cudu_swphy_pega_samsung_o5gs_kepler-DL1200M-023` (verified, live). The load was DL UDP at 1200 Mbit/s for 60 s, on kepler with the OAI CU and DU split and RU-B. The evidence is in `~/o2-evidence/2026-12-19-ethos-focom-production-run/`.
 
 | Item | Result |
 |---|---|
@@ -1024,8 +1024,22 @@ Proof: production job `j-20261219T151558Z`, run `20261219T1517Z-oai-cudu_swphy_p
 | Repeat of the FOCOM query | Equal to the run record |
 | Reports | Subscription `f7f07521-3102-4a0f-815c-e38abb8978ce`. Baseline: sequence 732 to 739. Traffic: 736 to 745. |
 | Later report | At a later read, the traffic window also named report 746. It held only samples after the window end, so the energy did not change. |
-| Delay | FOCOM had the complete traffic window 22.4 s after its end. The job took about 17 s longer. |
+| Delay | FOCOM had the complete traffic window 22.4 s after its end. ETHOS left the traffic step about 23 s after the traffic end, against about 5 s in the earlier run below, which did not read FOCOM. |
 | DRAM energy | From Prometheus, with its own source label. No EE KPI uses it. |
+
+Ten more idle windows of 60 s used the ETHOS read functions on 2026-12-19, five on each node (verified, `~/o2-evidence/2026-12-19-ethos-focom-energy-source/windows.txt`). FOCOM against Prometheus was 1.000000 in all of them. Against `/window`, kepler gave 0.999953 to 1.000033 for the CPU and the server. joule gave 0.999950 to 1.000031 for the CPU.
+
+**Limits of this evidence.** FOCOM and Prometheus hold the same samples, so their ratio shows a transport without loss, not meter accuracy. The `/window` values come from the same RAPL counters and PDU readings. The live run covers one load, one pairing and one node.
+
+**Comparison with one earlier run.** The run of job `j-20261218T091910Z` had the same job plan. Chart commit `f879f49` then changed the TDD pattern (DDDSU to DDDDDDDSUU) and the CU image. The loss was 14.78 % in the earlier run and 0.21 % in the production run.
+
+| Production run minus the earlier run | Baseline (W) | Traffic (W) |
+|---|---|---|
+| Server | +1.484 | +1.863 |
+| RU-B | -0.504 | -0.089 |
+| Site | +0.980 | +1.774 |
+
+These are the differences between two runs with different settings. They show no tolerance and no run-to-run variation.
 
 ## 12. Answers to the open questions
 

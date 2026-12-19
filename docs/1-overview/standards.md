@@ -127,7 +127,7 @@ More related work (Scaphandre, powerstat, POET, Shankaranarayanan et al., Bellal
 
 ## 6. Gap statement
 
-No work combines these two parts. The first is accurate per-role vRAN energy, from socket isolation and RAPL. The second is its exposure to the SMO over a standard O2 interface. No work ties that energy to an O2dms deployment. This repository targets that gap.
+No work combines these two parts. The first is per-role vRAN energy, from socket isolation and RAPL. The second is its exposure to the SMO over a standard O2 interface. No work ties that energy to an O2dms deployment. This repository targets that gap.
 
 ## 7. References
 

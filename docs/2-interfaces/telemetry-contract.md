@@ -1,7 +1,7 @@
 # Telemetry contract, version 1
 
 **Purpose:** the agreement between the testbed console, ETHOS and the telemetry agent for telemetry in a test run.
-**Status:** version 1, 2026-12-14, changed on 2026-12-15: one capture for each ETHOS run (TD62), ETHOS IDs as InfluxDB tags (TD63, TD64), no configuration archive (TD65). The agent part is in use on joule and kepler: see [agent-rest-api.md](agent-rest-api.md). The ETHOS part and the console part are not built.
+**Status:** version 1, 2026-12-14, changed on 2026-12-15: one capture for each ETHOS run (TD62), ETHOS IDs as InfluxDB tags (TD63, TD64), no configuration archive (TD65). The agent part is in use on joule and kepler: see [agent-rest-api.md](agent-rest-api.md). The ETHOS part is in use on kepler since 2026-12-15. Since 2026-12-19, ETHOS takes the CPU and server energy from FOCOM first (section 6.6).
 
 ETHOS is the test application that runs the energy campaigns. Line references to ETHOS are for `ravi-ethos-rApp` at commit `5b4991e`, except in sections 6.3 and 6.6, which use commit `1742dcc`. Line references to the console are for `testbed-console` at commit `2340e8b`. ETHOS decisions (D) and gaps (GAP) are in `docs/DESIGN_DECISIONS.md` and `docs/review/gap-analysis.md` of `ravi-ethos-rApp-doc`. A TD number is a decision in [design.md](../1-overview/design.md). A TB number is a bug in [tracker.md](../tracker.md).
 
@@ -78,7 +78,7 @@ The first delivery to ETHOS and the console has only light IDs.
 
 `GET /catalog` returns each ID and its state on this node now. `available` is `false` when the collector cannot run. `reason` then says why.
 
-### 4.2 ETHOS route (planned, not built)
+### 4.2 ETHOS route (in use)
 
 `GET /telemetry/catalog?config_id=<config_id>` joins three facts:
 
@@ -305,7 +305,7 @@ The shipper on galileo copies closed runs to the bucket `infra-telemetry`: see [
 | `cores.csv` | Only with `meta.ship_cpu` true |
 | `threads.csv`, `roles.csv`, `cpufreq.csv`, `redfish.csv` | Never |
 
-ETHOS reads the energy from InfluxDB today. It reads `ocloud_power`, field `watts`, filtered by the tag `run_id`, with a lookback of 24 h and no stop (`execution/telemetry_reader.py:262-268`). It switches to `/window` in the ETHOS part: see [tracker.md](../tracker.md), section 5.
+ETHOS does not read the energy of a new run from InfluxDB. For the CPU and the server level it uses FOCOM first, then Prometheus, then `/window` (TD12). The RU energy always comes from the PDU collector `/window`. ETHOS reads InfluxDB only for an older run.
 
 ## 7. ETHOS flow
 
@@ -378,7 +378,9 @@ The field names of ETHOS do not change (`archive/provenance.py:336-364`, `:499-5
 | `ee_kpi_total_mbit_per_w` | Achieved rate / (`pkg0_w` + `pkg1_w`) (ETHOS D16) |
 | `ee_kpi_incremental_mbit_per_w` | Achieved rate / (`pkg0_w` + `pkg1_w` - power of both packages in the baseline). `null` without a baseline, or if the difference is not above 0 (`analysis/ee_kpi.py:162-171`). |
 | `ee_kpi_baseline_ref` | The baseline run, as today. For an in-run baseline: `window:<condition>:<from>:<to>`. |
-| `o2_telemetry_ref` | The agent run ID now. The report ID of O2ims later. |
+| `o2_telemetry_ref` | The agent run ID |
+| `o2_telemetry_reports` | For each window, the O2ims subscription and the first and last report. Only when FOCOM gave a level |
+| `energy_source`, `server_source` | The source of the CPU and the server level: `focom`, `prometheus` or `window` |
 | `o2_capture` | See below |
 
 A missing value is `null`, never 0 (ETHOS D2). DRAM energy is in `o2_capture` only. It is not in the KPI.
@@ -405,17 +407,16 @@ A missing value is `null`, never 0 (ETHOS D2). DRAM energy is in `o2_capture` on
 
 ## 9. Mapping to O2ims
 
-This table is for R5. It uses the terms of the data model in `o2/measurement_job.py:14-45`. The specification text was not read for it (TD10).
+The O2ims path is in use since 2026-12-19. The specification text is the base of its design ([o2ims-performance-design.md](../1-overview/o2ims-performance-design.md)).
 
 | Contract item | O2ims item |
 |---|---|
 | Server of `config_id` | `resourceScopeCriteria`, with the `resourceId` of the host |
 | `measurements` | `measurementSelectionCriteria`, with the PM dictionary names |
-| Window `from` and `to` | Time range of the report |
-| Rows of the window answer | Measurement records with `measurementValue` |
-| `low_coverage` | `isSuspect` |
-| Agent run ID in `o2_telemetry_ref` | Report ID. The job is the `measurementJobId`. |
-| `backend: "agent-rest-v1"` | A new backend value, defined in R5 |
+| Window `from` and `to` | No field. A report covers 10 s, and FOCOM calculates the energy of the window from the stored samples |
+| Reports of a window | `o2_telemetry_reports`: the subscription and the first and last report |
+| Agent run ID in `o2_telemetry_ref` | No equal. It stays the agent run ID |
+| `backend: "agent-rest-v1"` | Not changed. `energy_source` and `server_source` name the source |
 
 Detailed IDs stay on the agent REST API (TD6).
 

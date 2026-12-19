@@ -1,7 +1,7 @@
 # Workflows
 
 **Purpose:** the message sequences of the measurement system.
-**Status:** current on 2026-12-14. Section 1 is in use. Sections 2 to 4 are targets (not built). The first ETHOS flow uses the agent REST API: see [telemetry-contract.md](../2-interfaces/telemetry-contract.md), section 7.
+**Status:** current on 2026-12-19. Sections 1 and 2 are in use. Sections 3 and 4 are targets (not built). The agent calls of ETHOS for each run are in [telemetry-contract.md](../2-interfaces/telemetry-contract.md), section 7.
 
 Component descriptions are in [architecture.md](architecture.md). TD numbers are in [design.md](design.md).
 
@@ -33,39 +33,40 @@ sequenceDiagram
 
 perf and uncore have their own thread, apart from the energy samples: see [agent-module-design.md](agent-module-design.md), section 3.
 
-## 2. Test run with a report over O2 (target, R5)
+## 2. Test run with the energy over O2 (in use)
 
 ```mermaid
 sequenceDiagram
     participant ET as ETHOS
-    participant NFO as NFO
-    participant K8S as kube-apiserver (StarlingX)
-    participant AG as Agent
+    participant AG as Agents and PDU collector
     participant PR as Prometheus
-    participant AD as o2ims-perf adapter
+    participant O2 as O2ims performance API
     participant FO as FOCOM
-    Note over AG,PR: the agent measures all the time
-    loop scrape interval
+    Note over AG,FO: this part runs all the time
+    loop every 1 s (agents) and 5 s (PDU collector)
         PR->>AG: GET /metrics
-        AG-->>PR: cumulative joules per socket
+        AG-->>PR: cumulative joules
     end
-    ET->>NFO: deploy the gNB
-    NFO->>K8S: O2dms deployment
-    K8S-->>NFO: deployment ready
-    NFO-->>ET: nfDeploymentId
+    loop every 10 s
+        O2->>PR: query of the raw samples
+        PR-->>O2: samples with timestamps
+        O2->>FO: energy report
+        FO->>FO: store the samples for 30 days
+    end
+    Note over ET: one test run
+    ET->>ET: deploy the gNB, attach the UE
     ET->>ET: record the baseline window (start, stop)
-    ET->>ET: start the traffic
-    ET->>ET: record the traffic window (start, stop)
-    ET->>FO: request a report for the windows
-    FO->>AD: O2ims performance request
-    AD->>PR: increase() over each window
-    PR-->>AD: joules per socket
-    AD-->>FO: report with a report ID
-    FO-->>ET: report with the report ID
-    ET->>ET: store pkg0_w, pkg1_w, EE KPI and o2_telemetry_ref
+    ET->>ET: run the traffic, record the traffic window
+    loop each window
+        ET->>FO: energy of the window
+        FO-->>ET: energy, and the first and last report
+        ET->>AG: GET /window for the RU energy
+        AG-->>ET: RU energy
+    end
+    ET->>ET: store the power, the EE KPI, the source and o2_telemetry_reports
 ```
 
-The trigger is the choice of a window, not the start of a capture (TD6). `o2_telemetry_ref` holds the report ID. It is unknown whether the specification lets the SMO create a job with a start and a stop time: see [standards.md](standards.md), section 1.
+The trigger is the choice of a window, not the start of a capture (TD6). FOCOM answers from its store and does not ask the O-Cloud for a window. If FOCOM cannot give a level, ETHOS uses Prometheus, then `/window` (TD12). In compare mode, the default, ETHOS also reads these two sources and stores the ratios. `o2_telemetry_ref` holds the agent run ID. One production run used this flow: [o2ims-performance-design.md](o2ims-performance-design.md), section 11.5.
 
 ## 3. Join of energy and deployment (target, TD9 proposed)
 

@@ -195,7 +195,7 @@ EOF
 JOULE=$JOULE KEPLER=$KEPLER python3 ~/prometheus-window-check.py   # Expected: T, then joule and kepler with ratio 0.99 to 1.01 and coverage 1.0
 ```
 
-`increase()` extrapolates the first and the last scrape in the window to its edges. The ratio is thus near 1, not exact. The exact energy of a window comes from `/window`.
+`increase()` extrapolates the first and the last scrape in the window to its edges. The ratio is thus near 1, not exact. `/window` uses the samples of the agent and extrapolates nothing from scrapes.
 
 Then restart the pod and read the same window again. The data must come from the volume.
 
@@ -220,7 +220,7 @@ Results, 2026-12-17 (Ravi):
 | Recovery, section 8.1 | Abort, remove (`uploaded` at 15:54:49), volume ID check: PV `pvc-907776f2-d056-4018-a168-8098e56557e8`, handle ending in `7647ee91-9fb0-4c00-9c1c-5fa7de100743`, equal to the entry of controller-0. Claim deleted; it held no data, because Prometheus never started. The old PV stays `Released`, held by controller-0, 20 GiB of Ceph (TB49) (verified) |
 | Apply without a new upload | `applying` at 15:54:39 UTC, `applied | completed` at 15:57:48 UTC (verified) |
 | Targets | Three targets `up`, no error: `ocloud-agent` joule `http://192.168.206.82:5010/metrics`, `ocloud-agent` kepler `http://192.168.206.238:5010/metrics`, `pdu-collector` `http://192.168.206.200:5020/metrics` (verified) |
-| `increase()` over 60 s against `/window` | joule 7842.6 J against 7841.6 J; kepler 7660.8 J against 7660.1 J; ratio 1.0001 on both (verified) |
+| `increase()` over 60 s against `/window`, one idle window on each node | joule 7842.6 J against 7841.6 J; kepler 7660.8 J against 7660.1 J; ratio 1.0001 on both (verified) |
 | Restart (`rollout restart`) | The new pod read 8 series from the 60 s before the restart, from the volume (verified) |
 
 ## 7. Controller switchover and worker failure
@@ -460,21 +460,28 @@ On 2026-12-18 at idle, the first two queries showed these values (Ravi):
 | joule | about 64 W and about 66 W | about 130 W |
 | kepler | about 64 W on each socket | about 128 W |
 
-The `/window` check of 2026-12-17 (section 6 results) gave 7841.6 J for joule and 7660.1 J for kepler over 60 s. That is 131 W and 128 W, so the page agrees with `/window`.
+The `/window` check of 2026-12-17 (section 6 results) gave 7841.6 J for joule and 7660.1 J for kepler over 60 s. That is 131 W and 128 W. The page values are rounded and come from another day, so they do not check the `/window` values.
 
-## 11. Agreement with the PDU collector
+## 11. Comparison with the PDU collector
 
-The server power in Prometheus and in the PDU collector `/window` agree. Before collector version `8a5a19a`, they differed a little under a load step. Results before that version, 2026-12-18 (Ravi, verified):
+This section compares the server power in Prometheus with the PDU collector `/window`. Both come from the same PDU readings, so the ratio checks the sample times, not the meter. Results before collector version `8a5a19a`, 2026-12-18 (Ravi, verified):
 
 | Case | Ratio Prometheus to collector `/window` |
 |---|---|
-| Server power at idle | 0.9999 to 1.0001 |
-| kepler server power, live run, load step of about 10 W at the start of the traffic window | 0.99765 (259.773 W against 260.385 W) |
-| CPU power from the agents, same runs | 0.99967 to 1.00001 |
+| Server power at idle, 60 s windows (number not recorded) | 0.9999 to 1.0001 |
+| kepler server power, one run, load step of about 10 W at the start of the traffic window | 0.99765 (259.773 W against 260.385 W) |
+| CPU power from the agent, same run, baseline and traffic windows | 0.99967 to 1.00001 |
 
 The cause is the time of each sample. The collector stamps each PDU reading with its poll time, and `/window` uses that time. Prometheus scrapes the collector every 5 s and stores each value at its scrape time, up to 5 s after the poll. The window edges in Prometheus thus fall up to 5 s later on the PDU data. At idle the power is flat, so the shift has no effect. At a load step, the shifted window holds a different part of the step.
 
-The collector now gives each energy and power reading in `/metrics` the poll time as a timestamp ([pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3). Prometheus keeps explicit timestamps, because the chart does not set `honor_timestamps: false`. It then stores each reading at its poll time, and the shift goes away. This is live on galileo since 2026-12-18 (collector `8a5a19a`). On a live run with a load step, the ratio is then 1.00000 (job `j-20261218T091910Z`, 2026-12-18).
+The collector now gives each energy and power reading in `/metrics` the poll time as a timestamp ([pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3). Prometheus keeps explicit timestamps, because the chart does not set `honor_timestamps: false`. It then stores each reading at its poll time, and the shift goes away. This is live on galileo since 2026-12-18 (collector `8a5a19a`). In the traffic window of one run with a load step, the ratio was then 1.00000 (job `j-20261218T091910Z`, 2026-12-18).
+
+ETHOS stored the same ratios in 12 runs after the fix (verified, run records, 2026-12-18 and 2026-12-19). They are the runs of `j-20261218T091910Z` and `j-20261219T151558Z`, and ten runs of `j-20261218T093519Z`. All used kepler with the OAI CU and DU split, and DL at 100 to 1300 Mbit/s.
+
+| Value, 12 runs | Baseline windows, 30 s | Traffic windows, about 60 s |
+|---|---|---|
+| Server power | 0.999984 to 1.000012 | 0.999988 to 1.000015 |
+| CPU power, each package | 0.999905 to 1.000047 | 0.999458 to 1.000261 |
 
 ## 12. References
 

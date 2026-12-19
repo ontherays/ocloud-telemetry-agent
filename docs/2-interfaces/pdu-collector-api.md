@@ -95,7 +95,7 @@ ocloud_telemetry_pdu_server_connected{server="joule"} 0 1766040000397
 
 `outlet_energy_joules_total`, `outlet_power_watts` and `server_connected` carry an explicit timestamp in milliseconds. It is the poll time of the reading on the collector clock, the same time as in `/window`. For `server_connected` it is the newest poll time of the server outlets. Two scrapes of the same reading give the same timestamp, so Prometheus stores the reading once, at its poll time. The timestamp is never later than the scrape (`pdu_collector/api.py`, `_poll_ms`). The other series have no timestamp, and Prometheus stores them at the scrape time.
 
-`outlet_meter_energy_ratio` is the integrated energy divided by the PDU Wh counter, over spans without a gap. It checks the integration (target 0.99 to 1.01 after one day).
+`outlet_meter_energy_ratio` is the integrated energy divided by the PDU Wh counter, over spans without a gap. It checks the integration (target 0.99 to 1.01 after one day), not the accuracy of the PDU meter.
 
 ## 4. Read path to the PDU
 
@@ -113,7 +113,7 @@ ocloud_telemetry_pdu_server_connected{server="joule"} 0 1766040000397
 | Poll | 5 s in the first week, then 1 s (TD69). The code refuses less than 1 s. After 3 errors in a row: 5 s; after 6: 30 s. |
 | Time | The collector clock of galileo. The PDU clock is wrong (year 2000), so its timestamp only marks a repeated reading, which adds no sample. |
 
-The PDU measures its sensors every second, and its accuracy is ±0.5 % (PX4 datasheet, IEC 62053-21). The collector integrates the power samples. It does not use the Wh counter for a window, because 1 Wh is about 15 s of kepler at idle. The resolution of 1 Wh is assumed: `outletSensorResolution` on the PDU settles it.
+The PDU measures its sensors every second. The PX4 datasheet gives an accuracy of ±0.5 % (IEC 62053-21). No test in this lab has checked it. The collector integrates the power samples. It does not use the Wh counter for a window, because 1 Wh is about 15 s of kepler at idle. The resolution of 1 Wh is assumed: `outletSensorResolution` on the PDU settles it.
 
 ## 5. References
 

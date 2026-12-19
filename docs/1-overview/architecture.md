@@ -9,7 +9,7 @@ Addresses and node facts are in [lab-parameters.md](../3-operations/lab-paramete
 
 A DU with Split 7.2x uses poll-mode threads on isolated CPU cores. The CPU occupancy that the kernel reports does not follow the work of such threads. Energy estimates from CPU time are then wrong. This agent reads the energy counters of the CPU sockets (RAPL) directly. The DU has its own socket, so the energy of that socket belongs to the DU.
 
-Collection is not standardised, but exposure is. The agent therefore reads the most accurate source, and the standards apply only to the output.
+Collection is not standardised, but exposure is. The agent therefore reads the energy counters of the hardware directly, and the standards apply only to the output. No check of these counters against an external meter exists yet (TD89).
 
 ## 2. Current architecture (in use)
 
