@@ -1,7 +1,7 @@
 # PDU collector on galileo
 
 **Purpose:** make the view-only PDU user, install the PDU collector on galileo, and check it.
-**Status:** 2026-12-17. Installed and running on galileo since 2026-12-16 06:46:52 UTC (Ravi), version `925302e`, poll 5 s. The checks of the first day passed (section 5.1). Ravi runs every step. Each block names its host. Every command has its expected output in a comment. The API is in [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md).
+**Status:** 2026-12-19. Installed and running on galileo since 2026-12-16 06:46:52 UTC (Ravi), version `8a5a19a` since 2026-12-18, poll 5 s. The checks of the first day passed (section 5.1). Ravi runs every step. Each block names its host. Every command has its expected output in a comment. The API is in [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md).
 
 The collector reads PDU outlets 1, 2, 3, 6 and 12 only. It can only read: a code allowlist, and a view-only account. Other teams' servers are on the same PDU, so do not give the account any other privilege.
 
@@ -19,7 +19,7 @@ GALILEO=192.168.8.35; JOULE=192.168.206.82; KEPLER=192.168.206.238; PDU=192.168.
 
 | Item | Place, from the install of 2026-12-16 | Source in the repository |
 |---|---|---|
-| Code | galileo `/opt/ocloud-pdu`, `pdu_collector/VERSION` = `925302e` | `pdu_collector/`, `agent/__init__.py`, `agent/util.py`, `agent/store.py`, `agent/window.py`, `agent/api/__init__.py`, `agent/api/auth.py` |
+| Code | galileo `/opt/ocloud-pdu`, `pdu_collector/VERSION` = `8a5a19a` | `pdu_collector/`, `agent/__init__.py`, `agent/util.py`, `agent/store.py`, `agent/window.py`, `agent/api/__init__.py`, `agent/api/auth.py` |
 | Outlet map, pin, poll rate, listen addresses | galileo `/etc/ocloud-pdu/outlets.ini`, mode 644, no secret | `pdu_collector/outlets.ini.example` |
 | PDU login | galileo `/etc/ocloud-pdu/pdu-credentials.ini`, mode 600, user `ravi`. Never print it. | not in the repository |
 | Token | galileo `/etc/ocloud-pdu/token`, mode 600, the agent token | not in the repository |
@@ -45,7 +45,7 @@ journalctl -u ocloud-pdu-collector -n 3 --no-pager   # Expected: ... outlets 1,2
 **KVM**
 
 ```bash
-curl -s -m 5 http://"$GALILEO":5020/healthz   # Expected: "ok": true, "version": "925302e", "poll_s": 5.0, newest_sample_age_s 0 to 5
+curl -s -m 5 http://"$GALILEO":5020/healthz   # Expected: "ok": true, "version": "8a5a19a", "poll_s": 5.0, newest_sample_age_s 0 to 5
 T=$(date +%s); curl -s -m 20 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" "http://$GALILEO:5020/window?from=$((T-70))&to=$((T-10))" | python3 -c 'import json,sys; d=json.load(sys.stdin); print([(s["server"], s["mean_w"], s["coverage"], s["reason"]) for s in d["servers"]]); print([(r["ru"], r["mean_w"]) for r in d["rus"]])'   # Expected at kepler idle: kepler about 240 W, coverage 1.0, reason None; joule None, "server power not metered yet"; RU-A about 33 W; RU-B about 29 to 30 W
 ```
 
@@ -158,7 +158,7 @@ Wait about 75 s after a start. A window that begins before the first sample gets
 **KVM**
 
 ```bash
-curl -s -m 5 http://"$GALILEO":5020/healthz   # open route. Expected: {"ok": true, "ts": ..., "version": "925302e", "poll_s": 5.0, "newest_sample_age_s": 0 to 5}
+curl -s -m 5 http://"$GALILEO":5020/healthz   # open route. Expected: {"ok": true, "ts": ..., "version": "8a5a19a", "poll_s": 5.0, "newest_sample_age_s": 0 to 5}
 curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://"$GALILEO":5020/metrics   # without the token. Expected: 401
 T=$(date +%s); curl -s -m 20 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" "http://$GALILEO:5020/window?from=$((T-70))&to=$((T-10))" | python3 -c 'import json,sys; d=json.load(sys.stdin); print([(s["server"], s["mean_w"], s["coverage"], s["reason"]) for s in d["servers"]]); print([(r["ru"], r["mean_w"]) for r in d["rus"]])'   # Expected: kepler about 240 W, coverage 1.0, reason None; joule None with "server power not metered yet"; RU-A about 33 W, RU-B about 29 to 30 W
 ```

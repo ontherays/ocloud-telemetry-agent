@@ -464,7 +464,7 @@ The `/window` check of 2026-12-17 (section 6 results) gave 7841.6 J for joule an
 
 ## 11. Agreement with the PDU collector
 
-The server power in Prometheus and in the PDU collector `/window` agree at idle. Under a load step they differ a little. Results, 2026-12-18 (Ravi, verified):
+The server power in Prometheus and in the PDU collector `/window` agree. Before collector version `8a5a19a`, they differed a little under a load step. Results before that version, 2026-12-18 (Ravi, verified):
 
 | Case | Ratio Prometheus to collector `/window` |
 |---|---|
@@ -474,7 +474,7 @@ The server power in Prometheus and in the PDU collector `/window` agree at idle.
 
 The cause is the time of each sample. The collector stamps each PDU reading with its poll time, and `/window` uses that time. Prometheus scrapes the collector every 5 s and stores each value at its scrape time, up to 5 s after the poll. The window edges in Prometheus thus fall up to 5 s later on the PDU data. At idle the power is flat, so the shift has no effect. At a load step, the shifted window holds a different part of the step.
 
-The collector now gives each energy and power reading in `/metrics` the poll time as a timestamp ([pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3). Prometheus keeps explicit timestamps, because the chart does not set `honor_timestamps: false`. It then stores each reading at its poll time, and the shift goes away. This is not deployed on galileo yet.
+The collector now gives each energy and power reading in `/metrics` the poll time as a timestamp ([pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3). Prometheus keeps explicit timestamps, because the chart does not set `honor_timestamps: false`. It then stores each reading at its poll time, and the shift goes away. This is live on galileo since 2026-12-18 (collector `8a5a19a`). On a live run with a load step, the ratio is then 1.00000 (job `j-20261218T091910Z`, 2026-12-18).
 
 ## 12. References
 

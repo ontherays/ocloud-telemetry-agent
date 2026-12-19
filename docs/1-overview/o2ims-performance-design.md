@@ -1,7 +1,7 @@
 # O2ims performance extension of pti-o2: design
 
 **Purpose:** the design of the O2ims performance API in our `pti-o2` fork (round R3): base, API, data, report service, dictionary, deployment and tests.
-**Status:** approved by Ravi on 2026-12-18, with his answers to the open questions in section 12. Built on 2026-12-18 (section 11.1), in use on StarlingX since 2026-12-18 13:27:06 UTC (section 11.2): `main` of `~/pti-o2-performance`, commits `473f272`, `95d661a` and `849662d`. The fork changes for R4 (TD91) are in use since 2026-12-19 11:43:00 UTC as `24.09-25.perf2`, and FOCOM receives the reports (sections 10.12, 11.3 and 11.4). The decisions are TD10, TD88 and TD91 in [design.md](design.md).
+**Status:** approved by Ravi on 2026-12-18, with his answers to the open questions in section 12. Built on 2026-12-18 (section 11.1), in use on StarlingX since 2026-12-18 13:27:06 UTC (section 11.2): `main` of `~/pti-o2-performance`, commits `473f272`, `95d661a` and `849662d`. The fork changes for R4 (TD91) are in use since 2026-12-19 11:43:00 UTC as `24.09-25.perf2`, and FOCOM receives the reports (sections 10.12, 11.3 and 11.4). ETHOS takes the CPU and server energy of a run from FOCOM since the same day (section 11.5). The decisions are TD10, TD88 and TD91 in [design.md](design.md).
 
 The O2ims specification (O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v13.00) is "v13" in this document. O-RAN.WG6.TS.O2-GA&P-R005-v12.00 is "GA&P". Both are licensed: this document cites clause numbers and copies no text.
 
@@ -1007,7 +1007,25 @@ FOCOM made the subscription `f7f07521-3102-4a0f-815c-e38abb8978ce` at 13:15:11. 
 |---|---|
 | Path from worker-0 to FOCOM | L0 when the pod runs on worker-0 |
 | L2 and L3 at a PDU interval of 1 s | Repeat both after the change, planned on 2026-12-23. The results above are for 5 s. |
-| L3 with the window of a live ETHOS run | FOCOM receiver design, section 10, row "L3 run". No result is recorded. |
+| L3 with the window of a live ETHOS run | Done on 2026-12-19: section 11.5 |
+
+### 11.5 Consumer side (2026-12-19)
+
+The path is complete end to end. ETHOS `9b257ee` reads the CPU and server energy of a run from FOCOM first, then from Prometheus, then from `/window`. A level uses a source only when that source is usable for every window of the run. The receiver, its store and its window route are in the FOCOM receiver design (`o2-focom-nfo`, `docs/1-overview/focom-performance-design.md`).
+
+Proof: production job `j-20261219T151558Z`, run `20261219T1517Z-oai-cudu_swphy_pega_samsung_o5gs_kepler-DL1200M-023` on kepler (verified, live). The evidence is in `~/o2-evidence/2026-12-19-ethos-focom-production-run/`.
+
+| Item | Result |
+|---|---|
+| Source | FOCOM for the CPU and the server level in the baseline and the traffic window, coverage 1.0 |
+| FOCOM against Prometheus | 1.000000 to 1.000011 |
+| FOCOM against `/window` | 0.999677 to 1.000015 |
+| Reason for 1.000011 | ETHOS maps each window to the clock of the source. In the traffic window, the measured offset was +9 ms for FOCOM and -2 ms for Prometheus. With the same offset, the mean power values are equal. |
+| Repeat of the FOCOM query | Equal to the run record |
+| Reports | Subscription `f7f07521-3102-4a0f-815c-e38abb8978ce`. Baseline: sequence 732 to 739. Traffic: 736 to 745. |
+| Later report | At a later read, the traffic window also named report 746. It held only samples after the window end, so the energy did not change. |
+| Delay | FOCOM had the complete traffic window 22.4 s after its end. The job took about 17 s longer. |
+| DRAM energy | From Prometheus, with its own source label. No EE KPI uses it. |
 
 ## 12. Answers to the open questions
 
@@ -1052,7 +1070,7 @@ The code round answers Q14 (V, 2026-12-18): the shipped package `oran-o2-24.09-2
 
 The Q7 answer named GA&P for the alarm expectation. That text is in v13 2.1.7.2.6. GA&P 3.9 has no such statement (V, the text of GA&P 3.9 read on 2026-12-18).
 
-The comparison with v13 on 2026-12-19 found three more differences. TB58 is now D7. The fork corrects TB56 and TB57 from `c74f3c5` ([tracker.md](../tracker.md)). The deployed `perf2` has both corrections. The status of each route is in [standards.md](standards.md), section 3.
+The comparison with v13 on 2026-12-19 found three more differences. TB58 is now D7. The fork corrects TB56 and TB57 from `c74f3c5` ([tracker.md](../tracker.md)). The deployed `perf2` has both corrections, tested offline. The status of each route is in [standards.md](standards.md), section 3.
 
 ### 12.3 Decisions of the code round
 

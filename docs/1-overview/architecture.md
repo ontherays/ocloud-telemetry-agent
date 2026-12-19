@@ -55,11 +55,11 @@ flowchart LR
 
 The shipper runs on galileo because joule cannot reach the SMO. It stays the path to the analysis store (TD12). The agent limits the size of the run folder (TD61). Compression of old runs is off.
 
-Prometheus holds 365 days of data. Its NodePort 30909 serves the readers outside the cluster, with the users `ethos` and `o2ims` (TD90). The O2ims API reads it inside the cluster, on the ClusterIP Service, port 9090. ETHOS reads the CPU and server energy from Prometheus first. It reads `/window` for the comparison and as the last resort (TD12).
+Prometheus holds 365 days of data. Its NodePort 30909 serves the readers outside the cluster, with the users `ethos` and `o2ims` (TD90). The O2ims API reads it inside the cluster, on the ClusterIP Service, port 9090. ETHOS reads the CPU and server energy from FOCOM first, then from Prometheus. It reads `/window` for the comparison and as the last resort (TD12).
 
 ### 2.1 Machines and data paths
 
-Machines, services and data paths of the test bed. Legend: solid lines exist today, dashed lines are planned (R5).
+Machines, services and data paths of the test bed. All lines exist today.
 
 ```mermaid
 flowchart LR
@@ -115,15 +115,15 @@ flowchart LR
   AG2 -->|"/metrics every 1 s"| PROM
   PC -->|"/metrics every 5 s"| PROM
   PC -->|"/window, RU energy"| ETHOS
-  PROM -->|"CPU and server energy"| ETHOS
+  PROM -->|"CPU and server energy, second source"| ETHOS
   PROM -->|"energy samples"| ADP
   ADP -->|"energy reports every 10 s"| FOCOM
-  FOCOM -.->|"run energy (R5)"| ETHOS
+  FOCOM -->|"CPU and server energy of a run, first source"| ETHOS
 ```
 
 ### 2.2 One test run
 
-One test run from the test plan to InfluxDB. Legend: every step is in use today: the Console and ETHOS calls, and the agent, run folder and shipper steps. Not in this diagram: after the run, ETHOS also reads the energy of the windows from Prometheus, its first source since 2026-12-18 (TD12).
+One test run from the test plan to InfluxDB. Legend: every step is in use today: the Console and ETHOS calls, and the agent, run folder and shipper steps. Not in this diagram: ETHOS also reads the energy of the windows from FOCOM and from Prometheus (TD12). FOCOM is its first source since 2026-12-19.
 
 ```mermaid
 sequenceDiagram
@@ -152,7 +152,7 @@ sequenceDiagram
 
 The request fields of `POST /experiment/start` come from `agent/api/server.py:6` and [telemetry-contract.md](../2-interfaces/telemetry-contract.md).
 
-## 3. O2 energy path (in use up to FOCOM, ETHOS read planned)
+## 3. O2 energy path (in use end to end)
 
 A solid line is in use, a dashed line is planned. The label of each line names the call. For the call direction of each part, see section 10.
 
@@ -184,8 +184,8 @@ flowchart LR
   FOCOM -- "O2ims inventory, alarms" --> ORANO2
   FOCOM -- "O2ims performance subscription" --> ORANO2
   ORANO2 -- "energy report every 10 s" --> FOCOM
-  ETHOS -- "query, CPU and server energy" --> PROM
-  ETHOS -. "energy of a run window (R5)" .-> FOCOM
+  ETHOS -- "query, CPU and server energy, second source" --> PROM
+  ETHOS -- "energy of a run window, first source" --> FOCOM
   ETHOS -- "deploy" --> NFO
   NFO -- "O2dms" --> KAPI
 ```
@@ -196,11 +196,11 @@ flowchart LR
 | Prometheus | In use since 2026-12-17 | worker-0 or worker-1 | StarlingX application `ocloud-prometheus` | TD12, TD87, TD90 |
 | O2ims performance extension of `pti-o2` | In use since 2026-12-18 | the `o2api` pod of `oran-o2`, on worker-0 or worker-1 | StarlingX application `oran-o2` `24.09-25.perf2` | TD10, TD88 |
 | FOCOM report receiver and performance client | In use since 2026-12-19, FOCOM 0.3.0 | SMO | `o2-focom-nfo` repository | TD1, TD91 |
-| ETHOS run energy from Prometheus | In use since 2026-12-18 | ETHOS host | ETHOS repository | TD12 |
-| ETHOS run energy from FOCOM | Planned (R5) | ETHOS host | ETHOS repository | TD12, TD49 |
+| ETHOS run energy from Prometheus | In use since 2026-12-18, the second source since 2026-12-19 | ETHOS host | ETHOS repository | TD12 |
+| ETHOS run energy from FOCOM | In use since 2026-12-19, the first source | ETHOS host | ETHOS repository | TD12, TD49 |
 | FOCOM (inventory, alarms), NFO | In use | SMO | `o2-focom-nfo` repository | - |
 
-The performance API delivers a report every 10 s to each subscriber. FOCOM is the subscriber since 2026-12-19. It stores the samples for 30 days and serves the energy of a window ([o2ims-performance-design.md](o2ims-performance-design.md), section 11.4). The join of the energy with a deployment on the node is proposed only (TD9).
+The performance API delivers a report every 10 s to each subscriber. FOCOM is the subscriber since 2026-12-19. It stores the samples for 30 days and serves the energy of a window ([o2ims-performance-design.md](o2ims-performance-design.md), section 11.4). ETHOS takes the energy of each run from it since the same day (section 11.5 there). The receiver is described in the FOCOM receiver design (`o2-focom-nfo`, `docs/1-overview/focom-performance-design.md`). The join of the energy with a deployment on the node is proposed only (TD9).
 
 FOCOM is the SMO client of O2ims. The NFO is the SMO function that deploys network functions over O2dms. ETHOS is the test application that runs the energy campaigns.
 
@@ -344,7 +344,7 @@ The application box shows a deploy relation, not a call. The rsync mirror on gal
 
 ### 10.3 After the O2ims path
 
-The path up to FOCOM is in use since 2026-12-19. The ETHOS read from FOCOM is planned (R5).
+The path is in use end to end since 2026-12-19. ETHOS uses the FOCOM REST API. The diagram leaves out the fallbacks: Prometheus, then `/window`.
 
 ```mermaid
 flowchart LR
@@ -382,7 +382,7 @@ flowchart LR
 
 The RU is not O-Cloud infrastructure, so its power is not read through O2ims.
 
-Whether ETHOS still marks the run start and stop on the agents (POST /experiment/start, stop) on this path is not decided yet.
+ETHOS still marks the run start and stop on the agents (POST /experiment/start, stop).
 
 ### 10.4 Energy of one run over the O2ims path
 
@@ -399,7 +399,7 @@ sequenceDiagram
     O->>F: energy report, stored for 30 days
   end
   par CPU and server energy
-    E->>F: energy of the run window (planned, R5)
+    E->>F: energy of the run window
     F-->>E: energy from the stored samples
   and RU energy
     E->>C: GET /window, RU outlets only
@@ -409,7 +409,7 @@ sequenceDiagram
 
 ### 10.5 Prometheus as the hub
 
-Agreed by Ravi, 2026-12-18 (TD12, TD90). A solid arrow is a call that exists or is agreed. A dashed arrow is a fallback or a later call. The O2ims performance API runs since 2026-12-18 (R3). FOCOM subscribes to it since 2026-12-19 (R4). The ETHOS call to FOCOM is not built (R5).
+Agreed by Ravi, 2026-12-18 (TD12, TD90). A solid arrow is a call that exists or is agreed. A dashed arrow is a fallback or a later call. The O2ims performance API runs since 2026-12-18 (R3). FOCOM subscribes to it, and ETHOS reads from FOCOM, since 2026-12-19.
 
 ```mermaid
 flowchart LR
@@ -422,8 +422,8 @@ flowchart LR
   PM["StarlingX power-metrics :9273"]
   TG["Telegraf relay"]
   IDB[("InfluxDB")]
-  ETHOS -->|"CPU and server energy first: NodePort 30909, basic auth"| PROM
-  ETHOS -->|"after R5: performance report"| FOCOM
+  ETHOS -->|"CPU and server energy, second source: NodePort 30909, basic auth"| PROM
+  ETHOS -->|"CPU and server energy, first source"| FOCOM
   FOCOM -->|"O2ims performance subscription"| O2P
   O2P -->|"energy report every 10 s"| FOCOM
   O2P -->|"query: ClusterIP 9090"| PROM
@@ -436,4 +436,4 @@ flowchart LR
   TG -.->|"later: write"| IDB
 ```
 
-After R5 the source order of ETHOS for the CPU and server energy is the FOCOM report, then Prometheus, then `/window`. The Telegraf relay calls both Prometheus and InfluxDB, so its two arrows start at the relay.
+The source order of ETHOS for the CPU and server energy is the FOCOM report, then Prometheus, then `/window`. The Telegraf relay calls both Prometheus and InfluxDB, so its two arrows start at the relay.
