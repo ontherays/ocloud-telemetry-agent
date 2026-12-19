@@ -1,7 +1,7 @@
 # O2ims performance extension of pti-o2: design
 
 **Purpose:** the design of the O2ims performance API in our `pti-o2` fork (round R3): base, API, data, report service, dictionary, deployment and tests.
-**Status:** approved by Ravi on 2026-12-18, with his answers to the open questions in section 12. Built on 2026-12-18 (section 11.1), in use on StarlingX since 2026-12-18 13:27:06 UTC (section 11.2): `main` of `~/pti-o2-performance`, commits `473f272`, `95d661a` and `849662d`. The fork changes for R4 (TD91) are built on 2026-12-19 and not deployed: sections 10.12 and 11.3. The decisions are TD10, TD88 and TD91 in [design.md](design.md).
+**Status:** approved by Ravi on 2026-12-18, with his answers to the open questions in section 12. Built on 2026-12-18 (section 11.1), in use on StarlingX since 2026-12-18 13:27:06 UTC (section 11.2): `main` of `~/pti-o2-performance`, commits `473f272`, `95d661a` and `849662d`. The fork changes for R4 (TD91) are in use since 2026-12-19 11:43:00 UTC as `24.09-25.perf2`, and FOCOM receives the reports (sections 10.12, 11.3 and 11.4). The decisions are TD10, TD88 and TD91 in [design.md](design.md).
 
 The O2ims specification (O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v13.00) is "v13" in this document. O-RAN.WG6.TS.O2-GA&P-R005-v12.00 is "GA&P". Both are licensed: this document cites clause numbers and copies no text.
 
@@ -714,14 +714,16 @@ sysinv replaces the fork when a StarlingX `oran-o2` bundle with a higher version
 
 ```bash
 ls /usr/local/share/applications/helm/ | grep '^oran-o2-'   # Expected: oran-o2-24.09-25.tgz only
-system application-show oran-o2 | grep -E " app_version | status "   # Expected: app_version 24.09-25.perf1, or 24.09-25.perf2 after section 10.12, and status applied
+system application-show oran-o2 | grep -E " app_version | status "   # Expected: app_version 24.09-25.perf2, status applied
 ```
 
 Before the patch, read the patch contents for a new `oran-o2` bundle. After the patch, a new bundle file or the version 24.09-25 means that StarlingX replaced the fork. Then run step 5 again.
 
 ### 10.12 R4 update to 24.09-25.perf2
 
-**Status:** built offline on 2026-12-19 (section 11.3). Nobody ran these steps. The package holds the fork changes F1 to F8 of TD91.
+**Status:** done on 2026-12-19 (Ravi). The results are in section 11.4. The package holds the fork changes F1 to F8 of TD91.
+
+**Rollback mistake.** On 2026-12-19, the rollback lines ran directly after a good update, because they followed the loop of step 6. They installed `perf1` again, and a second update was necessary. In step 6, run only the lines up to the loop. The rollback now has its own section after step 7.
 
 Stop at the first line whose output differs from the expected output. The FOCOM part of the rollout is in the FOCOM receiver design (TD91), section 11. The order of the two parts is free, because the report service sends nothing without a subscription.
 
@@ -737,7 +739,7 @@ Stop at the first line whose output differs from the expected output. The FOCOM 
 
 #### Step 1: probe from a worker
 
-The probe of 2026-12-19 ran while the pod was on kepler. The update moves the pod to worker-0 or worker-1 (F8), and nobody proved the path from there. The Prometheus pod already runs on one of the two workers, and its image has `wget`. This step changes nothing.
+The first probe of 2026-12-19 ran while the pod was on kepler. The update moves the pod to worker-0 or worker-1 (F8). The path from worker-1 is proven (section 11.4), and the path from worker-0 is not. The Prometheus pod already runs on one of the two workers, and its image has `wget`. This step changes nothing.
 
 **KVM**
 
@@ -805,7 +807,7 @@ The token goes only to a callback below this prefix. `--reuse-values` is mandato
 source /etc/platform/openrc   # Expected: no output
 (umask 077; system helm-override-show oran-o2 oran-o2 oran-o2 > ~/oran-o2-overrides-before-perf2.txt)   # backup, holds keys: never print or copy it. Expected: no output
 keys() { system helm-override-show oran-o2 oran-o2 oran-o2 | grep -oE '(applicationconfig|servercrt|serverkey|smocacrt|affinity|nodeHostnames|o2service|tokenPrefix|persistence: false)' | sort | uniq -c; }   # names only. Expected: no output
-keys   # Expected: applicationconfig, servercrt, serverkey and smocacrt, and no other name (assumed, nobody listed the live names)
+keys   # Expected: applicationconfig, servercrt, serverkey and smocacrt, and no other name
 system helm-override-update oran-o2 oran-o2 oran-o2 --reuse-values --set o2ims.callback.tokenPrefix=https://192.168.8.69:30502/api/v1/performance > /dev/null; echo $?   # Expected: 0
 keys   # Expected: the same lines, and tokenPrefix
 ```
@@ -824,17 +826,6 @@ system application-show oran-o2 | grep -E " app_version | status "   # Expected:
 system application-update -n oran-o2 -v 24.09-25.perf2 --reuse-user-overrides true ~/oran-o2-24.09-25.perf2.tgz   # Expected: a table with app_version 24.09-25.perf2 and status updating
 for i in $(seq 1 90); do s=$(system application-list | awk -F'|' '/ oran-o2 /{print $3 "|" $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 10; done   # Expected last line: 24.09-25.perf2 | applied | completed
 ```
-
-Rollback to `perf1`. The Secret and the prefix can stay, because `perf1` reads neither.
-
-**controller-1**
-
-```bash
-md5sum ~/oran-o2-24.09-25.perf1.tgz   # Expected: 87d15ebce926e8d846cc6aac68a9bef2  /home/sysadmin/oran-o2-24.09-25.perf1.tgz
-system application-update -n oran-o2 -v 24.09-25.perf1 --reuse-user-overrides true ~/oran-o2-24.09-25.perf1.tgz   # Expected: a table with app_version 24.09-25.perf1 and status updating
-```
-
-Then run the same loop. Expected last line: `24.09-25.perf1 | applied | completed`.
 
 #### Step 7: checks after the update
 
@@ -867,6 +858,19 @@ kubectl -n oran-o2 logs deploy/o2api -c watcher --since=5m | grep -E 'report (se
 | `report refused, will retry: ... HTTP 302` | A redirect. It is never followed (F3). |
 | `report not delivered, will retry: ... SSLError` | The SMO CA does not match the FOCOM certificate |
 | `callback token not read` | The Secret is absent or empty. The report goes out without a token, and FOCOM answers 401. |
+
+#### Rollback to perf1, only after a failed update
+
+Do not paste this block after a good update. The Secret and the prefix can stay, because `perf1` reads neither.
+
+**controller-1**
+
+```bash
+md5sum ~/oran-o2-24.09-25.perf1.tgz   # Expected: 87d15ebce926e8d846cc6aac68a9bef2  /home/sysadmin/oran-o2-24.09-25.perf1.tgz
+system application-update -n oran-o2 -v 24.09-25.perf1 --reuse-user-overrides true ~/oran-o2-24.09-25.perf1.tgz   # Expected: a table with app_version 24.09-25.perf1 and status updating
+```
+
+Then run the same loop. Expected last line: `24.09-25.perf1 | applied | completed`.
 
 ## 11. Test plan for the code round
 
@@ -944,28 +948,17 @@ An earlier test subscription (`676cbc49-abd0-4d6b-a08d-60062f0f2883`) received n
 | Live test | State |
 |---|---|
 | L1, L5 | Pass |
-| L2 | The delivery part passes: one report every 10 s. The comparison of the samples with a direct Prometheus query is done in the local run only (section 11.1). The live comparison is part of R4. |
-| L3 | Open. It is part of R4, with the comparison to `/window`. |
-| L4 | Open on the live system. The local run covers a receiver stop of 40 s. It can run before R4: see below. |
-
-L4 checks the recovery of the report service after a callback stop of 2 minutes. It needs only the script of section 10.2 and the test receiver of section 10.10. It needs no FOCOM, no code change and no application update. The steps are:
-
-1. Start the receiver of section 10.10 with `timeout 60` in place of `timeout 240`.
-2. Create the subscription directly after it.
-3. Let the receiver stop by itself. A manual stop of `kubectl exec` can leave the process on port 18080 in the pod.
-4. Wait 2 minutes.
-5. Start the receiver again with `timeout 240`.
-6. Delete the subscription after the receiver stops.
-
-The service tries again after 10 s, 20 s, 40 s and 80 s (section 6.4). With a stop of 2 minutes, the missed reports arrive about 30 s to 40 s after step 5. They are about 16 reports, at most 6 in each tick of 1 s. L4 passes when each sequence number arrives once and in order, and each window starts at the end of the window before it.
+| L2 | The delivery part passes: one report every 10 s. The comparison of the samples with a direct Prometheus query is done in the local run only (section 11.1). The live comparison passed in R4 (section 11.4). |
+| L3 | Not run in R3. Passed in R4 (section 11.4). |
+| L4 | Not run in R3. The local run covers a receiver stop of 40 s. Passed in R4 (section 11.4). |
 
 ### 11.3 Results of the R4 fork build (2026-12-19)
 
-The KVM runs gave all results (verified). The logs are in `~/o2-evidence/pti-o2-performance/`. Nothing is pushed or deployed.
+The KVM runs gave all results (verified). The logs are in `~/o2-evidence/pti-o2-performance/`. The live results are in section 11.4.
 
 | Item | Result |
 |---|---|
-| Commits | Branch `r4-fork-build` of `~/pti-o2-performance`, from `849662d`: `c74f3c5` (code and tests), `528dac3` (chart patch and package) |
+| Commits | `main` of `~/pti-o2-performance`, after `849662d`: `c74f3c5` (code and tests), `528dac3` (chart patch and package) |
 | Unit and contract tests | 104 pass, of which 66 are for the performance API (R3: 82 and 44). `flake8` has no finding. File `full-suite-20261219T091215Z.txt`. |
 | Local run | `local-run-20261219T090907Z/`: 42 checks pass. The callback uses TLS with a private CA and a token. |
 | F1, SMO CA | Without `/configs/smoca.crt`, each try gives `SSLError`, and the receiver gets no request. With it, the reports arrive. |
@@ -974,9 +967,47 @@ The KVM runs gave all results (verified). The logs are in `~/o2-evidence/pti-o2-
 | L4 with a fake receiver | Receiver stop of 2 minutes: 34 reports in sequence, no gap and no duplicate |
 | F4, log | One line for each stored report. The log holds no token and no callback address. |
 | F9, connected state | Not necessary. `OCloud.ServerPduConnected` is in the dictionary since `473f272`, with the metric `ocloud_telemetry_pdu_server_connected` and its own definition ID `fde4ee03-666c-53a2-8060-4e472834b298`. The preinstalled server power job collects it, and the reports of the local run hold it. A server that is not connected for 5 minutes leaves the job, so its reports then have no value 0. |
-| Image | `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:c74f3c5`, local only. The source files in the image match the commit. |
+| Image | `bmw.ece.ntust.edu.tw/ravi/pti-o2-performance:c74f3c5`. The source files in the image match the commit. |
 | Package | `~/oran-o2-24.09-25.perf2.tgz` on the KVM, md5 `20f5cf9419ce73857e21891171aa2b5b`, 12 files with `checksum.md5`. Chart `v2.0.4-perf.2+STX.stx`. Built behind 11 gates with helm v3.14.4. |
 | New gates | The rendered `watcher` mounts the ConfigMap `oran-o2-smocacrt` at `/configs/smoca.crt` (F1). The rendered Deployment has the required node affinity with `worker-0` and `worker-1` (F8). Three bad inputs (no mount, kepler in the list, a site affinity) each stop the build. |
+
+### 11.4 Live results of R4 (2026-12-19)
+
+Ravi ran section 10.12 and then the rollout of FOCOM 0.3.0 (verified, Ravi). All times are UTC. The FOCOM answers before and after the update are in `~/o2-evidence/o2ims-l1-perf2/` on the KVM.
+
+**O-Cloud side**
+
+| Item | Result |
+|---|---|
+| Image | `c74f3c5`, digest `sha256:1682ffdff60c8f731e836dc97ec4c37db29b420150bac5d13303456c2abb2fac` |
+| Package | `24.09-25.perf2`, md5 `20f5cf9419ce73857e21891171aa2b5b` |
+| Override names | Before: `applicationconfig`, `servercrt`, `serverkey`, `smocacrt`. After: the same names and `tokenPrefix`. |
+| First update | 11:32:08 to 11:34:12. The pod moved to worker-1, and all checks of step 7 passed. |
+| Rollback by mistake | About 11:36 to 11:40: the rollback lines of step 6 ran after the good update, so `perf1` was live again. |
+| Second update | 11:41:13 to 11:43:00. `perf2` is live since then. |
+| F8, place of the pod | worker-1 |
+| L0 from worker-1 | Pass: tcp ok, trust `/configs/smoca.crt`, `/health` 200, `/api/v1/ims` 401 |
+| L1 | Pass: pools, types, 30 alarms and 30 alarm records as before. Same volume (UID `e8647cf0-135f-415b-b99d-12eb83c31b8e`). |
+| Preinstalled jobs | Both RUNNING |
+
+**Reports to FOCOM 0.3.0**
+
+FOCOM made the subscription `f7f07521-3102-4a0f-815c-e38abb8978ce` at 13:15:11. The first report arrived at 13:15:30 with HTTP 204. L6 to L8 are defined in the FOCOM receiver design (TD91), section 10.
+
+| Test | Result |
+|---|---|
+| L2 | Pass: the samples in FOCOM equal a direct Prometheus query in 10 windows of 10 s |
+| L3 | Pass on kepler, for windows of 60 s, 120 s and 300 s. FOCOM against Prometheus: ratio 1.000000. FOCOM against `/window`: 0.999981 to 1.000174. |
+| L4 | Pass: after a FOCOM stop of 2 minutes, no report is missing and there is no hole |
+| L6 | Pass: the callback refuses a request without the callback token, and the callback token opens no other route |
+| L7 | Pass: after a restart of the `o2api` pod, no report is missing and there is no hole |
+| L8 | Open: the size of the FOCOM store after 24 h |
+
+| Open item | Settlement |
+|---|---|
+| Path from worker-0 to FOCOM | L0 when the pod runs on worker-0 |
+| L2 and L3 at a PDU interval of 1 s | Repeat both after the change, planned on 2026-12-23. The results above are for 5 s. |
+| L3 with the window of a live ETHOS run | FOCOM receiver design, section 10, row "L3 run". No result is recorded. |
 
 ## 12. Answers to the open questions
 
@@ -999,7 +1030,7 @@ Ravi answered on 2026-12-18. Two checks came first, read only:
 | Q8 | The file `pm-dictionary/ocloud-du-pm-dictionary.json` | Kept until the fork dictionary is live | 8.3 |
 | Q9 | Delivery of the Prometheus password to the PSM | A Kubernetes Secret mounted as a file. `o2app.conf` holds only the file path. This needs a chart change. | 2.2, 2.3, 6.3, 10.3 |
 | Q10 | Resource of the CPU package energy | The `pserver` resource, with the socket as a label | 8.2 |
-| Q11 | Authentication of the callback | As the 2.0.4 notifications: SMO CA and the `[PUBSUB]` OAuth2 settings Two facts change this for FOCOM (2026-12-19): the `watcher` container had no SMO CA (TB59, fixed by F1), and FOCOM uses a callback token (D8). | 2.3, 6.4 |
+| Q11 | Authentication of the callback | As the 2.0.4 notifications: SMO CA and the `[PUBSUB]` OAuth2 settings. Two facts change this for FOCOM (2026-12-19): the `watcher` container had no SMO CA (TB59, fixed by F1), and FOCOM uses a callback token (D8). | 2.3, 6.4 |
 | Q12 | Place of the fork | A new repository `~/pti-o2-performance` from tag `2.0.4` (`6748085`). It keeps the upstream `LICENSE`. Tag `2.0.4` has no NOTICE file. | 2.3 |
 | Q13 | Process of the PSM | A second service in the `watcher` process. Q9 needs a chart change, so the chart changes in one place: a Secret volume and its mount in the `watcher` container. No new container. | 2.3, 10.3 |
 | Units | Unit of the report samples | Joules (and watts) as stored. The dictionary gives the standard unit of `PEE.Energy` (kWh, TS 28.552 5.1.1.19.3) and the factor 3 600 000 (TS 28.554 6.7.3.4.2 note 1). | 8.2 |
@@ -1021,7 +1052,7 @@ The code round answers Q14 (V, 2026-12-18): the shipped package `oran-o2-24.09-2
 
 The Q7 answer named GA&P for the alarm expectation. That text is in v13 2.1.7.2.6. GA&P 3.9 has no such statement (V, the text of GA&P 3.9 read on 2026-12-18).
 
-The comparison with v13 on 2026-12-19 found three more differences. TB58 is now D7. The fork corrects TB56 and TB57 from `c74f3c5` ([tracker.md](../tracker.md)). The deployed `perf1` still has both until the update of section 10.12. The status of each route is in [standards.md](standards.md), section 3.
+The comparison with v13 on 2026-12-19 found three more differences. TB58 is now D7. The fork corrects TB56 and TB57 from `c74f3c5` ([tracker.md](../tracker.md)). The deployed `perf2` has both corrections. The status of each route is in [standards.md](standards.md), section 3.
 
 ### 12.3 Decisions of the code round
 
@@ -1048,5 +1079,5 @@ The code round made these decisions from the design (V, in the commits named).
 - O-RAN.WG6.TS.O2IMS-INTERFACE-R005-v13.00: 2.1.7 (performance service operations), 3.1.2, 3.1.5, 3.1.7, 3.1.8, 3.2.4.15, 3.2.4.16, 3.2.6.2.2, 3.2.6.2.12 to 3.2.6.2.15, 3.7.
 - O-RAN.WG6.TS.O2-GA&P-R005-v12.00: 3.9 (3.9.5 PM job, 3.9.6 source of truth, 3.9.8 dictionary, 3.9.9 example, 3.9.11 retention), 3.11 (energy management).
 - 3GPP TS 28.552 V20.4.0 (2026-09), 5.1.1.19. TS 28.310 V20.1.0 (2026-09), 4.1, 6.3. TS 28.554 V20.3.0 (2026-09), 6.7.3. TS 32.404, 3.3 (template). Copies: `~/research/3gpp/`.
-- `pti-o2`: tag `2.0.4` (`6748085`), chart `012ba01`; the fork `~/pti-o2-performance`, `main`, commits `473f272`, `95d661a`, `849662d`; later performance code at master `afc3042` (`o2ims/views/performance_*.py`), for comparison only. StarlingX app-oran-o2 branch `r/stx.10.0`. StarlingX `config` (sysinv) branch `r/stx.10.0` at `08730f8`, in `~/research/stx-config`.
+- `pti-o2`: tag `2.0.4` (`6748085`), chart `012ba01`; the fork `~/pti-o2-performance`, `main`, commits `473f272` to `528dac3`; later performance code at master `afc3042` (`o2ims/views/performance_*.py`), for comparison only. StarlingX app-oran-o2 branch `r/stx.10.0`. StarlingX `config` (sysinv) branch `r/stx.10.0` at `08730f8`, in `~/research/stx-config`.
 - This repository: decisions TD10, TD12, TD88, TD89, TD90 in [design.md](design.md); [standards.md](standards.md), section 2; [prometheus-app.md](../3-operations/prometheus-app.md), sections 9 to 11; [metrics-catalog.md](../2-interfaces/metrics-catalog.md), section 9; [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 3.

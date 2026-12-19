@@ -49,7 +49,8 @@ flowchart LR
 | InfluxDB shipper (`influxDB/`) | In use | galileo | systemd on galileo |
 | PDU collector (`pdu_collector/`) | In use since 2026-12-16 | galileo: see [pdu-collector.md](../3-operations/pdu-collector.md) | systemd on galileo |
 | Prometheus | In use since 2026-12-17, with 365 days and the NodePort since 2026-12-18 | worker-0 or worker-1: see [prometheus-app.md](../3-operations/prometheus-app.md) | StarlingX application `ocloud-prometheus` |
-| O2ims performance API (`pti-o2` fork) | In use since 2026-12-18 | the `o2api` pod in namespace `oran-o2` | StarlingX application `oran-o2` `24.09-25.perf1` (TD88) |
+| O2ims performance API (`pti-o2` fork) | In use since 2026-12-18 | the `o2api` pod in namespace `oran-o2`, on worker-0 or worker-1 | StarlingX application `oran-o2` `24.09-25.perf2` (TD88) |
+| FOCOM report receiver | In use since 2026-12-19 | FOCOM 0.3.0, SMO | `o2-focom-nfo` repository (TD91) |
 | O2 data model (`o2/`) | Data model only, no service | nowhere | - |
 
 The shipper runs on galileo because joule cannot reach the SMO. It stays the path to the analysis store (TD12). The agent limits the size of the run folder (TD61). Compression of old runs is off.
@@ -58,7 +59,7 @@ Prometheus holds 365 days of data. Its NodePort 30909 serves the readers outside
 
 ### 2.1 Machines and data paths
 
-Machines, services and data paths of the test bed. Legend: solid lines exist today, dashed lines are planned (R4 and R5).
+Machines, services and data paths of the test bed. Legend: solid lines exist today, dashed lines are planned (R5).
 
 ```mermaid
 flowchart LR
@@ -86,12 +87,12 @@ flowchart LR
       AG2["telemetry agent pod, DaemonSet<br/>host network port 5010, platform CPUs"]
     end
     PROM[("Prometheus, 365 days<br/>NodePort 30909, users ethos and o2ims")]
-    ADP["O2ims with the performance API<br/>oran-o2 24.09-25.perf1<br/>a report every 10 s for each subscription"]
+    ADP["O2ims with the performance API<br/>oran-o2 24.09-25.perf2<br/>a report every 10 s for each subscription"]
   end
 
   subgraph SMO["SMO"]
     INFLUX[("InfluxDB<br/>bucket infra-telemetry")]
-    FOCOM["FOCOM and NFO"]
+    FOCOM["FOCOM and NFO<br/>FOCOM stores the report samples, 30 days"]
   end
 
   REG["image registry"]
@@ -116,7 +117,7 @@ flowchart LR
   PC -->|"/window, RU energy"| ETHOS
   PROM -->|"CPU and server energy"| ETHOS
   PROM -->|"energy samples"| ADP
-  ADP -.->|"energy reports every 10 s, FOCOM receiver planned (R4)"| FOCOM
+  ADP -->|"energy reports every 10 s"| FOCOM
   FOCOM -.->|"run energy (R5)"| ETHOS
 ```
 
@@ -151,7 +152,7 @@ sequenceDiagram
 
 The request fields of `POST /experiment/start` come from `agent/api/server.py:6` and [telemetry-contract.md](../2-interfaces/telemetry-contract.md).
 
-## 3. O2 energy path (O-Cloud side in use, SMO side planned)
+## 3. O2 energy path (in use up to FOCOM, ETHOS read planned)
 
 A solid line is in use, a dashed line is planned. The label of each line names the call. For the call direction of each part, see section 10.
 
@@ -163,7 +164,7 @@ flowchart LR
       AK["agent on kepler"]
     end
     PROM[("Prometheus, 365 days<br/>NodePort 30909, users ethos and o2ims")]
-    ORANO2["oran-o2 24.09-25.perf1<br/>inventory, alarms, performance"]
+    ORANO2["oran-o2 24.09-25.perf2<br/>inventory, alarms, performance"]
     KAPI["kube-apiserver"]
     PODS["gNB pods with label o2dms.nfDeploymentId"]
     PROM -- "scrape /metrics" --> AJ
@@ -181,8 +182,8 @@ flowchart LR
     ETHOS["ETHOS"]
   end
   FOCOM -- "O2ims inventory, alarms" --> ORANO2
-  FOCOM -. "O2ims performance subscription (R4)" .-> ORANO2
-  ORANO2 -. "energy report every 10 s, receiver planned (R4)" .-> FOCOM
+  FOCOM -- "O2ims performance subscription" --> ORANO2
+  ORANO2 -- "energy report every 10 s" --> FOCOM
   ETHOS -- "query, CPU and server energy" --> PROM
   ETHOS -. "energy of a run window (R5)" .-> FOCOM
   ETHOS -- "deploy" --> NFO
@@ -193,13 +194,13 @@ flowchart LR
 |---|---|---|---|---|
 | Agent with a `/metrics` endpoint | In use since 2026-12-17 | joule and kepler, on platform cores | StarlingX application `ocloud-telemetry`, from the active controller | TD4, TD5, TD7, TD81 |
 | Prometheus | In use since 2026-12-17 | worker-0 or worker-1 | StarlingX application `ocloud-prometheus` | TD12, TD87, TD90 |
-| O2ims performance extension of `pti-o2` | In use since 2026-12-18 | the `o2api` pod of `oran-o2` | StarlingX application `oran-o2` `24.09-25.perf1` | TD10, TD88 |
-| FOCOM report receiver and performance client | Planned (R4) | SMO | `o2-focom-nfo` repository | TD1 |
+| O2ims performance extension of `pti-o2` | In use since 2026-12-18 | the `o2api` pod of `oran-o2`, on worker-0 or worker-1 | StarlingX application `oran-o2` `24.09-25.perf2` | TD10, TD88 |
+| FOCOM report receiver and performance client | In use since 2026-12-19, FOCOM 0.3.0 | SMO | `o2-focom-nfo` repository | TD1, TD91 |
 | ETHOS run energy from Prometheus | In use since 2026-12-18 | ETHOS host | ETHOS repository | TD12 |
 | ETHOS run energy from FOCOM | Planned (R5) | ETHOS host | ETHOS repository | TD12, TD49 |
-| FOCOM (inventory, alarms), NFO | In use, without performance data | SMO | `o2-focom-nfo` repository | - |
+| FOCOM (inventory, alarms), NFO | In use | SMO | `o2-focom-nfo` repository | - |
 
-The performance API delivers a report every 10 s to each subscriber. A test receiver in the `o2api` pod proved it on 2026-12-18 ([o2ims-performance-design.md](o2ims-performance-design.md), section 11.2). No SMO function subscribes yet. The join of the energy with a deployment on the node is proposed only (TD9).
+The performance API delivers a report every 10 s to each subscriber. FOCOM is the subscriber since 2026-12-19. It stores the samples for 30 days and serves the energy of a window ([o2ims-performance-design.md](o2ims-performance-design.md), section 11.4). The join of the energy with a deployment on the node is proposed only (TD9).
 
 FOCOM is the SMO client of O2ims. The NFO is the SMO function that deploys network functions over O2dms. ETHOS is the test application that runs the energy campaigns.
 
@@ -343,6 +344,8 @@ The application box shows a deploy relation, not a call. The rsync mirror on gal
 
 ### 10.3 After the O2ims path
 
+The path up to FOCOM is in use since 2026-12-19. The ETHOS read from FOCOM is planned (R5).
+
 ```mermaid
 flowchart LR
   subgraph KVM["oai-gnb-KVM 192.168.8.78"]
@@ -350,10 +353,8 @@ flowchart LR
     ETHOS["ETHOS rApp"]
   end
   FOCOM["FOCOM (SMO)"]
-  subgraph CTRL["StarlingX controllers"]
+  subgraph WRK["worker-0 or worker-1 (TD87, TD91)"]
     O2["O2ims"]
-  end
-  subgraph WRK["worker-0 or worker-1 (TD87)"]
     PROM["Prometheus"]
   end
   JOULE["joule 192.168.206.82<br/>agent :5010"]
@@ -365,7 +366,8 @@ flowchart LR
   PDU["Raritan PDU 192.168.10.72"]
   IDB[("InfluxDB, SMO host 192.168.8.69:30138")]
   ETHOS -->|"R1, or the FOCOM REST API until the SMO supports R1"| FOCOM
-  FOCOM -->|"O2ims performance API"| O2
+  FOCOM -->|"O2ims performance API, subscription"| O2
+  O2 -->|"energy report every 10 s"| FOCOM
   O2 -->|"query"| PROM
   PROM -->|"GET /metrics"| JOULE
   PROM -->|"GET /metrics"| KEPLER
@@ -388,16 +390,17 @@ Whether ETHOS still marks the run start and stop on the agents (POST /experiment
 sequenceDiagram
   participant E as ETHOS rApp
   participant F as FOCOM (SMO)
-  participant O as O2ims (StarlingX controllers)
+  participant O as O2ims (worker-0 or worker-1)
   participant P as Prometheus
   participant C as PDU collector (galileo)
-  par server energy
-    E->>F: server energy for the run window
-    F->>O: O2ims performance query for the window
-    O->>P: query over the window
-    P-->>O: CPU energy per node and socket, server outlet energy
-    O-->>F: performance report
-    F-->>E: server energy
+  loop every 10 s
+    O->>P: query over the report window
+    P-->>O: raw CPU and server energy samples
+    O->>F: energy report, stored for 30 days
+  end
+  par CPU and server energy
+    E->>F: energy of the run window (planned, R5)
+    F-->>E: energy from the stored samples
   and RU energy
     E->>C: GET /window, RU outlets only
     C-->>E: RU outlet energy
@@ -406,7 +409,7 @@ sequenceDiagram
 
 ### 10.5 Prometheus as the hub
 
-Agreed by Ravi, 2026-12-18 (TD12, TD90). A solid arrow is a call that exists or is agreed. A dashed arrow is a fallback or a later call. The O2ims performance API runs since 2026-12-18 (R3). The FOCOM and ETHOS calls to it are not built (R4, R5).
+Agreed by Ravi, 2026-12-18 (TD12, TD90). A solid arrow is a call that exists or is agreed. A dashed arrow is a fallback or a later call. The O2ims performance API runs since 2026-12-18 (R3). FOCOM subscribes to it since 2026-12-19 (R4). The ETHOS call to FOCOM is not built (R5).
 
 ```mermaid
 flowchart LR
@@ -421,7 +424,8 @@ flowchart LR
   IDB[("InfluxDB")]
   ETHOS -->|"CPU and server energy first: NodePort 30909, basic auth"| PROM
   ETHOS -->|"after R5: performance report"| FOCOM
-  FOCOM -->|"O2ims performance query"| O2P
+  FOCOM -->|"O2ims performance subscription"| O2P
+  O2P -->|"energy report every 10 s"| FOCOM
   O2P -->|"query: ClusterIP 9090"| PROM
   ETHOS -.->|"last resort: GET /window"| AG
   ETHOS -->|"RU energy: GET /window"| PC
