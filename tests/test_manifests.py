@@ -177,10 +177,18 @@ class ChartTest(unittest.TestCase):
         release = text(os.path.join(flux, "ocloud-telemetry-agent", "helmrelease.yaml"))
         self.assertIn("sourceRef:\n        kind: HelmRepository\n        name: %s\n" % name, release)
 
+    def test_release_and_overrides_name_the_chart_version_and_its_image(self):
+        chart = text(os.path.join(CHART, "Chart.yaml"))
+        version = re.search(r"^version: (\S+)$", chart, re.M).group(1)
+        tag = re.search(r'^appVersion: "(\S+)"$', chart, re.M).group(1)
+        release = text(os.path.join(APP, "fluxcd-manifests", "ocloud-telemetry-agent", "helmrelease.yaml"))
+        self.assertEqual(re.search(r"^      version: (\S+)$", release, re.M).group(1), version)
+        self.assertEqual(re.search(r"^  tag: (\S+)$", text(OVERRIDES), re.M).group(1), tag)
+
     @unittest.skipUnless(YAML, "PyYAML is not installed")
     def test_starlingx_image_scan_finds_the_agent_image(self):
         self.assertEqual(image_scan(os.path.join(CHART, "values.yaml"), OVERRIDES),
-                         "image scan: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1: passed")
+                         "image scan: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:84e90e6: passed")
 
     def test_token_secret_stays_outside(self):
         values = text(os.path.join(CHART, "values.yaml"))
@@ -224,7 +232,7 @@ class ChartTest(unittest.TestCase):
 @unittest.skipUnless(HELM, "helm is not installed")
 class AppTarballTest(unittest.TestCase):
     LAYOUT = [
-        "charts/ocloud-telemetry-agent-0.1.0.tgz",
+        "charts/ocloud-telemetry-agent-0.1.1.tgz",
         "checksum.md5",
         "fluxcd-manifests/base/helmrepository.yaml",
         "fluxcd-manifests/base/kustomization.yaml",
@@ -242,7 +250,7 @@ class AppTarballTest(unittest.TestCase):
             out = subprocess.run([os.path.join(ROOT, "tools", "build_stx_app.sh"), d],
                                  check=True, capture_output=True, text=True).stdout
             path = out.splitlines()[0]
-            self.assertEqual(path, os.path.join(d, "ocloud-telemetry-24.09-1.tgz"))
+            self.assertEqual(path, os.path.join(d, "ocloud-telemetry-24.09-2.tgz"))
             folder = os.path.join(d, "x")
             with tarfile.open(path) as t:
                 files = sorted(m.name for m in t.getmembers() if m.isfile())
