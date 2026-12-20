@@ -53,7 +53,7 @@ The pilot is done. The job is `j-20261219T161712Z` (2026-12-19, 16:17 to 17:35 U
 |---|---|---|---|
 | 1 | Energy policy for each job, load order with a seed, config hashes of the CU, the DU and the chart values on every run | ETHOS | Done, live in `7be0a69`. Live check on C1 only: `~/o2-evidence/2026-12-20-sweep-controls-live-check/` |
 | 2 | View of the energy evidence, and the job form fields for the energy source and the load order | Console | Done, live in `e070d07` |
-| 3 | Change the PDU polling to 1 s on 2026-12-23 (TD69), with the fix of TB63. Repeat L2 and L3, with kept raw output | galileo, KVM | Planned. The gap rule and the reset rule come first (decisions below) |
+| 3 | Change the PDU polling to 1 s (TD69). Ravi moved it from 2026-12-23 to the evening of 2026-12-20. It includes the fix of TB63. Repeat L2 and L3, with kept raw output | galileo, KVM | Planned, [pdu-collector.md](../3-operations/pdu-collector.md), section 6. The gap rule and the reset rule are live |
 | 4 | Deploy the agent image with the CU and DU roles and each idle state. Then run the second pilot, with longer windows at low load. It measures the cost of the capture options, with and without them | O-Cloud, ETHOS | Agent `84e90e6` is live through application `24.09-2`. The second pilot waits for step 3 |
 | 5 | Run the sweep of the four pairings C1 to C4. It does not start before step 3 | ETHOS | Waits |
 | 6 | Make the thesis figures | `ravi-ethos-rApp-doc` | Drawn from the pilot. The final ones wait for step 5 |
@@ -65,14 +65,14 @@ Task list of Ravi (T list), state on 2026-12-20:
 |---|---|
 | T1, T2, T3, T4, T4a | Done |
 | T5 | Dropped |
-| T6 | 2026-12-23, the 1 s change (step 3) |
+| T6 | The 1 s change (step 3), planned for the evening of 2026-12-20 |
 | T7, T8, T9 | After T6 |
 
 Decisions (Ravi, 2026-12-20):
 
 - Gap rule: a gap is more than 15 s without a sample. It replaces the rule of 3 sample intervals in ETHOS and FOCOM.
 - Reset rule: a counter reset inside a window refuses that level and flags the run (TB65).
-- Both rules are in work in ETHOS and FOCOM. They go live before the 1 s change on 2026-12-23.
+- Both rules are live in ETHOS `1951afd` and FOCOM `3319884` (Ravi, 2026-12-20).
 - Pairing names: C1 is OAI CU and OAI DU. C2 is OCUDU CU and OCUDU DU. C3 is OAI CU and OCUDU DU. C4 is OCUDU CU and OAI DU.
 - The thesis leads with P_idle and k for each pairing, and with the power difference at equal achieved throughput. P_idle is the power at zero throughput from the linear fit, and k is the added energy for one more bit.
 - EE total goes into the standard KPI table. It has the form of 3GPP TS 28.554 clause 6.7.1.1, with no claim of ETSI conformance. EE incremental goes into an appendix.
