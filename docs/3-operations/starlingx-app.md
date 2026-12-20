@@ -1,7 +1,7 @@
 # Agent as a StarlingX application
 
 **Purpose:** move the agent on joule and kepler from the DaemonSet made with `kubectl` to the StarlingX application `ocloud-telemetry`.
-**Status:** applied on controller-1 since 2026-12-17 10:56 UTC, image `2f030d1`, package built from `main` `1b9f3c2` (verified, section 7). An earlier apply stalled and was aborted (section 2, results). Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Status:** applied on controller-1 since 2026-12-17 10:56 UTC, image `2f030d1`, package `24.09-1` built from `main` `1b9f3c2` (verified, section 7). Package `24.09-2` with image `84e90e6` is built, not applied (section 7.1). Sections 2 to 7 record the first installation with `24.09-1`. An earlier apply stalled and was aborted (section 2, results). Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-telemetry-agent` and the FluxCD manifests of `stx-app/` (TD82, TD83). The chart makes the same DaemonSet and ConfigMap as `deploy/base` (section 1). The token Secret stays outside the application.
 
@@ -21,9 +21,9 @@ The KVM has no route to the controller. It reaches it through galileo: `ssh -J r
 
 | Item | Value |
 |---|---|
-| Application | `ocloud-telemetry`, version `24.09-1`, FluxCD format of StarlingX 24.09 (`stx-app/metadata.yaml`) |
-| Chart | `ocloud-telemetry-agent` 0.1.0: Namespace (off in the application), ConfigMap `ocloud-telemetry-nodes`, DaemonSet `ocloud-telemetry-agent` |
-| Lab values | `ocloud-telemetry-agent-static-overrides.yaml`: image tag `2f030d1`, the settings of joule and kepler. A test keeps them equal to `deploy/base/nodes.yaml`. |
+| Application | `ocloud-telemetry`, version `24.09-1` (applied), `24.09-2` (built), FluxCD format of StarlingX 24.09 (`stx-app/metadata.yaml`) |
+| Chart | `ocloud-telemetry-agent` 0.1.0, in `24.09-2` 0.1.1: Namespace (off in the application), ConfigMap `ocloud-telemetry-nodes`, DaemonSet `ocloud-telemetry-agent` |
+| Lab values | `ocloud-telemetry-agent-static-overrides.yaml`: image tag (section 7.1), the settings of joule and kepler. A test keeps them equal to `deploy/base/nodes.yaml`. |
 | Pull secrets | `default-registry-key` (made by StarlingX for its local registry), then `regcred` in the namespace (TD70). `deploy/base` keeps `regcred` only. |
 | Image repository | `ravi/ocloud-telemetry-agent` on the lab registry is public, because the apply pulls the image on the controller without a pull secret (TD84). A new tag pushed to the same repository is also public. |
 | Token | Secret `ocloud-telemetry-token`, made by hand (`existingSecret`). Not in the chart and not in the tarball. |
@@ -176,57 +176,138 @@ Results, 2026-12-17 (Ravi, UTC):
 - ETHOS `/telemetry/catalog`: joule True None, kepler True None.
 - `/metrics` check over 60 s: joule 7842.76 J on both sides, kepler 7657.11 J on both sides. Ratio 1.0000 and coverage 1.0 on both nodes (recorded in the session report; raw output not kept).
 
-A new image tag later goes through a user override, which the application keeps across an update (`maintain_user_overrides`). First push the new image to the same public repository `ravi/ocloud-telemetry-agent`. Then run the pull check of section 2 with the new tag in place of `2f030d1`. Expected: 200. The apply copies the new tag from the public lab repository into `registry.local:9001`, and the pods then run from there.
+A new agent image needs a new application package (section 7.1). A user override of `image.tag` does not bring the image into `registry.local:9001`.
 
-**Active controller**
+### 7.1 Update to a new image
 
-```bash
-system helm-override-update ocloud-telemetry ocloud-telemetry-agent ocloud-telemetry --set image.tag="${TAG:?set TAG to the short commit of the new image}"   # Expected: a table with user_overrides image: tag: ...
-system application-apply ocloud-telemetry   # Expected: applying, then applied in application-list
-system registry-image-tags bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent   # Expected: the list holds the new tag
-```
+State on 2026-12-20: package `24.09-2` is built, not applied. It changes the O-Cloud, so Ravi approves it first.
 
-### 7.1 Update to the image with the CU and DU roles
+| Item | `24.09-1` (applied) | `24.09-2` |
+|---|---|---|
+| Image tag | `2f030d1` | `84e90e6`, with the roles `cu` and `du` and each idle state |
+| Chart version | 0.1.0 | 0.1.1 |
+| Tarball in the home folder of the KVM | `ocloud-telemetry-24.09-1.tgz`, 4462 bytes | `ocloud-telemetry-24.09-2.tgz`, 4465 bytes |
+| md5 | `18af85560fe123e43e3e51593731a49b` | `839b5eb59e918bf2a3ce28f456b2b946` |
 
-The new image needs no new setting and no new package. Only the image tag changes. This step changes the O-Cloud. Ravi approves it first.
+Rules for a package with a new image (sysinv `r/stx.10.0`, `08730f8`, `conductor/kube_app.py`):
 
-The restart of the agents ends an active run. It also clears the 6 h of energy data in memory. Do it only when `GET /lock` of ETHOS shows `"held": false` and no job runs on kepler or joule.
+| Rule | Source |
+|---|---|
+| The upload makes the image list from the chart `values.yaml`, the static overrides and the stored overrides. It saves the list | `_save_images_list`, lines 739 to 767 |
+| An apply reads the overrides again only for an application with a Python plugin. This application has none, so its apply uses the saved list | `download_images`, lines 813 to 831; `system_app`, lines 3405 to 3410 |
+| An upload is refused when the repository has the same chart version with other content. So the chart version must change | `_upload_helm_charts`, lines 996 to 1000 |
+| An update copies the stored user overrides to the new version, because `maintain_user_overrides` is true | `perform_app_update`, lines 2964 to 2973 |
+| The images come before the pods change. A failed download leaves the old pods running | `perform_app_apply`, line 2765 |
+
+So change these values together: `app_version` in `stx-app/metadata.yaml`, the image tag in the static overrides, and `version` and `appVersion` in `Chart.yaml`. `helmrelease.yaml` must name the same chart version. Use the built tarball: a new build gives another md5.
+
+The update restarts the agents one after the other. The restart ends an active run and clears the 6 h of energy data in memory.
+
+Step 1. Check that nothing runs, and copy both tarballs.
 
 **KVM**
 
 ```bash
-# run from: ~/ocloud-telemetry-agent
-GALILEO=192.168.8.35; JOULE=192.168.206.82; KEPLER=192.168.206.238   # lab addresses. Expected: no output
-REPO=bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent   # Expected: no output
-TAG=$(docker images "$REPO" --format '{{.CreatedAt}} {{.Tag}}' | sort | tail -1 | awk '{print $NF}'); echo "$TAG"   # the newest local image. Expected: the tag of the report
-docker run --rm --entrypoint cat "$REPO:$TAG" agent/VERSION   # Expected: the same tag
-docker push "$REPO:$TAG"   # the repository is public. Expected: ... digest: sha256:...
+GALILEO=192.168.8.35; JOULE=192.168.206.82; KEPLER=192.168.206.238; CONTROLLER=10.10.10.2   # lab addresses. Expected: no output
 curl -s -m 5 http://127.0.0.1:8081/lock   # Expected: {"held": false, ...}. If true, stop here.
-for h in $JOULE $KEPLER; do curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$h:5010/experiment/status | head -c 40; echo; done   # Expected: {"active": false, ... twice
+for h in $JOULE $KEPLER; do curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$h:5010/experiment/status | head -c 40; echo; done   # no capture is active. Expected: {"active": false, ... twice
+md5sum ~/ocloud-telemetry-24.09-1.tgz ~/ocloud-telemetry-24.09-2.tgz   # Expected: the two md5 values of the table
+scp -J root@"$GALILEO" ~/ocloud-telemetry-24.09-1.tgz ~/ocloud-telemetry-24.09-2.tgz sysadmin@"$CONTROLLER":   # the first file is for the rollback. Expected: two lines with 100%
 ```
 
-Then run the pull check of section 2 with the new tag on the active controller. Expected: 200.
+Step 2. Log in to the controller. Paste this line alone.
+
+**KVM**
+
+```bash
+ssh -J root@192.168.8.35 sysadmin@10.10.10.2   # Expected: the prompt of the active controller
+```
+
+Step 3. Show the stored user override.
 
 **Active controller**
 
 ```bash
 source /etc/platform/openrc   # Expected: no output
-read -r -p 'TAG: ' TAG   # type the tag of the KVM block. Expected: no output
-system helm-override-update ocloud-telemetry ocloud-telemetry-agent ocloud-telemetry --reuse-values --set image.tag="${TAG:?}"   # Expected: a table with user_overrides image: tag: ...
-system application-apply ocloud-telemetry   # Expected: a table with status applying
-for i in $(seq 1 60); do s=$(system application-list | awk -F'|' '/ ocloud-telemetry /{print $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 5; done   # Expected last line: ... applied | completed
+md5sum ~/ocloud-telemetry-24.09-1.tgz ~/ocloud-telemetry-24.09-2.tgz   # Expected: the two md5 values of the table
+system application-list | grep ' ocloud-telemetry '   # Expected: 24.09-1, applied, completed
+system helm-override-show ocloud-telemetry ocloud-telemetry-agent ocloud-telemetry | tee ~/ocloud-telemetry-override-before-24.09-2.txt   # it holds no secret. Expected: user_overrides with image: and tag: 2f030d1
 ```
+
+Stop if `user_overrides` holds another key than `image: tag:`. The next command deletes every user override of the chart.
+
+Step 4. Delete the override. Do not set it to `84e90e6`. The update keeps a stored override, so `2f030d1` hides the new image. An override of `84e90e6` hides the old image in a rollback. The delete changes only the database: the pods change at the next apply.
+
+**Active controller**
+
+```bash
+system helm-override-delete ocloud-telemetry ocloud-telemetry-agent ocloud-telemetry   # Expected: Deleted chart overrides ocloud-telemetry-agent:ocloud-telemetry for application ocloud-telemetry
+system helm-override-show ocloud-telemetry ocloud-telemetry-agent ocloud-telemetry | grep -c 2f030d1   # Expected: 0
+```
+
+Step 5. Update and watch. Paste only this block.
+
+**Active controller**
+
+```bash
+system application-update ~/ocloud-telemetry-24.09-2.tgz   # Expected: a table with app_version 24.09-2 and status updating
+for i in $(seq 1 60); do s=$(system application-list | awk -F'|' '/ ocloud-telemetry /{print $3 "|" $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 5; done   # Expected last line: 24.09-2 | applied | ... completed
+system registry-image-tags bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent   # Expected: 2f030d1 and 84e90e6
+```
+
+A last line with `24.09-1 | applied` means that the update failed and StarlingX went back by itself. Read the reason with `sudo grep -i ocloud-telemetry /var/log/sysinv.log | tail -40`. If the loop ends with `updating`, go to section 7.2, step 1.
+
+Step 6. Check the agents from the KVM. Wait one minute before the last command.
 
 **KVM**
 
 ```bash
-for h in $JOULE $KEPLER; do curl -s -m 5 http://$h:5010/healthz; echo; done   # Expected: "ok": true and the new tag as "version", twice
-for h in $JOULE $KEPLER; do curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$h:5010/metrics | grep -c 'role="cu"\|role="du"'; done   # Prometheus has no new role. Expected: 0, twice
+kubectl -n ocloud-telemetry get pods -l app=ocloud-telemetry-agent -o jsonpath='{range .items[*]}{.spec.nodeName}{" "}{.status.phase}{" "}{.spec.containers[0].image}{"\n"}{end}'   # Expected: joule and kepler, Running, each with registry.local:9001/bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:84e90e6
+for h in 192.168.206.82 192.168.206.238; do curl -s -m 5 http://$h:5010/healthz; echo; done   # joule, then kepler. Expected: "ok": true and "version": "84e90e6", twice
+for s in joule kepler; do curl -s -m 20 "http://127.0.0.1:8081/energy/now?server=$s" | python3 -c 'import json,sys; print(json.load(sys.stdin)["focom"])'; done   # Expected, twice: 'reachable': True, 'subscription': 'active', 'stale': False, 'reason': None
 ```
 
 Check the roles in the next run with a split gNB. `roles.csv` must hold `cu` and `du`, and the header of `cores.csv` must end with `idle_POLL_s,idle_C1_s`.
 
-Rollback: run the controller block again with `2f030d1` as the tag. The `/healthz` line must then show `2f030d1`.
+### 7.2 Rollback to 24.09-1
+
+Its image `2f030d1` is already in `registry.local:9001`. Nobody has run this rollback yet. Do the lock check of section 7.1, step 1, first.
+
+Step 1. Only if the update hangs and an agent is down: set the old image directly. Ravi used this command on 2026-12-20.
+
+**KVM**
+
+```bash
+kubectl -n ocloud-telemetry set image ds/ocloud-telemetry-agent agent=registry.local:9001/bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:2f030d1   # Expected: daemonset.apps/ocloud-telemetry-agent image updated
+kubectl -n ocloud-telemetry rollout status ds/ocloud-telemetry-agent --timeout=180s   # Expected: successfully rolled out
+```
+
+The hanging update can now end as `applied`, because the rollout is complete. Run the loop of section 7.1, step 5, again. If it still shows `updating`, run `system application-abort ocloud-telemetry` on the controller. StarlingX then recovers `24.09-1`.
+
+Step 2. If `application-list` shows `24.09-2` and `applied`, go back with an update:
+
+**Active controller**
+
+```bash
+source /etc/platform/openrc   # Expected: no output
+system application-update ~/ocloud-telemetry-24.09-1.tgz   # Expected: a table with app_version 24.09-1 and status updating
+for i in $(seq 1 60); do s=$(system application-list | awk -F'|' '/ ocloud-telemetry /{print $3 "|" $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 5; done   # Expected last line: 24.09-1 | applied | ... completed
+```
+
+Then run step 6 of section 7.1. The expected tag is `2f030d1`.
+
+### 7.3 Incident of 2026-12-20
+
+| Item | Fact |
+|---|---|
+| Action | The old section 7.1: `helm-override-update` with `image.tag=84e90e6`, then `application-apply` |
+| Effect | The pod on joule went to `ErrImagePull` and `ImagePullBackOff`: `registry.local:9001/...:84e90e6: not found`. Each apply stayed at 0 %, because it waited for the rollout |
+| Cause | The override changed the pod image. It did not change the saved image list, so the controller never copied `84e90e6` into `registry.local:9001` (first two rules of section 7.1) |
+| Recovery | `kubectl set image` back to `2f030d1` (section 7.2, step 1). `24.09-1` is `applied` and `completed` again |
+| Rest | The user override `image.tag=2f030d1` is still stored. Section 7.1 deletes it |
+| Outage | joule had no agent from about 07:53 to 08:17 UTC. No job ran |
+
+Source: Ravi, 2026-12-20 (recorded in the session report; raw output not kept). The source code gives the cause.
 
 ## 8. Rollback to the kubectl DaemonSet
 
@@ -282,5 +363,6 @@ Then do sections 3 to 7 again. Remove and delete do not touch the Namespace, the
 
 - Code: `charts/ocloud-telemetry-agent/`, `stx-app/`, `tools/build_stx_app.sh`, `deploy/base/`. Tests: `tests/test_manifests.py`.
 - [design.md](../1-overview/design.md) TD67, TD70, TD82 to TD85. [deploy-daemonset.md](deploy-daemonset.md) for the kubectl path.
+- StarlingX `r/stx.10.0`, sysinv `conductor/kube_app.py` at `08730f8` (image list, chart upload, update): https://opendev.org/starlingx/config/src/branch/r/stx.10.0/sysinv/sysinv/sysinv/sysinv/conductor/kube_app.py
 - StarlingX `r/stx.10.0`, metrics-server application (the format of `metadata.yaml` and of the FluxCD manifests): https://opendev.org/starlingx/metrics-server-armada-app/src/branch/r/stx.10.0/stx-metrics-server-helm/stx-metrics-server-helm
 - StarlingX application commands: https://docs.starlingx.io/admintasks/kubernetes/admin-application-commands-and-helm-overrides.html
