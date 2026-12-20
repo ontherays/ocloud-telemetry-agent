@@ -986,7 +986,7 @@ Ravi ran section 10.12 and then the rollout of FOCOM 0.3.0 (verified, Ravi). All
 | Rollback by mistake | About 11:36 to 11:40: the rollback lines of step 6 ran after the good update, so `perf1` was live again. |
 | Second update | 11:41:13 to 11:43:00. `perf2` is live since then. |
 | F8, place of the pod | worker-1 |
-| L0 from worker-1 | Pass: tcp ok, trust `/configs/smoca.crt`, `/health` 200, `/api/v1/ims` 401 |
+| L0 from worker-1 | Pass: tcp ok, trust `/configs/smoca.crt`, `/health` 200, `/api/v1/ims` 401 (recorded in the session report; raw output not kept) |
 | L1 | Pass: pools, types, 30 alarms and 30 alarm records as before. Same volume (UID `e8647cf0-135f-415b-b99d-12eb83c31b8e`). |
 | Preinstalled jobs | Both RUNNING |
 
@@ -999,7 +999,7 @@ FOCOM made the subscription `f7f07521-3102-4a0f-815c-e38abb8978ce` at 13:15:11. 
 | L2 | Pass: the samples in FOCOM equal a direct Prometheus query in 10 windows of 10 s, with no run active (recorded in the session report; raw output not kept) |
 | L3 | Pass on kepler at idle, for three windows: 60 s, 120 s and 300 s. The pass limits were set before the check: 1.000 against Prometheus, 0.999 to 1.001 against `/window`. FOCOM against Prometheus: ratio 1.000000. FOCOM against `/window`: 0.999981 to 1.000174 (recorded in the session report; raw output not kept). |
 | L4 | Pass, one stop: after a FOCOM stop of 2 minutes, no report is missing and there is no hole (recorded in the session report; raw output not kept) |
-| L6 | Pass: the callback refuses a request without the callback token, and the callback token opens no other route |
+| L6 | Pass: the callback refuses a request without the callback token, and the callback token opens no other route (recorded in the session report; raw output not kept) |
 | L7 | Pass, one restart: after a restart of the `o2api` pod, no report is missing and there is no hole (recorded in the session report; raw output not kept) |
 | L8 | Open: the size of the FOCOM store after 24 h |
 
@@ -1011,7 +1011,7 @@ FOCOM made the subscription `f7f07521-3102-4a0f-815c-e38abb8978ce` at 13:15:11. 
 
 ### 11.5 Consumer side (2026-12-19)
 
-Every part of the path is in use. ETHOS (since `9b257ee`, now `5b2a4cb`) reads the CPU and server energy of a run from FOCOM first, then from Prometheus, then from `/window`. A level uses a source only when that source is usable for every window of the run. The receiver, its store and its window route are in the FOCOM receiver design (`o2-focom-nfo`, `docs/1-overview/focom-performance-design.md`).
+Every part of the path is in use. ETHOS (since `9b257ee`, now `7be0a69`) reads the CPU and server energy of a run from FOCOM first, then from Prometheus, then from `/window`. A level uses a source only when that source is usable for every window of the run. The receiver, its store and its window route are in the FOCOM receiver design (`o2-focom-nfo`, `docs/1-overview/focom-performance-design.md`).
 
 Evidence: one production run, job `j-20261219T151558Z`, run `20261219T1517Z-oai-cudu_swphy_pega_samsung_o5gs_kepler-DL1200M-023` (verified, live). The load was DL UDP at 1200 Mbit/s for 60 s, on kepler with the OAI CU and DU split and RU-B. The evidence is in `~/o2-evidence/2026-12-19-ethos-focom-production-run/`.
 

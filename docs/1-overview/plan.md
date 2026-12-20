@@ -1,7 +1,7 @@
 # Plan
 
 **Purpose:** the rounds of work, with their goal, done criteria and dependencies.
-**Status:** current on 2026-12-20. R0, R1a, R1b, the kepler onboarding, R6a and R2 are merged and deployed. R2 has one open item: the old service unit on joule (section 3). R2b, the Prometheus part, is done: applied and verified on 2026-12-18 (TD12, TD90). The comparison month of R2b is open. R3 builds the O2ims performance API in a `pti-o2` fork (TD88). Its design ([o2ims-performance-design.md](o2ims-performance-design.md)) and TD10 are approved by Ravi on 2026-12-18, with his answers to the open questions. R3 is deployed since 2026-12-18 (design sections 11.1 and 11.2). R4, the FOCOM receiver (TD91), is done since 2026-12-19, except L8 (design section 11.4). R5, the ETHOS change to FOCOM, is live since 2026-12-19. Every part of the standard energy path is in use: agents and PDU collector, Prometheus, O2ims performance API, FOCOM, ETHOS. One production run and the 25 runs of the C1 repeat pilot used it (design section 11.5). The next steps are in section 2.1. The live status of each round is in [tracker.md](../tracker.md), section 1.
+**Status:** current on 2026-12-20. R0, R1a, R1b, the kepler onboarding, R6a and R2 are merged and deployed. R2 has one open item: the old service unit on joule (section 3). R2b, the Prometheus part, is done: applied and verified on 2026-12-18 (TD12, TD90). The comparison month of R2b is open. R3 builds the O2ims performance API in a `pti-o2` fork (TD88). Its design ([o2ims-performance-design.md](o2ims-performance-design.md)) and TD10 are approved by Ravi on 2026-12-18, with his answers to the open questions. R3 is deployed since 2026-12-18 (design sections 11.1 and 11.2). R4, the FOCOM receiver (TD91), is done since 2026-12-19, except L8 (design section 11.4). R5, the ETHOS change to FOCOM, is live since 2026-12-19. Every part of the standard energy path is in use: agents and PDU collector, Prometheus, O2ims performance API, FOCOM, ETHOS. One production run and the 25 runs of the C1 repeat pilot used it (design section 11.5). The sweep controls, the Console view and agent `84e90e6` are live since 2026-12-20. The next steps are in section 2.1. The live status of each round is in [tracker.md](../tracker.md), section 1.
 
 ## 1. Round overview
 
@@ -49,18 +49,30 @@ flowchart LR
 
 The pilot is done. The job is `j-20261219T161712Z` (2026-12-19, 16:17 to 17:35 UTC). It ran C1 (OAI CU and OAI DU, `oai-cudu`) on kepler with RU-B. It had 5 deployments, 5 DL loads and 25 runs, with no failure. The evidence is in `~/o2-evidence/2026-12-20-c1-repeat-pilot/`. The results are in `ravi-ethos-rApp-doc`, `docs/thesis/energy-efficiency-findings.md`, section 3.4.
 
-| Step | Work | Place |
-|---|---|---|
-| 1 | Build the energy policy "require FOCOM". Store `config_hash` on every run: today only the last run of a deployment has it, and it covers the DU configuration only | ETHOS |
-| 2 | Build the view of the energy evidence | Console |
-| 3 | Change the PDU polling to 1 s on 2026-12-23 (TD69). Repeat L2 and L3, with kept raw output | galileo, KVM |
-| 4 | Deploy the agent image with the CU and DU roles and each idle state. Then run the second pilot, with longer windows at low load. It measures the cost of the capture options, with and without them | O-Cloud, ETHOS |
-| 5 | Run the sweep of the four pairings C1 to C4. It does not start before step 3 | ETHOS |
-| 6 | Make the thesis figures | `ravi-ethos-rApp-doc` |
-| 7 | Later: the meter cross-check (R6, TD89) | this repository |
+| Step | Work | Place | State on 2026-12-20 |
+|---|---|---|---|
+| 1 | Energy policy for each job, load order with a seed, config hashes of the CU, the DU and the chart values on every run | ETHOS | Done, live in `7be0a69`. Live check on C1 only: `~/o2-evidence/2026-12-20-sweep-controls-live-check/` |
+| 2 | View of the energy evidence, and the job form fields for the energy source and the load order | Console | Done, live in `e070d07` |
+| 3 | Change the PDU polling to 1 s on 2026-12-23 (TD69), with the fix of TB63. Repeat L2 and L3, with kept raw output | galileo, KVM | Planned. The gap rule and the reset rule come first (decisions below) |
+| 4 | Deploy the agent image with the CU and DU roles and each idle state. Then run the second pilot, with longer windows at low load. It measures the cost of the capture options, with and without them | O-Cloud, ETHOS | Agent `84e90e6` is live through application `24.09-2`. The second pilot waits for step 3 |
+| 5 | Run the sweep of the four pairings C1 to C4. It does not start before step 3 | ETHOS | Waits |
+| 6 | Make the thesis figures | `ravi-ethos-rApp-doc` | Drawn from the pilot. The final ones wait for step 5 |
+| 7 | Later: the meter cross-check (R6, TD89) | this repository | Later |
+
+Task list of Ravi (T list), state on 2026-12-20:
+
+| Task | State |
+|---|---|
+| T1, T2, T3, T4, T4a | Done |
+| T5 | Dropped |
+| T6 | 2026-12-23, the 1 s change (step 3) |
+| T7, T8, T9 | After T6 |
 
 Decisions (Ravi, 2026-12-20):
 
+- Gap rule: a gap is more than 15 s without a sample. It replaces the rule of 3 sample intervals in ETHOS and FOCOM.
+- Reset rule: a counter reset inside a window refuses that level and flags the run (TB65).
+- Both rules are in work in ETHOS and FOCOM. They go live before the 1 s change on 2026-12-23.
 - Pairing names: C1 is OAI CU and OAI DU. C2 is OCUDU CU and OCUDU DU. C3 is OAI CU and OCUDU DU. C4 is OCUDU CU and OAI DU.
 - The thesis leads with P_idle and k for each pairing, and with the power difference at equal achieved throughput. P_idle is the power at zero throughput from the linear fit, and k is the added energy for one more bit.
 - EE total goes into the standard KPI table. It has the form of 3GPP TS 28.554 clause 6.7.1.1, with no claim of ETSI conformance. EE incremental goes into an appendix.
@@ -69,7 +81,7 @@ Decisions (Ravi, 2026-12-20):
 - If EE incremental at 100 and 300 Mbit/s stays wide, the repeat rule applies to it from 600 Mbit/s up. The thesis then states the wider intervals at low load.
 - Each repeat is a new deployment. The load order is random for each repeat, with the seed stored in the plan. The pairings are interleaved over several days.
 - DRAM is its own component. Figure E (cause of the flat power curve) stays. Figure F (power against PRB use) is dropped, because PRB use exists only through the O1 counter of the OAI DU.
-- Sweeps use the policy "require FOCOM". Thesis claims about pairings wait for step 5.
+- Sweeps use the policy `require_focom`. Thesis claims about pairings wait for step 5.
 - The core thesis figures need no extra capture options. Figure E needs them.
 - The RU power stays on the PDU collector and console path, outside O2ims.
 
@@ -85,11 +97,11 @@ Decisions (Ravi, 2026-12-20):
 | kepler onboarding | `/healthz` and `/catalog` on kepler answer from the ETHOS host. The node configuration has no joule value. |
 | ETHOS part | A plan with the block fills the power fields and both KPI fields. A plan without the block has the same fingerprint and the same job steps as before. |
 | Console part | The user can choose groups from the ETHOS catalog. The results page shows the fields of section 8 of the contract. |
-| R2 | The application installs, updates and is removed from the active controller. The agent runs on joule and kepler on platform cores (met, V 2026-12-18: CPUs 0, 1, 4, 8, 12 on both nodes). The old form of TD58 is removed from both nodes (kepler met, V 2026-12-18; joule: the old unit is installed, inactive and disabled, Ravi decides). `/metrics` shows cumulative joules per socket and domain (met). Prometheus keeps the data after a restart (met with one restart, 2026-12-17). The path from Prometheus to InfluxDB is decided (TD12, agreed 2026-12-18). |
+| R2 | The application installs, updates and is removed from the active controller. The agent runs on joule and kepler on platform cores (met, V 2026-12-18: CPUs 0, 1, 4, 8, 12 on both nodes). The old form of TD58 is removed from both nodes (kepler met, V 2026-12-18; joule: the old unit is installed, inactive and disabled, Ravi decides). `/metrics` shows cumulative joules per socket and domain (met). Prometheus keeps the data after a restart (met with one restart, 2026-12-17; recorded in the session report; raw output not kept). The path from Prometheus to InfluxDB is decided (TD12, agreed 2026-12-18). |
 | R2b | Prometheus keeps 365 days (`/api/v1/status/flags` shows `1y`). The agent job scrapes every 1 s. ETHOS on the KVM reaches Prometheus with basic auth, and a request without credentials gets 401 (these three met, V 2026-12-18). The ETHOS backend reads from Prometheus, with `/window` as the last resort, on live runs. One month of comparison data between Prometheus and `/window` exists. |
 | R3 design | Done: Ravi approved the design and answered its open questions on 2026-12-18 (section 12 of the design). |
 | R3 | The conformance table in [standards.md](standards.md) is correct for v13, API 2.3.0. A report for a window equals the Prometheus `increase()` for the same window. The tests of section 11 of the design pass. Regression: the FOCOM inventory and alarm paths still work after the `oran-o2` application update. Deployed 2026-12-18 (design sections 11.1 and 11.2): L1, L5 and the report delivery of L2 pass live. (1) The conformance table: done on 2026-12-19. (2) The report samples against a direct Prometheus query (L2), and (3) the recovery after a receiver stop of 2 minutes (L4): passed in R4 on 2026-12-19 (recorded in the session report; raw output not kept). (4) Done on 2026-12-19: TB56 and TB57 are corrected in `24.09-25.perf2`, and TB58 is deviation D7. |
-| R4 | FOCOM receives and stores the reports, and returns the energy for a window and a resource. Its failure cases are tested. L2 passes: the report samples equal a direct Prometheus query of the same window. L3 passes: the energy of a run window from the report samples equals the Prometheus `increase()` and the `/window` value. L0 passes: the probe from `watcher` on a worker gives 200 and 401. The `o2api` pod runs on worker-0 or worker-1. L4 passes: after a FOCOM stop of 2 minutes, each sequence arrives once and in order. The callback refuses a request without the callback token. All met on 2026-12-19 (design section 11.4). L0 ran from worker-1. L3 used three idle windows on kepler: 60 s, 120 s and 300 s. The run windows followed with one run (section 11.5). L4 was one stop. L2, L3 idle and L4: recorded in the session report; raw output not kept. Open: L8, the size of the FOCOM store after 24 h. |
+| R4 | FOCOM receives and stores the reports, and returns the energy for a window and a resource. Its failure cases are tested. L2 passes: the report samples equal a direct Prometheus query of the same window. L3 passes: the energy of a run window from the report samples equals the Prometheus `increase()` and the `/window` value. L0 passes: the probe from `watcher` on a worker gives 200 and 401. The `o2api` pod runs on worker-0 or worker-1. L4 passes: after a FOCOM stop of 2 minutes, each sequence arrives once and in order. The callback refuses a request without the callback token. All met on 2026-12-19 (design section 11.4). L0 ran from worker-1. L3 used three idle windows on kepler: 60 s, 120 s and 300 s. The run windows followed with one run (section 11.5). L4 was one stop. L0, L2, L3 idle, L4 and the callback refusal (L6): recorded in the session report; raw output not kept. Open: L8, the size of the FOCOM store after 24 h. |
 | R5 | An ETHOS run record holds the same fields as before, with the source `focom` in `energy_source` and `server_source`. The field `o2_telemetry_reports` leads back to the first and last report of each window; `o2_telemetry_ref` stays the agent run ID. Met on 2026-12-19 with one run, job `j-20261219T151558Z` (design section 11.5). The FOCOM wait limit is 40 s, live since 2026-12-19 (ETHOS `5b2a4cb`); 25 pilot runs used it with no fallback (design section 11.5). Open: the future of the shipper. |
 | R6a | `/window` of the collector gives the kepler server power near 238 W at idle. Its integrated energy agrees with the PDU Wh counter within 1 % over one day. No call other than a read call reaches the PDU. The ratio to the Wh counter was 0.9996863 to 1.0000674 on four outlets in one period of 24 h (2026-12-16 to 2026-12-17; recorded in the session report; raw output not kept). |
 | R6 | The report states the difference between the agent RAPL, Redfish and power-metrics for the same runs. If CNCF Kepler is used, it also states the difference between the Kepler attribution and the socket attribution. |

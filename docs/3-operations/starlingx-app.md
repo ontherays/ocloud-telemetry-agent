@@ -1,7 +1,7 @@
 # Agent as a StarlingX application
 
 **Purpose:** move the agent on joule and kepler from the DaemonSet made with `kubectl` to the StarlingX application `ocloud-telemetry`.
-**Status:** applied on controller-1 since 2026-12-17 10:56 UTC, image `2f030d1`, package `24.09-1` built from `main` `1b9f3c2` (verified, section 7). Package `24.09-2` with image `84e90e6` is built, not applied (section 7.1). Sections 2 to 7 record the first installation with `24.09-1`. An earlier apply stalled and was aborted (section 2, results). Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
+**Status:** applied on controller-1 since 2026-12-17 10:56 UTC, package `24.09-1` built from `main` `1b9f3c2` (verified, section 7). Package `24.09-2` with image `84e90e6` is live on joule and kepler since 2026-12-20 (verified, Ravi; section 7.1). Sections 2 to 7 record the first installation with `24.09-1`. An earlier apply stalled and was aborted (section 2, results). Ravi runs every step. Each block names its host. Every command has its expected output in a comment.
 
 The application holds the Helm chart `charts/ocloud-telemetry-agent` and the FluxCD manifests of `stx-app/` (TD82, TD83). The chart makes the same DaemonSet and ConfigMap as `deploy/base` (section 1). The token Secret stays outside the application.
 
@@ -21,7 +21,7 @@ The KVM has no route to the controller. It reaches it through galileo: `ssh -J r
 
 | Item | Value |
 |---|---|
-| Application | `ocloud-telemetry`, version `24.09-1` (applied), `24.09-2` (built), FluxCD format of StarlingX 24.09 (`stx-app/metadata.yaml`) |
+| Application | `ocloud-telemetry`, version `24.09-2`, before it `24.09-1`, FluxCD format of StarlingX 24.09 (`stx-app/metadata.yaml`) |
 | Chart | `ocloud-telemetry-agent` 0.1.0, in `24.09-2` 0.1.1: Namespace (off in the application), ConfigMap `ocloud-telemetry-nodes`, DaemonSet `ocloud-telemetry-agent` |
 | Lab values | `ocloud-telemetry-agent-static-overrides.yaml`: image tag (section 7.1), the settings of joule and kepler. A test keeps them equal to `deploy/base/nodes.yaml`. |
 | Pull secrets | `default-registry-key` (made by StarlingX for its local registry), then `regcred` in the namespace (TD70). `deploy/base` keeps `regcred` only. |
@@ -180,9 +180,9 @@ A new agent image needs a new application package (section 7.1). A user override
 
 ### 7.1 Update to a new image
 
-State on 2026-12-20: package `24.09-2` is built, not applied. It changes the O-Cloud, so Ravi approves it first.
+State on 2026-12-20: Ravi removed the stored override and installed `24.09-2` with `system application-update`. Agent `84e90e6` is live on joule and kepler (recorded in the session report; raw output not kept). The blocks below show the update from `24.09-1` as the example. An update changes the O-Cloud, so Ravi approves it first.
 
-| Item | `24.09-1` (applied) | `24.09-2` |
+| Item | `24.09-1` | `24.09-2` (live) |
 |---|---|---|
 | Image tag | `2f030d1` | `84e90e6`, with the roles `cu` and `du` and each idle state |
 | Chart version | 0.1.0 | 0.1.1 |
@@ -304,7 +304,7 @@ Then run step 6 of section 7.1. The expected tag is `2f030d1`.
 | Effect | The pod on joule went to `ErrImagePull` and `ImagePullBackOff`: `registry.local:9001/...:84e90e6: not found`. Each apply stayed at 0 %, because it waited for the rollout |
 | Cause | The override changed the pod image. It did not change the saved image list, so the controller never copied `84e90e6` into `registry.local:9001` (first two rules of section 7.1) |
 | Recovery | `kubectl set image` back to `2f030d1` (section 7.2, step 1). `24.09-1` is `applied` and `completed` again |
-| Rest | The user override `image.tag=2f030d1` is still stored. Section 7.1 deletes it |
+| Rest | The user override `image.tag=2f030d1` stayed stored. Ravi removed it before the update to `24.09-2` |
 | Outage | joule had no agent from about 07:53 to 08:17 UTC. No job ran |
 
 Source: Ravi, 2026-12-20 (recorded in the session report; raw output not kept). The source code gives the cause.

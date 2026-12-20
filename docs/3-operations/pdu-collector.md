@@ -207,7 +207,7 @@ The energy ratio after 24 h is the integrated energy divided by the PDU Wh count
 | Fork `pdu_interval`, chart value `o2ims.prometheus.pduInterval` | 5 | 1 | **Setting**, user override of `oran-o2`, then a restart of the pod |
 | Interval of the job `preinstalled-server-power` | 5 | 1 | By itself at the start of the fork (`store.py:87-89`) |
 | Fork gap limit, 2 intervals + 1 s (`psm.py`, `_gaps`) | 11 s | 3 s | By itself, from `pdu_interval` |
-| ETHOS and FOCOM gap rule, more than 3 intervals (`GAP_INTERVALS`) | 15 s | 3 s | By itself: the interval is the median of the samples |
+| ETHOS and FOCOM gap rule, more than 3 intervals (`GAP_INTERVALS`) | 15 s | 3 s, or 15 s with the new rule | Decided on 2026-12-20: a gap is more than 15 s without a sample. In work in ETHOS and FOCOM, and live before this change |
 | FOCOM "no later sample" rule, 2 intervals | 10 s | 2 s | By itself, from the median |
 | ETHOS and FOCOM `MARGIN_S` | 20 s | 20 s | None |
 | ETHOS wait limit for FOCOM | 40 s | 40 s | None. The calculated maximum falls from 26 s to 22 s |

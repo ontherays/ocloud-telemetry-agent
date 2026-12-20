@@ -221,7 +221,7 @@ Results, 2026-12-17 (Ravi):
 | Apply without a new upload | `applying` at 15:54:39 UTC, `applied | completed` at 15:57:48 UTC (verified) |
 | Targets | Three targets `up`, no error: `ocloud-agent` joule `http://192.168.206.82:5010/metrics`, `ocloud-agent` kepler `http://192.168.206.238:5010/metrics`, `pdu-collector` `http://192.168.206.200:5020/metrics` (verified) |
 | `increase()` over 60 s against `/window`, one idle window on each node | joule 7842.6 J against 7841.6 J; kepler 7660.8 J against 7660.1 J; ratio 1.0001 on both (recorded in the session report; raw output not kept) |
-| Restart (`rollout restart`) | The new pod read 8 series from the 60 s before the restart, from the volume (verified) |
+| Restart (`rollout restart`) | The new pod read 8 series from the 60 s before the restart, from the volume (one restart, 2026-12-17; recorded in the session report; raw output not kept) |
 
 ## 7. Controller switchover and worker failure
 
