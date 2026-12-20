@@ -54,17 +54,23 @@ The pilot is done. The job is `j-20261219T161712Z` (2026-12-19, 16:17 to 17:35 U
 | 1 | Build the energy policy "require FOCOM". Store `config_hash` on every run: today only the last run of a deployment has it, and it covers the DU configuration only | ETHOS |
 | 2 | Build the view of the energy evidence | Console |
 | 3 | Change the PDU polling to 1 s on 2026-12-23 (TD69). Repeat L2 and L3, with kept raw output | galileo, KVM |
-| 4 | Run the second pilot, with longer windows at low load. Then decide the number of repeats | ETHOS |
-| 5 | Run the sweep of C1 to C4, the four CU and DU pairings | ETHOS |
+| 4 | Deploy the agent image with the CU and DU roles and each idle state. Then run the second pilot, with longer windows at low load. It measures the cost of the capture options, with and without them | O-Cloud, ETHOS |
+| 5 | Run the sweep of the four pairings C1 to C4. It does not start before step 3 | ETHOS |
 | 6 | Make the thesis figures | `ravi-ethos-rApp-doc` |
 | 7 | Later: the meter cross-check (R6, TD89) | this repository |
 
 Decisions (Ravi, 2026-12-20):
 
-- The number of repeats is decided after step 4. If 100 and 300 Mbit/s stay wide, the repeat rule applies from 600 Mbit/s up. The thesis then states the wider intervals at low load.
-- Each repeat is a new deployment. The load order is random for each repeat, with the seed stored in the plan.
+- Pairing names: C1 is OAI CU and OAI DU. C2 is OCUDU CU and OCUDU DU. C3 is OAI CU and OCUDU DU. C4 is OCUDU CU and OAI DU.
+- The thesis leads with P_idle and k for each pairing, and with the power difference at equal achieved throughput. P_idle is the power at zero throughput from the linear fit, and k is the added energy for one more bit.
+- EE total goes into the standard KPI table. It has the form of 3GPP TS 28.554 clause 6.7.1.1, with no claim of ETSI conformance. EE incremental goes into an appendix.
+- Loads: 10, 25, 50, 100, 300, 600, 900 and 1300 Mbit/s.
+- Repeats: 5 for each pairing. A pairing gets 10 when a primary metric has a 95 % half width above 5 %. The primary metrics are EE total and EE incremental at the server level, P_idle and k.
+- If EE incremental at 100 and 300 Mbit/s stays wide, the repeat rule applies to it from 600 Mbit/s up. The thesis then states the wider intervals at low load.
+- Each repeat is a new deployment. The load order is random for each repeat, with the seed stored in the plan. The pairings are interleaved over several days.
+- DRAM is its own component. Figure E (cause of the flat power curve) stays. Figure F (power against PRB use) is dropped, because PRB use exists only through the O1 counter of the OAI DU.
 - Sweeps use the policy "require FOCOM". Thesis claims about pairings wait for step 5.
-- The core thesis figures need no extra capture options.
+- The core thesis figures need no extra capture options. Figure E needs them.
 - The RU power stays on the PDU collector and console path, outside O2ims.
 
 ## 3. Done criteria
