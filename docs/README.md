@@ -37,6 +37,7 @@
 | **4-reports** | |
 | [findings.md](4-reports/findings.md) | Energy campaign results, F1 to F16 |
 | [findings-ledger.md](4-reports/findings-ledger.md) | Platform facts, method rules, standards findings |
+| [pdu-slope-bias.md](4-reports/pdu-slope-bias.md) | Cause and size of the low server slope in the C1 pilot, and the fix |
 
 The comparison with the sideloader is in the repository root: [ocloud-telemetry-agent-vs-sideloader.md](../ocloud-telemetry-agent-vs-sideloader.md). It is pinned to an older commit and is not a source for these documents.
 
