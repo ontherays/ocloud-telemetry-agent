@@ -97,11 +97,41 @@ The 1 s result must show the delay: compare the PDU samples with the 1 s CPU pow
 
 Files in `~/o2-evidence/2026-12-20-pdu-slope/`: `recompute.txt` (the three slopes), `edges.txt` (paired differences, edges, delay test) and `pdu-samples.json` (the stored samples).
 
-## 7. Second fault found
+## 7. Second fault found: a failed poll
 
-A failed poll loses energy without a sign. The counter then adds 0 J for the time from the last good reading to the next one (`collector.py:56` and `:66`). ETHOS and FOCOM accept a gap of up to 3 intervals, so they read this as low power. In a test with constant 250 W and one failed poll, a window of 14 polls gave 214 W with no reason. The collector `/window` gave 250 W and the flag `low_coverage`.
+### 7.1 Cause
 
-The pilot is not affected: all 50 `/window` answers have coverage 1.0. The fault is TB63 in [tracker.md](../tracker.md).
+After a failed poll, the collector forgot the last power. The next reading then added 0 J for the whole gap. The counter in `/metrics` stayed flat over the gap, with no sign.
+
+| Reader | What it saw | Result |
+|---|---|---|
+| ETHOS and FOCOM | No sample for the failed poll, in the energy series and in the connected series. The connected value stays 1. The gap is accepted up to 3 intervals. Coverage is always 1.0, and the samples count is lower | Energy too low, no reason |
+| Collector `/window` | The gap is not covered | Correct power, lower coverage. `low_coverage` below 0.95 |
+
+### 7.2 Fix
+
+The counter now holds the last power over a gap, as it does between two polls (`pdu_collector/collector.py`, `Outlet.gap`). `/window` is unchanged: it still leaves the gap out. The fix is not deployed.
+
+Constant 250 W, window 60 s, read with the real functions of ETHOS and FOCOM (calculated, `~/o2-evidence/2026-12-20-tb63-failed-poll/readers.txt`):
+
+| Failed polls in a row | Poll 5 s, before | Poll 5 s, fixed | Poll 1 s, before | Poll 1 s, fixed |
+|---|---|---|---|---|
+| 1 | 208.3 W | 250.0 W | 241.7 W | 250.0 W |
+| 2 | 187.5 W | 250.0 W | 237.5 W | 250.0 W |
+| 3 | Refused | Refused | Refused | Refused |
+| 1, with the 4 s timeout | 208.3 W | 250.0 W | Refused | Refused |
+
+The held energy is an estimate. Its error is the power change during the gap. The sign of a failed poll is `poll_errors_total`, the lower samples count and the `/window` coverage.
+
+**Gap rule.** The collector has no limit of its own, so the reader alone decides which gap is too long. The fix stays correct if the rule counts seconds and not intervals. At a 1 s poll the present rule accepts 3 s. One timeout takes 4 s, so it makes the window not usable. A rule of 15 s would accept it, with held energy for about 5 s.
+
+### 7.3 Open part in ETHOS and FOCOM
+
+A restart of the collector sets the counter to 0, and the first reading adds 0 J. ETHOS and FOCOM take the reset as normal and accept a gap of up to 3 intervals. In the same test they read 229.2 W at a 5 s poll and 245.8 W at a 1 s poll, with no reason (TB65).
+
+The collector cannot fix this, because it has no data from before the restart. A later task can change `_without_resets` and `counter_amount` in both copies. A reset of the PDU counter between the samples around the window then gives a reason and no value. The shared case "counter reset inside the window" then changes too. A quality flag for a window with fewer samples than its length needs is a second, optional change.
+
+The pilot is not affected: all 50 `/window` answers have coverage 1.0.
 
 ## 8. References
 

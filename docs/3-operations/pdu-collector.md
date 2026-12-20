@@ -217,6 +217,8 @@ The energy ratio after 24 h is the integrated energy divided by the PDU Wh count
 | FOCOM store, 30 days | about 350 MB | about 560 MB | None. The volume is 1 GiB |
 | Expected text in this guide: `poll_s` and `poll every 5 s` | 5 | 1 | Document change after the checks |
 
+The code of TB63 is not on galileo yet. Before step 1 of section 6.4, do the first block of section 4 without its last line. Then do only the first line of the second block. The restart of step 1 then starts the new code.
+
 Order: collector, then Prometheus, then the fork. A rollback uses the reverse order. With `pdu_interval` 1 and samples every 5 s, the fork marks each report as incomplete.
 
 The shorter gap rule is a risk. At 1 s, a pause of more than 3 s makes a server window not usable in ETHOS and FOCOM. The timeout of one poll is 4 s, so one slow answer is enough. The load check shows how often this happens.

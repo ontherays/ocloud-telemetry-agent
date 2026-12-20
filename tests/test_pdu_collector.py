@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 from pdu_collector.api import PREFIX, App, exposition, make_servers, serve_all
 from pdu_collector.client import (HttpsTransport, NotAllowed, PduClient, PduError, PinMismatch,
@@ -339,6 +340,25 @@ class WindowTest(unittest.TestCase):
         self.assertLess(out["servers"][0]["coverage"], 0.95)
         self.assertIn("low_coverage", out["quality"])
         self.assertAlmostEqual(out["servers"][0]["mean_w"], 238.0, places=3)
+
+    def test_failed_polls_keep_the_energy_in_the_counter_and_the_gap_in_the_window(self):
+        for failed in ([7], [7, 8], [7, 8, 9, 10, 11]):
+            with self.subTest(failed=failed):
+                now = [1766040000.0]
+                c = Collector(Files(poll="5").config(), clock=lambda: now[0], mono=lambda: now[0])
+                c.client = mock.Mock()
+                for i in range(21):
+                    c.client.read_power.side_effect = \
+                        PduError("no answer") if i in failed else [readings(o6=250, o1=1, o2=1, o3=1, o12=1)]
+                    with contextlib.suppress(PduError):
+                        c.poll_once()
+                    now[0] += 5
+                start = 1766040000.0
+                self.assertEqual(c.outlets[6].series.copy().columns["j"][-1], 250.0 * 100)
+                row = c.window(start, start + 100)["servers"][0]
+                self.assertEqual(row["mean_w"], 250.0)
+                self.assertAlmostEqual(row["coverage"], 1 - 5 * (len(failed) + 1) / 100, places=4)
+                self.assertEqual(c.errors_total, len(failed))
 
     def test_a_window_before_the_memory_is_too_old(self):
         c, end, _ = fed_collector(seconds=20)

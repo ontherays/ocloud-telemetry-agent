@@ -59,11 +59,11 @@ class Outlet:
         self.watts, self.wall = float(reading["value"]), wall
 
     def gap(self):
-        """The time to the next sample is not covered."""
+        """/window does not cover the time to the next sample. The counter holds the last power
+        over it: a reader that accepts the gap must not get a smaller energy."""
         if self.last is not None:
             self.series.break_here()
             self.breaks += 1
-        self.last = None
 
 
 class Collector:

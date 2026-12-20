@@ -95,6 +95,8 @@ ocloud_telemetry_pdu_server_connected{server="joule"} 0 1766040000397
 
 `outlet_energy_joules_total`, `outlet_power_watts` and `server_connected` carry an explicit timestamp in milliseconds. It is the poll time of the reading on the collector clock, the same time as in `/window`. For `server_connected` it is the newest poll time of the server outlets. Two scrapes of the same reading give the same timestamp, so Prometheus stores the reading once, at its poll time. The timestamp is never later than the scrape (`pdu_collector/api.py`, `_poll_ms`). The other series have no timestamp, and Prometheus stores them at the scrape time.
 
+The energy counter holds the last power until the next reading, also over a failed poll. So a gap in the samples never means less energy. The reader decides which gap is too long. `/window` does not cover a gap after a failed poll. The running version `8a5a19a` still adds 0 J there (TB63).
+
 `outlet_meter_energy_ratio` is the integrated energy divided by the PDU Wh counter, over spans without a gap. It checks the integration (target 0.99 to 1.01 after one day), not the accuracy of the PDU meter.
 
 ## 4. Read path to the PDU
