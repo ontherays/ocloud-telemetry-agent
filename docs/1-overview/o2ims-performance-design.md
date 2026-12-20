@@ -1026,11 +1026,22 @@ Evidence: one production run, job `j-20261219T151558Z`, run `20261219T1517Z-oai-
 | Later report | At a later read, the traffic window also named report 746. It held only samples after the window end, so the energy did not change. |
 | Delay | FOCOM had the complete traffic window 22.4 s after its end. ETHOS left the traffic step about 23 s after the traffic end, against about 5 s in the earlier run below, which did not read FOCOM. |
 | DRAM energy | From Prometheus, with its own source label. No EE KPI uses it. |
-| Wait limit of ETHOS for FOCOM | 40 s, live since 2026-12-19 (ETHOS `5b2a4cb`). This run used `9b257ee` with 30 s. No production run has used 40 s yet. |
+| Wait limit of ETHOS for FOCOM | 40 s, live since 2026-12-19 (ETHOS `5b2a4cb`). This run used `9b257ee` with 30 s. The pilot below used 40 s. |
 
 Ten more idle windows of 60 s used the ETHOS read functions on 2026-12-19, five on each node (verified, `~/o2-evidence/2026-12-19-ethos-focom-energy-source/windows.txt`). FOCOM against Prometheus was 1.000000 in all of them. Against `/window`, kepler gave 0.999953 to 1.000033 for the CPU and the server. joule gave 0.999950 to 1.000031 for the CPU.
 
-**Limits of this evidence.** FOCOM and Prometheus hold the same samples, so their ratio shows a transport without loss, not meter accuracy. The `/window` values come from the same RAPL counters and PDU readings. The live run covers one load, one pairing and one node.
+**Wait for FOCOM in 25 runs.** The job is `j-20261219T161712Z` (2026-12-19, 16:17 to 17:35 UTC). It ran C1 (OAI CU and OAI DU, `oai-cudu`) on kepler with RU-B. It had 5 deployments, 5 DL loads and 25 runs, with no failure. FOCOM was the source of the CPU and server energy in all 50 windows, with 0 fallbacks. The evidence is in `~/o2-evidence/2026-12-20-c1-repeat-pilot/`.
+
+| Item | Result |
+|---|---|
+| Complete after the traffic end, seen by the watch script | 13.2 to 23.3 s, median 22.2 s (n = 25) |
+| Result line of ETHOS after the traffic end | 11.6 to 23.5 s (n = 25) |
+| FOCOM against Prometheus | 0.999989 to 1.000009 (n = 150: 50 windows, 2 packages and the server) |
+| FOCOM against `/window` | 0.999402 to 1.000397 (n = 150, same values) |
+
+All times are inside the limit of 40 s. They are also below 30 s, so the pilot does not show that 40 s is necessary. The PDU polling was 5 s.
+
+**Limits of this evidence.** FOCOM and Prometheus hold the same samples, so their ratio shows a transport without loss, not meter accuracy. The `/window` values come from the same RAPL counters and PDU readings. The live run covers one load, one pairing and one node. The pilot covers five loads, the same pairing and the same node.
 
 **Comparison with one earlier run.** The run of job `j-20261218T091910Z` had the same job plan. Chart commit `f879f49` then changed the TDD pattern (DDDSU to DDDDDDDSUU) and the CU image. The loss was 14.78 % in the earlier run and 0.21 % in the production run.
 
