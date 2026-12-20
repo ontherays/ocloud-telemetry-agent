@@ -216,6 +216,10 @@ A role has a name and matchers. A semicolon separates roles. A comma separates m
 | `cgroup~` | Part of the cgroup path |
 | `pid=` | Process ID |
 | `required=0` | The role is optional |
+| `with=ROLE`, `without=ROLE` | The match counts only while ROLE runs, or does not run, on the node |
+| `\|\|` | Separates two alternative matches of one role |
+
+The modes of ETHOS need no `GNB_ROLES` ([architecture.md](../1-overview/architecture.md), section 5.1). The examples below are for the older process names.
 
 For an OCUDU split:
 

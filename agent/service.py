@@ -192,9 +192,7 @@ class Agent:
         return names
 
     def roles_report(self):
-        r = self.resolver.report()
-        r["deployment"] = self.cfg.deployment
-        return r
+        return self.resolver.report()
 
     def healthz(self):
         return {"ok": True, "ts": time.time(), "version": self.version,
@@ -245,7 +243,7 @@ class Agent:
             self.resolver.begin_run()
             tables = [t for i in ids for t in self.catalog.by_id[i].tables]
             archive = Archive(self.cfg.runs_dir, new_run_id(label), label, meta,
-                              tables, self.cfg.thread_min_pct)
+                              tables, self.cfg.thread_min_pct, self._idle_states())
             run_collectors = self._light_collectors(ids)
             self._describe(archive, ids, run_collectors, worker)
             self._run_ids = ids
@@ -258,6 +256,10 @@ class Agent:
             log("run started: %s (label=%s)" % (archive.run.run_id, label))
             return {"run_id": archive.run.run_id, "dir": archive.run.dir,
                     "measurements": ids}
+
+    def _idle_states(self):
+        idle = self.collectors.get("cpuidle")
+        return [s["name"] for s in idle.static()["states"]] if idle else []
 
     def _light_collectors(self, ids):
         """Collectors that sample only during a run. cores.csv is in every run."""

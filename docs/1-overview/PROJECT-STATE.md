@@ -47,7 +47,8 @@ The agent measures CPU and energy on a StarlingX node that runs a gNB. It runs o
 | Component | State | Where it runs | |
 |---|---|---|---|
 | Collectors: cpuidle, procstat, rapl, threads, perf, redfish, topology, cpufreq, numa, uncore, health (11) | In the code | gNB node | V |
-| Role model (`GNB_ROLES`) and role CPU per socket | In the code, tested with recorded process names | gNB node | V |
+| Role model and role CPU per socket: `cu`, `du` or `gnb` ([architecture.md](architecture.md), section 5) | In the code, tested with recorded process names. Not deployed: image `2f030d1` reports only `gnb` | gNB node | V |
+| Each CPU idle state in `cores.csv` (`idle_<state>_s`) | In the code, not deployed | gNB node | V |
 | Role model on a deployed split gNB | Not run by 2026-09-04 | - | R |
 | Run folder, manifest, completeness check. No gNB configuration archive (TD65). ETHOS records its own configuration. | In the code | gNB node | V |
 | Agent: DaemonSet `2f030d1` of the StarlingX application, port 5010. RAPL loop, `/window`, `/catalog`, `/metrics`, chosen measurements | Application since 2026-12-17 10:56 UTC, checked with [starlingx-app.md](../3-operations/starlingx-app.md), section 7. Before it the kubectl DaemonSet: `2f030d1` since 2026-12-17 ([deploy-daemonset.md](../3-operations/deploy-daemonset.md), section 5.3), `f345716` since 2026-12-15, first version `b97eceb` since 2026-12-14. The token check is on since 2026-12-16 (TB43 applied by Ravi). | joule | V |

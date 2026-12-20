@@ -38,6 +38,7 @@ The sum of `joules` is the energy between the first and the last sample. In runs
 | `cores` | `ps_busy_pct` | percent | `cpu`, `isolated` | `/proc/stat` | `cpuAverageUtilization` |
 | `cores` | `ps_user`, `ps_system`, `ps_irq`, `ps_softirq`, `ps_iowait`, `ps_steal` | percent | same | `/proc/stat` | - |
 | `cores` | `idle_total_s` | s | same | cpuidle `time`, all states added | `cpuCStateResidency` |
+| `cores` | `idle_<state>_s` | s | same | cpuidle `time` of one state. The name comes from the node, for example `idle_POLL_s` and `idle_C1_s`. One column for each state, after the old columns | - |
 | `cores` | `idle_busy_pct` | percent | same | 100 % minus the idle share | `c0Residency` |
 | `cores` | `idle_stale` | true or false | same | The counter did not advance. Do not use this row for idle values. | - |
 | `threads` | `cpu_pct` | percent of one CPU | `role`, `pid`, `tid`, `comm`, `socket` | `/proc/<pid>/task/<tid>/stat` | `cpuTime` (closest match) |
@@ -121,7 +122,7 @@ These IDs are for contract version 1: see [telemetry-contract.md](telemetry-cont
 Notes:
 
 - The `numa` collector has no ID. It writes facts of the node to `manifest.json`, not a measurement.
-- `cpu.role_socket` and `cpu.thread` give values from the time that the gNB starts.
+- `cpu.role_socket` and `cpu.thread` give values from the time that the gNB starts. The roles are `cu` and `du` for a split gNB and `gnb` for a mono gNB ([architecture.md](../1-overview/architecture.md), section 5).
 - `hw.ipc_mpki` and `hw.cstate` are unavailable on a node without isolated CPUs.
 - "Not for OAI" applies when at least one function in the configuration is an OAI function.
 
@@ -132,7 +133,7 @@ The route `/metrics` of the agent serves these families, with the prefix `ocloud
 | Metric | Type | Labels | Source | PM dictionary name |
 |---|---|---|---|---|
 | `ocloud_telemetry_rapl_energy_joules_total` | counter, J | `node`, `socket`, `domain` (`package` or `dram`) | RAPL `energy_uj`, wrap corrected (`agent/collectors/rapl.py`, `increments`) | `ECnodePackage` (`domain="package"`), `ECnodeDram` (`domain="dram"`) |
-| `ocloud_telemetry_role_cpu_seconds_total` | counter, s | `node`, `socket`, `role` | The role series of `cpu.role_socket` | `roleCpuTime` |
+| `ocloud_telemetry_role_cpu_seconds_total` | counter, s | `node`, `socket`, `role` | The role series of `cpu.role_socket`. The roles `cu` and `du` are added and stay one series `role="gnb"` | `roleCpuTime` |
 | `ocloud_telemetry_rapl_last_sample_timestamp_seconds` | gauge, Unix s | `node` | Wall time of the newest RAPL sample | none |
 | `ocloud_telemetry_sampler_errors_total` | counter | `node` | Errors that the sampling loops report | none |
 | `ocloud_telemetry_info` | gauge, always 1 | `node`, `version`, `clock_source` | `/healthz` version and `CLOCK_SOURCE` | none |

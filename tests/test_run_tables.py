@@ -44,6 +44,19 @@ class RunTablesTest(unittest.TestCase):
                 self.assertEqual(x.read(), y.read(), name)
         self.assertEqual(a.run.n_samples, len(samples))
 
+    def test_each_idle_state_has_a_column_after_the_old_ones(self):
+        a = Archive(self.root, "r", "label", {}, [], idle_states=("POLL", "C1"))
+        a.add_light(a.accept_from, a.accept_from + 1, {"t_utc": "x", "elapsed_s": 1.0, "data": {
+            "cpuidle": {"cores": [{"cpu": 0, "idle_s": {"POLL": 0.1, "C1": 0.8},
+                                   "idle_total_s": 0.9}]}}})
+        a.sink.close()
+        with open(a.run.path("cores.csv")) as f:
+            reader = csv.DictReader(f)
+            row = next(reader)
+        self.assertEqual(reader.fieldnames, SCHEMAS["cores"] + ["idle_POLL_s", "idle_C1_s"])
+        self.assertEqual((row["idle_total_s"], row["idle_POLL_s"], row["idle_C1_s"]),
+                         ("0.9", "0.1", "0.8"))
+
     def test_only_the_tables_of_the_run(self):
         a = Archive(self.root, "r", "label", {}, ["roles"])
         a.add_light(a.accept_from, a.accept_from + 1, {

@@ -186,6 +186,48 @@ system application-apply ocloud-telemetry   # Expected: applying, then applied i
 system registry-image-tags bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent   # Expected: the list holds the new tag
 ```
 
+### 7.1 Update to the image with the CU and DU roles
+
+The new image needs no new setting and no new package. Only the image tag changes. This step changes the O-Cloud. Ravi approves it first.
+
+The restart of the agents ends an active run. It also clears the 6 h of energy data in memory. Do it only when `GET /lock` of ETHOS shows `"held": false` and no job runs on kepler or joule.
+
+**KVM**
+
+```bash
+# run from: ~/ocloud-telemetry-agent
+GALILEO=192.168.8.35; JOULE=192.168.206.82; KEPLER=192.168.206.238   # lab addresses. Expected: no output
+REPO=bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent   # Expected: no output
+TAG=$(docker images "$REPO" --format '{{.CreatedAt}} {{.Tag}}' | sort | tail -1 | awk '{print $NF}'); echo "$TAG"   # the newest local image. Expected: the tag of the report
+docker run --rm --entrypoint cat "$REPO:$TAG" agent/VERSION   # Expected: the same tag
+docker push "$REPO:$TAG"   # the repository is public. Expected: ... digest: sha256:...
+curl -s -m 5 http://127.0.0.1:8081/lock   # Expected: {"held": false, ...}. If true, stop here.
+for h in $JOULE $KEPLER; do curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$h:5010/experiment/status | head -c 40; echo; done   # Expected: {"active": false, ... twice
+```
+
+Then run the pull check of section 2 with the new tag on the active controller. Expected: 200.
+
+**Active controller**
+
+```bash
+source /etc/platform/openrc   # Expected: no output
+read -r -p 'TAG: ' TAG   # type the tag of the KVM block. Expected: no output
+system helm-override-update ocloud-telemetry ocloud-telemetry-agent ocloud-telemetry --reuse-values --set image.tag="${TAG:?}"   # Expected: a table with user_overrides image: tag: ...
+system application-apply ocloud-telemetry   # Expected: a table with status applying
+for i in $(seq 1 60); do s=$(system application-list | awk -F'|' '/ ocloud-telemetry /{print $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 5; done   # Expected last line: ... applied | completed
+```
+
+**KVM**
+
+```bash
+for h in $JOULE $KEPLER; do curl -s -m 5 http://$h:5010/healthz; echo; done   # Expected: "ok": true and the new tag as "version", twice
+for h in $JOULE $KEPLER; do curl -s -m 10 -H "Authorization: Bearer $(cat ~/.ocloud-agent-token)" http://$h:5010/metrics | grep -c 'role="cu"\|role="du"'; done   # Prometheus has no new role. Expected: 0, twice
+```
+
+Check the roles in the next run with a split gNB. `roles.csv` must hold `cu` and `du`, and the header of `cores.csv` must end with `idle_POLL_s,idle_C1_s`.
+
+Rollback: run the controller block again with `2f030d1` as the tag. The `/healthz` line must then show `2f030d1`.
+
 ## 8. Rollback to the kubectl DaemonSet
 
 The file `~/agent-before-stx-app.yaml` of section 5 holds the image `2f030d1`.

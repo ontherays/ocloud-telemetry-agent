@@ -37,8 +37,14 @@ def _energy(agent, node, totals):
 
 
 def _role_cpu(node, totals):
-    keys = sorted((k for k in totals if k[0] == "cpu"), key=lambda k: (k[1], str(k[2])))
-    return [((("node", node), ("socket", k[2]), ("role", k[1])), totals[k]) for k in keys]
+    """The CU and the DU stay one series with the role gnb, as for a mono gNB."""
+    added = {}
+    for (kind, role, *socket), seconds in totals.items():
+        if kind == "cpu":
+            key = ("gnb" if role in ("cu", "du") else role, socket[0])
+            added[key] = added.get(key, 0.0) + seconds
+    return [((("node", node), ("socket", socket), ("role", role)), added[role, socket])
+            for role, socket in sorted(added, key=lambda k: (k[0], str(k[1])))]
 
 
 def exposition(agent):

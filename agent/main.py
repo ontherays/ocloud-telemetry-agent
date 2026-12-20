@@ -81,7 +81,6 @@ def cmd_roles(cfg, args):
     instead of the monolithic 'one gnb process' assumption."""
     resolver = RoleResolver(cfg.roles, refresh_s=0.0)   # resolve only, no sampling
     report = resolver.report()
-    report["deployment"] = cfg.deployment
     if args.json:
         print(json.dumps(report, indent=2, default=str))
     else:

@@ -459,8 +459,8 @@ Order of the sources: process environment, then the file `NODE_CONFIG_DIR/NODE_N
 | `RETENTION_S` | 21600 | Seconds of energy data in memory. It has no effect on run files. |
 | `RUNS_DIR` | `/mnt/debugging-logs/runs` | Output folder |
 | `POWERCAP_ROOT` | `/sys/class/powercap` | Folder of the RAPL files |
-| `GNB_COMM` | `gnb,nr-softmodem` | Process names of a monolithic gNB |
-| `GNB_ROLES` | empty | Roles of a split gNB: see [run-a-measurement.md](run-a-measurement.md), section 5 |
+| `GNB_COMM` | `gnb,nr-softmodem` | Process names of a gNB. With this value, the agent reports the roles `cu`, `du` and `gnb` |
+| `GNB_ROLES` | empty | Other roles than the default: see [run-a-measurement.md](run-a-measurement.md), section 5 |
 | `ROLE_REFRESH_S` | 5 | Seconds between two searches for role processes |
 | `PMU_OWNER_COMMS` | `nr-softmodem,nr-cuup` | gNB processes that use the PMU themselves |
 | `PMU_SHARED_COMMS` | `gnb,odu,ocuup,ocucp` | gNB processes that allow perf and uncore |

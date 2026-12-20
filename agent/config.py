@@ -7,7 +7,7 @@ systemd EnvironmentFile has. Lab values never have a default in the code.
 import os
 import socket
 
-from .roles import mono_roles, parse_roles
+from .roles import DEPLOYED_ROLES, GNB_COMMS, mono_roles, parse_roles
 from .util import read_text
 
 
@@ -76,17 +76,18 @@ class Config:
         self.runs_max_mb = s.number("RUNS_MAX_MB", 2048.0)
         self.runs_compress_after_days = s.number("RUNS_COMPRESS_AFTER_DAYS", 30.0)
         self.powercap_root = s.text("POWERCAP_ROOT", "/sys/class/powercap")
-        self.gnb_comms = s.names("GNB_COMM", "gnb,nr-softmodem")
-        # A capture targets a SET of roles. GNB_ROLES unset -> one role built from
-        # GNB_COMM, i.e. exactly today's monolithic behaviour.
+        self.gnb_comms = s.names("GNB_COMM", GNB_COMMS)
+        # A capture targets a SET of roles. GNB_ROLES unset -> cu, du and gnb of the
+        # deployed charts, or one role gnb when GNB_COMM names other processes.
         #   split OCUDU: GNB_ROLES="du:comm=odu;cu-up:comm=ocuup"
         #   split OAI:   GNB_ROLES="du:comm=nr-softmodem,cmdline~/tmp/du.conf;..."
         self.roles_spec = s.text("GNB_ROLES")
-        self.roles = parse_roles(self.roles_spec) or mono_roles(self.gnb_comms)
+        known = self.gnb_comms == tuple(GNB_COMMS.split(","))
+        self.roles = (parse_roles(self.roles_spec or (DEPLOYED_ROLES if known else ""))
+                      or mono_roles(self.gnb_comms))
         self.role_refresh_s = s.number("ROLE_REFRESH_S", 5.0)
-        self.deployment = "split" if len(self.roles) > 1 else "monolithic"
         self.pmu_owner_comms = s.names("PMU_OWNER_COMMS", "nr-softmodem,nr-cuup")
-        self.pmu_shared_comms = s.names("PMU_SHARED_COMMS", "gnb,odu,ocuup,ocucp")
+        self.pmu_shared_comms = s.names("PMU_SHARED_COMMS", "gnb,odu,ocu,ocuup,ocucp")
         self.min_samples = int(s.number("MIN_SAMPLES", 3))
         # serve: a run can ask for them. once: they run when they are on.
         self.enable_perf = s.flag("ENABLE_PERF")

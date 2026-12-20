@@ -3,15 +3,16 @@ import json
 
 from .run import Run
 from ..sinks.filesink import FileSink
-from .rows import detailed_tables, light_tables
+from .rows import detailed_tables, idle_column, light_tables
 
 ALWAYS = ("power", "cores")     # the completeness check needs them
 
 
 class Archive:
-    def __init__(self, root, run_id, label, meta, tables, thread_min_pct=0.0):
+    def __init__(self, root, run_id, label, meta, tables, thread_min_pct=0.0,
+                 idle_states=()):
         self.run = Run(root, run_id, label, meta)
-        self.sink = FileSink(self.run.dir)
+        self.sink = FileSink(self.run.dir, {"cores": [idle_column(n) for n in idle_states]})
         self.sink.ensure(*ALWAYS)
         self.tables = set(tables) | set(ALWAYS)
         self.thread_min_pct = thread_min_pct

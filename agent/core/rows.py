@@ -1,6 +1,11 @@
 """Collector results -> rows of the CSV tables. Pure functions."""
 
 
+def idle_column(state):
+    """The cores.csv column of one idle state, for example idle_C1_s."""
+    return "idle_%s_s" % state
+
+
 def core_rows(data):
     idle = {r["cpu"]: r for r in data.get("cpuidle", {}).get("cores", [])}
     ps = {r["cpu"]: r for r in data.get("procstat", {}).get("cores", [])}
@@ -8,6 +13,7 @@ def core_rows(data):
     for cpu in sorted(set(idle) | set(ps)):
         i, p = idle.get(cpu, {}), ps.get(cpu, {})
         rows.append({
+            **{idle_column(n): s for n, s in (i.get("idle_s") or {}).items()},
             "cpu": cpu,
             "isolated": i.get("isolated"),
             "idle_total_s": i.get("idle_total_s"),

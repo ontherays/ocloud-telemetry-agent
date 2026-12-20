@@ -49,7 +49,7 @@ An unknown path gives 404. A wrong method gives 405. A request body of more than
 | `from`, `to`, `duration_s` | The window of the request |
 | `energy[]` | `id`, `socket`, `domain`, `energy_j`, `mean_w` |
 | `samples`, `coverage` | Number of energy samples, and the covered share of the window |
-| `roles[]`, `role_coverage` | `id`, `role`, `socket`, `cpu_pct`, and the covered share |
+| `roles[]`, `role_coverage` | `id`, `role` (`cu` and `du`, or `gnb`), `socket`, `cpu_pct`, and the covered share |
 | `quality[]` | `low_coverage`, `low_role_coverage`, `short_window`, `clock_step`, `role_changed`, `role_missing`, `detailed_active` |
 
 `energy_j` is the energy of the covered time. `mean_w` is `energy_j` divided by the covered time.
@@ -86,7 +86,7 @@ If an OAI gNB starts in a detailed run, the agent stops perf and uncore. The run
 | `run_id`, `label`, `offset_s`, `n_samples`, `measurements` | Values of the active run. `n_samples` counts the energy samples. |
 | `collectors` | Collectors that sample now. perf and uncore are in this list only in a run that uses them. |
 | `skipped` | Collectors that are off or not available, with the reason |
-| `roles` | `resolved`, `missing`, `complete`, `churn`, `deployment` |
+| `roles` | `resolved`, `missing`, `complete`, `churn`, `deployment` (`split` while two roles run, otherwise `monolithic`) |
 | `health` | `true`, `false`, or `null` if health is off |
 
 ## 7. Health

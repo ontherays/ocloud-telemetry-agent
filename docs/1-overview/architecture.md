@@ -216,20 +216,39 @@ The energy of a deployment is the join of the first two rows. TD9 proposes that 
 
 ## 5. Role matching (in use)
 
-A role is a set of processes. `GNB_ROLES` declares the roles. Without it, one role named `gnb` comes from `GNB_COMM`. The names below were measured on joule on 2026-09-02.
+A role is a set of processes. With the lab settings, the agent reports `cu` and `du` for a split gNB and `gnb` for a mono gNB. The rules are in `agent/roles.py`, `DEPLOYED_ROLES`. `GNB_ROLES` replaces them. A `GNB_COMM` other than `gnb,nr-softmodem` gives one role `gnb`.
+
+### 5.1 Modes that ETHOS deploys
+
+| Mode | Role | Process name | Command line contains | Evidence |
+|---|---|---|---|---|
+| OCUDU mono | `gnb` | `gnb` | - | chart `ocudu-gnb`, `resources/entrypoint.sh:543` |
+| OAI mono | `gnb` | `nr-softmodem` | `-O /tmp/gnb.yaml` | chart `oai-gnb-fhi-72`, `templates/deployment.yaml:206` |
+| C1: OAI CU, OAI DU | `cu` | `nr-softmodem` | `-O /opt/oai-gnb/etc/gnb.yaml` | 25 pilot manifests of 2026-12-19 |
+| | `du` | `nr-softmodem` | `-O /tmp/gnb.yaml` | the same manifests |
+| C2: OCUDU CU, OCUDU DU | `cu`, `du` | `ocu`, `odu` | - | `resources/entrypoint.sh:238` and `:421` |
+| C3: OAI CU, OCUDU DU | `cu` | `nr-softmodem` | `-O /opt/oai-gnb/etc/gnb.yaml` | chart `oai-cu-ocudu` |
+| | `du` | `odu` | - | chart `ocudu-du-oai` |
+| C4: OCUDU CU, OAI DU | `cu` | `ocu` | - | chart `ocudu-cu-oai` |
+| | `du` | `nr-softmodem` | `-O /tmp/gnb.yaml` | chart `oai-du-ocudu`, `templates/deployment.yaml:213` |
+
+An OAI DU and an OAI mono gNB have the same process name and the same configuration path. The agent calls the process `du` while a CU runs on the same node, and `gnb` otherwise. Each ETHOS profile puts both functions on one node.
+
+Two limits follow. An OAI DU with its CU on another node is reported as `gnb`. If the CU stops first, the OAI DU is reported as `gnb` until it stops. The window then has the quality flag `role_changed`.
+
+### 5.2 Older process names
+
+These names were measured on joule on 2026-09-02. They need `GNB_ROLES`.
 
 | Stack | Function | Process name | Command line contains |
 |---|---|---|---|
-| OCUDU monolithic | gNB | `gnb` | `gnb -c /tmp/gnb-config.yml` |
-| OCUDU split | DU | `odu` | - |
 | OCUDU split | CU-UP | `ocuup` | - |
 | OCUDU split | CU-CP | `ocucp` | - |
-| OAI monolithic | gNB (two processes) | `nr-softmodem` | `-O /tmp/gnb.yaml` |
 | OAI split | DU | `nr-softmodem` | `-O /tmp/du.conf` |
 | OAI split | CU-CP | `nr-softmodem` | `-O /tmp/cucp.conf` |
 | OAI split | CU-UP | `nr-cuup` | `-O /tmp/cuup.conf` |
 
-OCUDU needs only the process name. OAI also needs the command line, because its DU and CU-CP are the same program. The syntax is in [run-a-measurement.md](../3-operations/run-a-measurement.md), section 5.
+The matcher syntax is in [run-a-measurement.md](../3-operations/run-a-measurement.md), section 5.
 
 The F1 bridge of the OCUDU split is kernel forwarding, not a process. Its cost appears as soft interrupt time in `cores.csv`.
 

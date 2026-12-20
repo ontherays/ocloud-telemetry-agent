@@ -41,8 +41,10 @@ SCHEMAS = {
 
 
 class FileSink:
-    def __init__(self, run_dir):
+    def __init__(self, run_dir, extra_columns=None):
+        """extra_columns: {table: names} that depend on the node, at the line end."""
         self.dir = run_dir
+        self.extra_columns = extra_columns or {}
         self._fh = {}
         self._w = {}
         self._lock = threading.Lock()   # each sampling thread writes
@@ -54,7 +56,8 @@ class FileSink:
         path = os.path.join(self.dir, "%s.csv" % table)
         new = not os.path.exists(path)
         fh = open(path, "a", newline="")
-        w = csv.DictWriter(fh, fieldnames=SCHEMAS[table], extrasaction="ignore")
+        columns = SCHEMAS[table] + list(self.extra_columns.get(table, ()))
+        w = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
         if new:
             w.writeheader()
         self._fh[table] = fh
