@@ -195,14 +195,209 @@ The energy ratio after 24 h is the integrated energy divided by the PDU Wh count
 
 ## 6. Poll every second
 
-After one week at 5 s, and when the event log is clean (TD69):
+**Date:** 2026-12-23 (TD69). **State:** plan, nothing changed. The steps marked **HOST CHANGE** need Ravi's approval. The reason for the change is in [pdu-slope-bias.md](../4-reports/pdu-slope-bias.md).
+
+### 6.1 Settings and rules
+
+| Item | Now | New | Change |
+|---|---|---|---|
+| Collector `poll_s`, galileo `/etc/ocloud-pdu/outlets.ini` | 5 | 1 | **Setting**, then a restart of `ocloud-pdu-collector` |
+| Prometheus `scrape.interval` (chart `ocloud-prometheus`) | 5 s | 1 s | **Setting**, user override. Only the PDU job uses it |
+| Prometheus `scrape.timeout` | 4 s | 800 ms | **Setting**, in the same command. Prometheus refuses a timeout above the interval |
+| Fork `pdu_interval`, chart value `o2ims.prometheus.pduInterval` | 5 | 1 | **Setting**, user override of `oran-o2`, then a restart of the pod |
+| Interval of the job `preinstalled-server-power` | 5 | 1 | By itself at the start of the fork (`store.py:87-89`) |
+| Fork gap limit, 2 intervals + 1 s (`psm.py`, `_gaps`) | 11 s | 3 s | By itself, from `pdu_interval` |
+| ETHOS and FOCOM gap rule, more than 3 intervals (`GAP_INTERVALS`) | 15 s | 3 s | By itself: the interval is the median of the samples |
+| FOCOM "no later sample" rule, 2 intervals | 10 s | 2 s | By itself, from the median |
+| ETHOS and FOCOM `MARGIN_S` | 20 s | 20 s | None |
+| ETHOS wait limit for FOCOM | 40 s | 40 s | None. The calculated maximum falls from 26 s to 22 s |
+| Collector flag `short_window`, 10 intervals | 50 s | 10 s | By itself |
+| Collector back-off after 3 and 6 errors | 5 s, 30 s | 5 s, 30 s | None |
+| Collector memory, 6 h | 4 330 entries | 21 610 entries | By itself. `/metrics` takes 3 ms and `/window` 4 ms with full memory (KVM, 2026-12-20) |
+| FOCOM store, 30 days | about 350 MB | about 560 MB | None. The volume is 1 GiB |
+| Expected text in this guide: `poll_s` and `poll every 5 s` | 5 | 1 | Document change after the checks |
+
+Order: collector, then Prometheus, then the fork. A rollback uses the reverse order. With `pdu_interval` 1 and samples every 5 s, the fork marks each report as incomplete.
+
+The shorter gap rule is a risk. At 1 s, a pause of more than 3 s makes a server window not usable in ETHOS and FOCOM. The timeout of one poll is 4 s, so one slow answer is enough. The load check shows how often this happens.
+
+### 6.2 Load on the PDU
+
+| Request | At 5 s | At 1 s |
+|---|---|---|
+| Power: one bulk request, one `getReading` for each of 5 outlets | 0.2 requests each second | 1 request each second |
+| Readings for each outlet | 0.2 each second | 1 each second |
+| Quality: one bulk request of up to 20 readings | 1 each 60 s | 1 each 60 s |
+| Login | 1 at each start | 1 at each start |
+
+### 6.3 Load check before the change
+
+This check runs next to the live collector for 120 s, so the PDU gets 1.2 requests each second. It uses the read-only client and the view-only account, and it reads only outlets 1, 2, 3, 6 and 12. It changes no file except its own output in `/root`. It adds one login to the PDU event log. Ask the rack owner first, and approve it because it is a new load on a shared PDU.
+
+**KVM**
+
+```bash
+curl -s -m 5 http://127.0.0.1:8081/lock   # Expected: {"held": false, ...}. If true, stop here.
+```
+
+**galileo** (new load on the PDU)
+
+```bash
+cd /opt/ocloud-pdu && python3 - <<'PY' | tee /root/pdu-load-check.txt
+import time
+from pdu_collector.config import Config
+from pdu_collector.main import build
+cfg = Config("/etc/ocloud-pdu/outlets.ini")
+client = build(cfg)
+took, errors, seen, new_at = [], 0, None, []
+for _ in range(120):
+    start = time.monotonic()
+    try:
+        stamp = client.read_power()[6]["timestamp"]
+        if stamp != seen:
+            seen = stamp
+            new_at.append(start)
+    except Exception as e:
+        errors += 1
+        print("error:", type(e).__name__)
+        if errors == 3:
+            break
+    took.append(time.monotonic() - start)
+    time.sleep(max(0.0, 1.0 - took[-1]))
+took.sort()
+pause = max((b - a for a, b in zip(new_at, new_at[1:])), default=0.0)
+print("polls %d, errors %d, new readings %d" % (len(took), errors, len(new_at)))
+print("answer time: median %.3f s, longest %.3f s; longest pause between new readings %.1f s"
+      % (took[len(took) // 2], took[-1], pause))
+PY
+# Expected: polls 120, errors 0, new readings 115 to 120; longest answer below 0.8 s; longest pause below 3 s
+journalctl -u ocloud-pdu-collector --since '-5 min' --no-pager | grep -c 'poll failed'   # the live collector had no error. Expected: 0
+```
+
+Stop the plan if a line differs. Ask the users of CortexDC if their PDU data had a gap in these 2 minutes. "New readings" near 120 also confirms that the PDU measures each second.
+
+### 6.4 Change
+
+Run the lock check before each of the three steps. If a value differs from the expected one, go to section 6.6.
+
+**KVM**
+
+```bash
+curl -s -m 5 http://127.0.0.1:8081/lock   # run it before steps 1, 2 and 3. Expected: {"held": false, ...}
+```
+
+Step 1. **HOST CHANGE**, collector. The restart clears its 6 h of data, and its counters start at 0.
 
 **galileo**
 
 ```bash
+cp -p /etc/ocloud-pdu/outlets.ini /root/outlets.ini.before-1s   # backup, no secret. Expected: no output
 sed -i 's/^poll_s = 5$/poll_s = 1/' /etc/ocloud-pdu/outlets.ini && grep '^poll_s' /etc/ocloud-pdu/outlets.ini   # Expected: poll_s = 1
 systemctl restart ocloud-pdu-collector && sleep 5 && journalctl -u ocloud-pdu-collector -n 1 --no-pager   # Expected: ... poll every 1 s ...
+sleep 120; journalctl -u ocloud-pdu-collector --since '-2 min' --no-pager | grep -c 'poll failed'   # Expected: 0
 ```
+
+Step 2. **HOST CHANGE**, Prometheus. The pod starts again, so the data has a gap of about 2 minutes.
+
+**Active controller**
+
+```bash
+source /etc/platform/openrc   # Expected: no output
+system helm-override-show ocloud-prometheus ocloud-prometheus ocloud-telemetry > ~/prometheus-overrides-before-1s.txt; echo $?   # backup. Expected: 0
+system helm-override-update ocloud-prometheus ocloud-prometheus ocloud-telemetry --reuse-values --set scrape.interval=1s --set scrape.timeout=800ms   # Expected: a table with user_overrides scrape: interval: 1s, timeout: 800ms
+system application-apply ocloud-prometheus   # Expected: a table with status applying
+for i in $(seq 1 60); do s=$(system application-list | awk -F'|' '/ ocloud-prometheus /{print $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 5; done   # Expected last line: ... applied | completed
+```
+
+**KVM**
+
+```bash
+WORKER=$(kubectl -n ocloud-telemetry get pod -l app=ocloud-prometheus -o jsonpath='{.items[0].status.hostIP}'); echo "$WORKER"   # Expected: the address of worker-0 or worker-1
+curl -s -m 10 -K <(printf 'user = "ethos:%s"\n' "$(cat ~/.ocloud-prometheus-password)") "http://$WORKER:30909/api/v1/targets" | python3 -c 'import json,sys; [print(t["labels"]["job"], t["health"], t["scrapeInterval"], round(t["lastScrapeDuration"], 3)) for t in json.load(sys.stdin)["data"]["activeTargets"]]'   # Expected: ocloud-agent up 1s twice, pdu-collector up 1s, each duration below 0.8
+```
+
+Step 3. **HOST CHANGE**, O2ims. The pod starts again, so O2ims does not answer for a short time. `--reuse-values` is mandatory, because the command deletes all other overrides without it. The override output holds keys, so it goes to a private file or to `/dev/null`.
+
+**Active controller**
+
+```bash
+(umask 077; system helm-override-show oran-o2 oran-o2 oran-o2 > ~/oran-o2-overrides-before-1s.txt)   # backup, holds keys: never print or copy it. Expected: no output
+keys() { system helm-override-show oran-o2 oran-o2 oran-o2 | grep -oE '(applicationconfig|servercrt|serverkey|smocacrt|tokenPrefix|pduInterval)' | sort | uniq -c; }; keys   # names only. Expected: applicationconfig, servercrt, serverkey, smocacrt and tokenPrefix
+system helm-override-update oran-o2 oran-o2 oran-o2 --reuse-values --set o2ims.prometheus.pduInterval=1 > /dev/null; echo $?   # Expected: 0
+keys   # Expected: the same names, and pduInterval. If a name is absent, do not apply.
+system application-apply oran-o2 > /dev/null; echo $?   # Expected: 0
+for i in $(seq 1 60); do s=$(system application-list | awk -F'|' '/ oran-o2 /{print $6 "|" $7}' | tr -s ' '); echo "$(date +%T) $s"; case "$s" in *" applied "*|*failed*) break;; esac; sleep 5; done   # Expected last line: ... applied | completed
+```
+
+The pod mounts `o2app.conf` with `subPath`, so a running pod keeps the old file. Restart it:
+
+**KVM**
+
+```bash
+kubectl -n oran-o2 rollout restart deploy/o2api && kubectl -n oran-o2 rollout status deploy/o2api --timeout=300s   # Expected: successfully rolled out
+kubectl -n oran-o2 exec deploy/o2api -c watcher -- grep pdu_interval /configs/o2app.conf   # Expected: pdu_interval = 1
+sleep 120; kubectl -n oran-o2 exec deploy/o2api -c postgres -- sh -c 'psql -U "$POSTGRES_USER" -d o2ims -tAc "select consumer_job_id, collection_interval, status from perf_job order by 1"'   # Expected: preinstalled-cpu-energy|1|RUNNING and preinstalled-server-power|1|RUNNING
+kubectl -n oran-o2 logs deploy/o2api -c watcher --since=2m | grep -c 'report sent'   # Expected: about 12
+```
+
+If the second line still shows 5, the site configuration has its own `[PROMETHEUS]` section. The chart then ignores the override. Stop and use section 6.6.
+
+### 6.5 Checks after the change
+
+Wait 10 minutes after step 3. No job must run, and no gNB must run on kepler.
+
+**KVM**
+
+```bash
+D=~/o2-evidence/$(date -u +%F)-pdu-1s; mkdir -p "$D"; echo "$D"   # Expected: the new folder
+curl -s -m 5 http://"$GALILEO":5020/healthz | tee "$D/healthz.json"   # Expected: "poll_s": 1.0, newest_sample_age_s 0 to 1
+cd ~/o2-focom-nfo
+~/ravi-ethos-rApp/.venv/bin/python -B focom/tools/compare_energy.py l2 2>&1 | tee "$D/l2.txt"   # Expected: 10 lines that end with "same", then: L2 passed. Each count is higher than at 5 s.
+~/ravi-ethos-rApp/.venv/bin/python -B focom/tools/compare_energy.py l3 2>&1 | tee "$D/l3.txt"   # Expected: 9 lines with "Prometheus 1.000000 ok" and "/window ... ok", then: L3 passed
+WORKER=$(kubectl -n ocloud-telemetry get pod -l app=ocloud-prometheus -o jsonpath='{.items[0].status.hostIP}'); curl -s -m 10 -G -K <(printf 'user = "ethos:%s"\n' "$(cat ~/.ocloud-prometheus-password)") "http://$WORKER:30909/api/v1/query" --data-urlencode 'query=ocloud_telemetry_pdu_outlet_power_watts{outlet="6"}[10m]' > "$D/outlet6.json"; python3 -c 'import json,sys; t=[float(v[0]) for v in json.load(open(sys.argv[1]))["data"]["result"][0]["values"]]; g=[b-a for a,b in zip(t,t[1:])]; print(len(t), "samples, longest pause %.1f s, pauses above 3 s: %d" % (max(g), sum(x > 3 for x in g)))' "$D/outlet6.json" | tee "$D/pauses.txt"   # Expected: about 540 to 600 samples, pauses above 3 s: 0
+```
+
+**galileo**
+
+```bash
+journalctl -u ocloud-pdu-collector --since '-1 hour' --no-pager | grep -c 'poll failed'   # run it after 1 hour and after 24 hours. Expected: 0
+```
+
+After 24 h, repeat the energy ratio check of section 5 (0.99 to 1.01). Look at the PDU event log: one login for each start of the collector and one for the load check. Then update sections 1 and 5 of this guide, [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md) and the FOCOM design.
+
+### 6.6 Rollback
+
+Run the lock check of section 6.4 first. Each line is a **HOST CHANGE**. Undo only the steps that were done, in this order.
+
+**Active controller**
+
+```bash
+source /etc/platform/openrc   # Expected: no output
+system helm-override-update oran-o2 oran-o2 oran-o2 --reuse-values --set o2ims.prometheus.pduInterval=5 > /dev/null; echo $?   # Expected: 0
+system application-apply oran-o2 > /dev/null; echo $?   # wait for applied, as in step 3. Expected: 0
+```
+
+**KVM**
+
+```bash
+kubectl -n oran-o2 rollout restart deploy/o2api && kubectl -n oran-o2 rollout status deploy/o2api --timeout=300s   # Expected: successfully rolled out
+kubectl -n oran-o2 exec deploy/o2api -c watcher -- grep pdu_interval /configs/o2app.conf   # Expected: pdu_interval = 5
+```
+
+**Active controller**
+
+```bash
+system helm-override-update ocloud-prometheus ocloud-prometheus ocloud-telemetry --reuse-values --set scrape.interval=5s --set scrape.timeout=4s   # Expected: a table with interval: 5s, timeout: 4s
+system application-apply ocloud-prometheus   # wait for applied, as in step 2. Expected: a table with status applying
+```
+
+**galileo**
+
+```bash
+cp -p /root/outlets.ini.before-1s /etc/ocloud-pdu/outlets.ini && systemctl restart ocloud-pdu-collector && sleep 5 && journalctl -u ocloud-pdu-collector -n 1 --no-pager   # Expected: ... poll every 5 s ...
+```
+
+If only the PDU has errors, the galileo block alone removes the load. Then undo the other two steps before the next job.
 
 ## 7. joule after the cord move
 
