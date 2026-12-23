@@ -1,8 +1,8 @@
 # Lab values (no secret). A site changes them with system helm-override-update.
 createNamespace: false
 image:
-  # tag: 2f030d1
-  tag: 84e90e6
+  # tag: 84e90e6
+  tag: c15e209
 # imagePullSecrets: [regcred]
 # default-registry-key: made by StarlingX for registry.local, used by the app apply
 imagePullSecrets:

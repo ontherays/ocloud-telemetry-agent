@@ -1,6 +1,6 @@
 app_name: ocloud-telemetry
-# app_version: 24.09-1
-app_version: 24.09-2
+# app_version: 24.09-2
+app_version: 24.09-3
 helm_repo: stx-platform
 maintain_user_overrides: true
 supported_k8s_version:

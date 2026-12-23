@@ -188,7 +188,7 @@ class ChartTest(unittest.TestCase):
     @unittest.skipUnless(YAML, "PyYAML is not installed")
     def test_starlingx_image_scan_finds_the_agent_image(self):
         self.assertEqual(image_scan(os.path.join(CHART, "values.yaml"), OVERRIDES),
-                         "image scan: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:84e90e6: passed")
+                         "image scan: bmw.ece.ntust.edu.tw/ravi/ocloud-telemetry-agent:c15e209: passed")
 
     def test_token_secret_stays_outside(self):
         values = text(os.path.join(CHART, "values.yaml"))
@@ -232,7 +232,7 @@ class ChartTest(unittest.TestCase):
 @unittest.skipUnless(HELM, "helm is not installed")
 class AppTarballTest(unittest.TestCase):
     LAYOUT = [
-        "charts/ocloud-telemetry-agent-0.1.1.tgz",
+        "charts/ocloud-telemetry-agent-0.1.2.tgz",
         "checksum.md5",
         "fluxcd-manifests/base/helmrepository.yaml",
         "fluxcd-manifests/base/kustomization.yaml",
@@ -250,7 +250,7 @@ class AppTarballTest(unittest.TestCase):
             out = subprocess.run([os.path.join(ROOT, "tools", "build_stx_app.sh"), d],
                                  check=True, capture_output=True, text=True).stdout
             path = out.splitlines()[0]
-            self.assertEqual(path, os.path.join(d, "ocloud-telemetry-24.09-2.tgz"))
+            self.assertEqual(path, os.path.join(d, "ocloud-telemetry-24.09-3.tgz"))
             folder = os.path.join(d, "x")
             with tarfile.open(path) as t:
                 files = sorted(m.name for m in t.getmembers() if m.isfile())

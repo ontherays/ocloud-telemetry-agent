@@ -1,7 +1,7 @@
 # Agent REST API
 
 **Purpose:** the routes of the agent in `serve` mode.
-**Status:** version 1, 2026-12-17, from `agent/api/server.py`. The route `/metrics` is on branch `metrics-endpoint`, not in an image yet. It is in use on joule since 2026-12-14. A smoke test from the KVM passed on that day.
+**Status:** version 1, 2026-12-23, from `agent/api/server.py`. `/metrics` is live in agent `84e90e6`. The route `/runs/{agent_run_id}/cpu-summary` (section 7.2) is in agent `c15e209` and package `24.09-3`, not deployed.
 
 The meaning of the values and flags is in [telemetry-contract.md](telemetry-contract.md), sections 3 and 6.
 
@@ -30,6 +30,7 @@ If the token is required and its file is missing or empty, the agent does not st
 | `GET /experiment/status` | - | 200, section 6 | - |
 | `GET /health` | - | 200, section 7 | 404 `{error, run_retention}` if health is off |
 | `GET /metrics` | - | 200, Prometheus text format 0.0.4, section 7.1 | - |
+| `GET /runs/{agent_run_id}/cpu-summary` | Query: `baseline_start`, `baseline_end`, `traffic_start`, `traffic_end` (Unix seconds) | 200, section 7.2 | 404, 409, 410, 422 `{error}` |
 
 An unknown path gives 404. A wrong method gives 405. A request body of more than 64 KiB gives 413.
 
@@ -123,6 +124,72 @@ ocloud_telemetry_info{node="joule",version="f345716",clock_source="PTP"} 1
 
 The lines show the form, not captured values. Each family also has its `# HELP` and `# TYPE` lines.
 
+### 7.2 CPU summary of a run
+
+`GET /runs/{agent_run_id}/cpu-summary?baseline_start=&baseline_end=&traffic_start=&traffic_end=` gives a small CPU summary of one closed run, for ETHOS to store and the Console to show. The times are Unix seconds on the agent clock, as in `/window`. The route needs the token. It reads only the files of the run folder in `RUNS_DIR`: `manifest.json`, `cores.csv`, `roles.csv`, and `cpufreq.csv` and `threads.csv` when the run has them. It reads no counter and nothing from memory.
+
+```json
+{
+  "agent_run_id": "...", "node": "kepler",
+  "windows": {"baseline": [start, end], "traffic": [start, end]},
+  "cores_per_package": {"0": 16, "1": 16},
+  "isolated_cores": [3, 5, 7],
+  "per_window": {"baseline": WINDOW, "traffic": WINDOW},
+  "reason": null
+}
+WINDOW = {
+  "samples": 60,
+  "roles": {"gnb@1": 3.3348},
+  "thread_groups": {"gnb@1": {"main_pool": 2.5843, "ru": 0.7328, "fh_poll": 0.0, "l1": 0.0, "other": 0.0177}},
+  "top_threads": [{"name": "ru_txrx_#0", "role": "gnb", "socket": 1, "cores": 0.3668}],
+  "packages": {"1": {"cores_over_5pct": 14.0, "cores_over_50pct": 1.0, "requested_freq_mhz_busy_cores": 3500.0}}
+}
+```
+
+The example values are from one T8 run folder of 2026-12-22 (job `j-20261222T042825Z`), shortened.
+
+| Field | Rule |
+|---|---|
+| Window | The samples whose interval [t - `elapsed_s`, t] lies in the window, with 1 ms of tolerance at each edge. t = `t0_epoch` + `t_offset_s` |
+| `samples` | The number of core samples in the window |
+| `roles` | Mean `cpu_pct` of each role and package in `roles.csv`, divided by 100: core-equivalents (1.0 = one core) |
+| `thread_groups` | Mean CPU time of the threads of each role and package, summed by name prefix: `main_pool` (`main_pool*`), `ru` (`ru_*`), `fh_poll` (`fh_*`), `l1` (`L1_*`), `other`. A thread missing from a sample counts 0 |
+| `top_threads` | The 10 thread names of each role with the most CPU time in the window. The threads of one name are summed |
+| `cores_over_5pct`, `cores_over_50pct` | The number of cores of the package with a window mean busy above 5 % and above 50 %. The busy value is `idle_busy_pct`, or `ps_busy_pct` where the idle counter is stale |
+| `requested_freq_mhz_busy_cores` | Mean `cur_freq_mhz` of the core samples above 5 % busy. `null` without `cpufreq.csv` or without a busy core |
+| `cores_per_package`, `isolated_cores` | From `node.topology` and `node.isolated` of the manifest |
+| `reason` | `null`, or the reasons joined by `; `: no `threads.csv`, no `cpufreq.csv`, no core or thread samples in a window |
+
+Without thread data, `thread_groups` and `top_threads` are `null`, and the roles still come from `roles.csv`. The answer has no idle-state residency, because it is not reliable on isolated cores. The rules are those of the thesis pipeline (`ravi-ethos-rApp-doc`, `docs/thesis/analysis/capture.py` and `thread_group` in `analysis.py`).
+
+| Error | Cause |
+|---|---|
+| 404 | No run folder with this name, or the name is not a run name |
+| 409 | The run is still open: it has no `summary.json` |
+| 410 | The run folder is archived as `.tar.gz` |
+| 422 | A time is missing or not a number, a window does not end after its start, a window is longer than 1 hour, the folder has no `manifest.json`, `cores.csv` or `roles.csv`, or the answer is larger than 20 KB |
+
+The same code runs on a copied run folder (Python 3.9 or later, from the repository root):
+
+```bash
+python3 -m agent.cpu_summary RUN_FOLDER --baseline START END --traffic START END   # Expected: the JSON answer of the route on stdout, exit code 0. On an error: one line on stderr, exit code 2
+```
+
+`agent_run_id` is then the folder name.
+
+Validation on 2026-12-23: 308 T8 run folders of `~/o2-evidence/2026-12-21-t8-sweep/capture/runs/`, with the windows of `o2_capture.windows` in each run record. The pipeline functions `run_summary`, `package_metrics` and `thread_names` gave the reference values for each run and window.
+
+| Field | Values compared | Largest difference |
+|---|---|---|
+| `samples` | 616 | 0 |
+| `roles` | 1028 | 0.00005 |
+| `cores_over_5pct`, `cores_over_50pct` | 1232 each | 0 |
+| `requested_freq_mhz_busy_cores` | 1232 | 0.05 MHz |
+| `thread_groups` | 5140 | 0.00005 |
+| `top_threads` | 8852 | 0.00005 |
+
+The differences come from the rounding of the answer: 4 decimals for core-equivalents, 1 for MHz. One run record has no traffic window and was not compared. The answers were 2525 to 4084 bytes.
+
 ## 8. Example
 
 Set the address and the header once. The token stays in the file:
@@ -161,5 +228,5 @@ The expected output shows the form of the answers, not captured values.
 
 ## 9. References
 
-- Code: `agent/api/server.py`, `agent/api/auth.py`, `agent/api/metrics.py`, `agent/service.py`, `agent/window.py`. Tests: `tests/test_api.py`, `tests/test_metrics.py`.
+- Code: `agent/api/server.py`, `agent/api/auth.py`, `agent/api/metrics.py`, `agent/service.py`, `agent/window.py`, `agent/cpu_summary.py`. Tests: `tests/test_api.py`, `tests/test_metrics.py`, `tests/test_cpu_summary.py`.
 - Decisions TD50 to TD57 in [design.md](../1-overview/design.md). Modules: [agent-module-design.md](../1-overview/agent-module-design.md).
