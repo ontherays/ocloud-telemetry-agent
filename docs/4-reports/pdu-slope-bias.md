@@ -26,7 +26,7 @@ So only the collector turns power into energy. Every path reads its counter, and
 | Fact | Evidence | State |
 |---|---|---|
 | The PDU has a new reading at each 5 s poll | 50 pilot windows: 0.197 to 0.215 samples each second, coverage 1.0. The collector drops a repeated PDU timestamp (`collector.py:54`) | Verified |
-| The PDU measures each second | [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 4, from vendor text | Assumed. The load check of [pdu-collector.md](../3-operations/pdu-collector.md), section 6.3, settles it |
+| The PDU measures each second | [pdu-collector-api.md](../2-interfaces/pdu-collector-api.md), section 4, from vendor text | Verified on 2026-12-20: the load check gave 120 new readings in 120 polls ([pdu-collector.md](../3-operations/pdu-collector.md), section 6.2) |
 | A reading has a delay | The first reading after a traffic start still shows the old power (section 4). A delay of 1 to 2 s fits the data (section 5.2) | Assumed. The 1 s samples at the traffic edges settle it |
 
 ## 4. Cause
@@ -89,7 +89,7 @@ An earlier test used random poll times and no delay. It gave a loss of 3.5 %, an
 
 | Option | Effect on the slope | Place | Recommendation |
 |---|---|---|---|
-| A. Poll the PDU every 1 s | The loss falls from about 9 % to 2 or 3 % with a delay of 1 to 2 s, and to 0.4 % without a delay (calculated) | Settings only, [pdu-collector.md](../3-operations/pdu-collector.md), section 6 | Yes, first, on 2026-12-23 |
+| A. Poll the PDU every 1 s | The loss falls from about 9 % to 2 or 3 % with a delay of 1 to 2 s, and to 0.4 % without a delay (calculated) | Settings only, [pdu-collector.md](../3-operations/pdu-collector.md), section 6 | Yes, first. Done on 2026-12-20 |
 | B. Cut the energy window on each side | At 5 s: the gap falls to -0.18 ± 0.79 | ETHOS, where it chooses the window. The energy functions and the 25 shared cases stay as they are | Decide after the 1 s result. Cut the CPU window in the same way |
 | C. Trapezoid in the collector | It removes 0.32 ± 0.07 of the gap of 0.78 | Collector only. No change in ETHOS or FOCOM | No: A and B remove more |
 

@@ -209,7 +209,7 @@ The fork creates two jobs at start if they do not exist. A job has one `collecti
 | Job | `consumerPerformanceJobId` | `collectionInterval` | Measurements | Measured resources |
 |---|---|---|---|---|
 | CPU package energy | `preinstalled-cpu-energy` | 1 | Section 8.2, row 1 | Each compute node with an agent target in Prometheus |
-| Server power | `preinstalled-server-power` | The PDU poll interval: 5 now, 1 after the PDU moves to 1 s polling (planned 2026-12-23) | Section 8.2, rows 2 to 4 | Each compute node with `ocloud_telemetry_pdu_server_connected` equal to 1 |
+| Server power | `preinstalled-server-power` | The PDU poll interval: 1 since 2026-12-20, 5 before | Section 8.2, rows 2 to 4 | Each compute node with `ocloud_telemetry_pdu_server_connected` equal to 1 |
 
 The PDU poll interval is the key `pdu_interval` of the section `[PROMETHEUS]` in `o2app.conf` (section 6.3). At start the fork writes it to the job and to the source interval of rows 2 to 4 of section 8.2. The move to 1 s polling then needs a change of this key and a restart, no code change.
 
@@ -1002,11 +1002,11 @@ FOCOM made the subscription `f7f07521-3102-4a0f-815c-e38abb8978ce` at 13:15:11. 
 | L6 | Pass: the callback refuses a request without the callback token, and the callback token opens no other route (recorded in the session report; raw output not kept) |
 | L7 | Pass, one restart: after a restart of the `o2api` pod, no report is missing and there is no hole (recorded in the session report; raw output not kept) |
 | L8 | Open: the size of the FOCOM store after 24 h |
+| L2 and L3 at a PDU interval of 1 s | Pass on 2026-12-20: 40 samples in each 10 s step, FOCOM against Prometheus 1.000000, against `/window` 0.999997 to 1.000003 ([pdu-collector.md](../3-operations/pdu-collector.md), section 6.2) |
 
 | Open item | Settlement |
 |---|---|
 | Path from worker-0 to FOCOM | L0 when the pod runs on worker-0 |
-| L2 and L3 at a PDU interval of 1 s | Repeat both after the change, planned on 2026-12-23. The results above are for 5 s. |
 | L3 with the window of a live ETHOS run | Done on 2026-12-19 with one run: section 11.5 |
 
 ### 11.5 Consumer side (2026-12-19)
@@ -1065,7 +1065,7 @@ Ravi answered on 2026-12-18. Two checks came first, read only:
 | ID | Question | Answer | Sections changed |
 |---|---|---|---|
 | Q1 | API name in the path | `/o2ims-infrastructurePerformance/v2`. `api_versions` reports 2.3.0. The hyphen form is deviation D1. | 4.1, 4.2 |
-| Q2 | Number of preinstalled jobs | Two: CPU energy at 1 s, server power at the PDU poll interval (5 s now, 1 s after the PDU moves to 1 s polling, planned 2026-12-23) | 4.4, 5.3, 8.2 |
+| Q2 | Number of preinstalled jobs | Two: CPU energy at 1 s, server power at the PDU poll interval (1 s since 2026-12-20, 5 s before) | 4.4, 5.3, 8.2 |
 | Q3 | `subscriptionMode` ON_CHANGE | Accepted and served as SAMPLE at 10 s: deviation D2 | 4.4 |
 | Q4 | Backlog limit when FOCOM is down | 24 h, configurable. The PSM keeps only the last sent time of each subscription and builds missed reports again from Prometheus. | 6.4 |
 | Q5 | Check of the callback at subscription create | Only the URL form, no test POST | 4.4 |
