@@ -3,6 +3,7 @@
     GET  /healthz            open, all other routes need the token
     GET  /catalog
     GET  /window?from=&to=&measurements=
+    GET  /runs/{agent_run_id}/cpu-summary?baseline_start=&baseline_end=&traffic_start=&traffic_end=
     POST /experiment/start   {"label": "...", "meta": {...}, "measurements": [...]}
     POST /experiment/stop
     GET  /experiment/status
@@ -11,12 +12,14 @@
 """
 import json
 import math
+import re
 import signal
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from ..catalog import UnknownMeasurement
+from ..cpu_summary import SummaryError
 from ..service import RunConflict, WindowError, WindowTooOld
 from ..util import log
 from .auth import TokenError, allowed, load_token
@@ -70,6 +73,15 @@ def get_window(agent, request):
         raise ApiError(422, str(e))
 
 
+def get_cpu_summary(agent, request, run_id):
+    windows = {kind: (request.seconds(kind + "_start"), request.seconds(kind + "_end"))
+               for kind in ("baseline", "traffic")}
+    try:
+        return 200, agent.cpu_summary(run_id, windows)
+    except SummaryError as e:
+        raise ApiError(e.status, str(e))
+
+
 def post_start(agent, request):
     body = request.json_object()
     meta, measurements = body.get("meta") or {}, body.get("measurements")
@@ -111,6 +123,22 @@ ROUTES = {
     ("GET", "/health"): get_health,
     ("GET", "/metrics"): lambda agent, request: (200, Text(exposition(agent))),
 }
+PATTERNS = {re.compile(r"/runs/([^/]+)/cpu-summary"): ("GET", get_cpu_summary)}
+
+
+def find_route(method, path):
+    """(handler, path arguments); ApiError 404 or 405 when no route fits."""
+    route = ROUTES.get((method, path))
+    if route is not None:
+        return route, ()
+    for pattern, (allowed_method, handler) in PATTERNS.items():
+        match = pattern.fullmatch(path)
+        if match:
+            if method != allowed_method:
+                raise ApiError(405, "no such route")
+            return handler, match.groups()
+    known = any(p == path for _, p in ROUTES)
+    raise ApiError(405 if known else 404, "no such route")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -136,11 +164,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path != "/healthz" and not allowed(
                     self.token, self.headers.get("Authorization")):
                 raise ApiError(401, "a valid bearer token is required")
-            route = ROUTES.get((self.command, url.path))
-            if route is None:
-                known = any(path == url.path for _, path in ROUTES)
-                raise ApiError(405 if known else 404, "no such route")
-            status, content = route(self.agent, Request(parse_qs(url.query), body))
+            route, args = find_route(self.command, url.path)
+            status, content = route(self.agent, Request(parse_qs(url.query), body), *args)
         except ApiError as e:
             status, content = e.status, e.body
         except Exception as e:

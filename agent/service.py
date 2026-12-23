@@ -15,6 +15,7 @@ from .collectors.threads import ThreadCollector
 from .collectors.topology import TopologyCollector
 from .collectors.uncore import UncoreCollector
 from .core.run import new_run_id
+from .cpu_summary import run_folder, summarize
 from .retention import RunRetention
 from .roles import RoleResolver
 from .core.archive import Archive
@@ -335,6 +336,10 @@ class Agent:
         return summary
 
     # --------------------------------------------------------------- window
+    def cpu_summary(self, run_id, windows):
+        """CPU summary of a closed run, from its folder (agent/cpu_summary.py)."""
+        return summarize(run_folder(self.cfg.runs_dir, run_id), windows, run_id)
+
     def window(self, start, end, ids):
         """Energy and role CPU between two wall times."""
         self.catalog.check(ids)
