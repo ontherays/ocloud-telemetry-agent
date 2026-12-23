@@ -59,14 +59,16 @@ The pilot is done. The job is `j-20261219T161712Z` (2026-12-19, 16:17 to 17:35 U
 | 6 | Make the thesis figures | `ravi-ethos-rApp-doc` | Drawn from the pilot. The final ones wait for step 5 |
 | 7 | Later: the meter cross-check (R6, TD89) | this repository | Later |
 
-Task list of Ravi (T list), state on 2026-12-20:
+Task list of Ravi (T list), state on 2026-12-23:
 
 | Task | State |
 |---|---|
 | T1, T2, T3, T4, T4a | Done |
 | T5 | Dropped |
 | T6 | Done: the 1 s change (step 3), live since 2026-12-20 |
-| T7, T8, T9 | After T6 |
+| T7 | Done on 2026-12-21 |
+| T8 | Done on 2026-12-21 to 2026-12-22 |
+| T9 | Done on 2026-12-23 |
 
 Decisions (Ravi, 2026-12-20):
 

@@ -250,7 +250,7 @@ All values are inside the target. The first row is the gauge `outlet_meter_energ
 
 | Item | Value |
 |---|---|
-| Failed polls on galileo since the change, `journalctl -u ocloud-pdu-collector --since '2026-12-20 14:15:44 UTC' --no-pager \| grep -c 'poll failed'` | Pending: Ravi reads it on galileo |
+| Failed polls on galileo since the change, `journalctl -u ocloud-pdu-collector --since '2026-12-20 14:15:44 UTC' --no-pager \| grep -c 'poll failed'` | 0 (Ravi, 2026-12-23) |
 
 ### 6.4 Rollback
 
