@@ -20,7 +20,8 @@ concurrency:
 jobs:
   test:
     name: unittest (${{ matrix.python }})
-    runs-on: ubuntu-latest
+    # The newest Ubuntu runner for which setup-python has Python 3.9.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
